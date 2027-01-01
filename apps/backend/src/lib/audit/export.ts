@@ -20,12 +20,12 @@ export const AuditFilterSchema = z
     breakglass: z.enum(["true", "false"]).optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
+    /** A product's own entries and those of its variants and stock items (issue 2437). */
+    product_id: z.string().min(1).max(100).optional(),
   })
   .strict();
 
 export const AuditQuerySchema = AuditFilterSchema.extend({
-  /** A product's own entries and those of its variants and stock items (issue 2437). */
-  product_id: z.string().min(1).max(100).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 }).strict();
@@ -35,7 +35,10 @@ export type AuditFilterInput = z.infer<typeof AuditFilterSchema>;
 /** Escapes `\`, `%` and `_` so a typed prefix matches literally in a LIKE pattern. */
 export const likeEscape = (v: string): string => v.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-/** Builds the database filter object shared by GET /admin/audit and GET /admin/audit/export. */
+/**
+ * Builds the database filter object shared by GET /admin/audit and GET /admin/audit/export, all but
+ * `product_id`, which needs the database: both use `auditFilters` (product-entries.ts).
+ */
 export function buildAuditFilters(q: AuditFilterInput): Record<string, unknown> {
   const filters: Record<string, unknown> = {};
   for (const k of ["actor_user_id", "entity_type", "entity_id", "source"] as const) {
@@ -116,6 +119,7 @@ export function summarizeExportFilters(q: AuditFilterInput): Record<string, stri
     "entity_id_prefix",
     "source",
     "breakglass",
+    "product_id",
   ] as const) {
     if (q[k]) out[k] = q[k];
   }

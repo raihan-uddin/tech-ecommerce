@@ -1,4 +1,4 @@
-import { recordAuditWithRetry } from "../record";
+import { auditRowsWithRetry, recordAuditWithRetry } from "../record";
 
 describe("a lost entry (every try failed)", () => {
   const lose = async (entity_id: string | null) => {
@@ -27,12 +27,44 @@ describe("a lost entry (every try failed)", () => {
   };
   const line = "[audit] ALERT: entry lost after 3 attempts: action=stock.adjust id=";
 
-  it("logs one alert line with the action and the record id only", async () => {
-    expect(await lose("iitem_01A:sloc_01B")).toBe(`${line}iitem_01A:sloc_01B`);
+  it("logs one alert line with the action, the record id and the number of entries only", async () => {
+    expect(await lose("iitem_01A:sloc_01B")).toBe(`${line}iitem_01A:sloc_01B entries=1`);
   });
 
   it.each([null, "01700000000", "someone@example.test", "a name"])(
     "leaves out what is not a record id: %s",
-    async (id) => expect(await lose(id)).toBe(`${line}none`),
+    async (id) => expect(await lose(id)).toBe(`${line}none entries=1`),
   );
+});
+
+it("a lost save with several entries says how many", async () => {
+  const logger = { error: jest.fn(), warn: jest.fn() };
+  const createAuditEntries = jest.fn().mockRejectedValue(new Error("down"));
+  const container = { resolve: (k: string) => (k === "logger" ? logger : { createAuditEntries }) };
+  const entry = { actor: { user_id: null, role: null }, action: "stock.batch", entity_type: "x" };
+  const entries = ["iitem_01A", "iitem_01B", "iitem_01C"].map((entity_id) => ({
+    ...entry,
+    entity_id,
+  }));
+  expect(await auditRowsWithRetry(container as never, entries, [])).toBe("lost");
+  expect(logger.error.mock.calls).toEqual([
+    ["[audit] ALERT: entry lost after 2 attempts: action=stock.batch id=none entries=3"],
+  ]);
+});
+
+it.each([
+  ["p".repeat(101), null],
+  ["iitem_01A:sloc_01B", "iitem_01A:sloc_01B"],
+])("the minimal entry leaves out an id that is too long to store (%#)", async (entity_id, kept) => {
+  const write = jest.fn().mockRejectedValueOnce(new Error("too long")).mockResolvedValue([]);
+  const container = { resolve: () => ({ createAuditEntries: write }) };
+  const result = await recordAuditWithRetry(
+    container as never,
+    { actor: { user_id: null, role: null }, action: "x.delete", entity_type: "x", entity_id },
+    [],
+  );
+  expect(result).toBe("minimal");
+  expect(write.mock.calls[1]![0]).toMatchObject([
+    { entity_id: kept, after: { _unstorable: true } },
+  ]);
 });

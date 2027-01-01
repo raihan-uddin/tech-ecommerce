@@ -69,7 +69,11 @@ export function CampaignEditor({ id, rights }: { id: string | null; rights: Righ
     queryKey: ["campaign", id],
     queryFn: () => loadCampaign(id!),
     enabled: id !== null,
+    // Read once: a later read that fails or differs would throw away what was typed. Opened
+    // again it waits for a new read, never showing the copy it remembers first.
+    gcTime: 0,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   if (id === null) return <Editor rights={rights} loaded={null} />;
   if (loaded.isPending) return <LoadingState />;

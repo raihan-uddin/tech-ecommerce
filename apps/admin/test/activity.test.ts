@@ -183,7 +183,7 @@ describe("whenOf", () => {
 describe("activityLogHref", () => {
   it("links the old admin's log for this product, only for a valid host", () => {
     expect(activityLogHref("shop.example", id)).toBe(
-      `https://admin.shop.example/app/settings/activity-log?entity_id=${id}`,
+      `https://admin.shop.example/app/settings/activity-log?product_id=${id}`,
     );
     expect(activityLogHref("", id)).toBeNull();
     expect(activityLogHref("evil.example/x", id)).toBeNull();

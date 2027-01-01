@@ -1,0 +1,13 @@
+diff --git a/dist/services/user-module.js b/dist/services/user-module.js
+index 6e0bb24a8f3c9984bec9bad8a5623526ed8b3465..99e906a78e868acc7a42db1ddcac8da556320975 100644
+--- a/dist/services/user-module.js
++++ b/dist/services/user-module.js
+@@ -130,7 +130,7 @@ class UserModuleService extends (0, utils_1.MedusaService)({ User: _models_1.Use
+     async createInvites_(data, sharedContext = {}) {
+         const alreadyExistingUsers = await this.listUsers({
+             email: data.map((d) => d.email),
+-        });
++        }, {}, sharedContext);
+         if (alreadyExistingUsers.length) {
+             throw new utils_1.MedusaError(utils_1.MedusaError.Types.INVALID_DATA, `User account for following email(s) already exist: ${alreadyExistingUsers
+                 .map((u) => u.email)

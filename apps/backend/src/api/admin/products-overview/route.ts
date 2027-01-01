@@ -32,6 +32,8 @@ const OverviewQuery = z.object({
     .pipe(
       z.array(z.enum(ALSO_FILTERS as [OverviewTab, ...OverviewTab[]])).max(ALSO_FILTERS.length),
     ),
+  // Issue 2370: one product, for the new admin's product screen.
+  id: Id,
   // Issue 2302: one brand, one category; sub-categories are included unless `subcats=no`.
   brand: Id,
   category: Id,
@@ -47,7 +49,7 @@ const OverviewQuery = z.object({
  * SEO, photo and stock flags.
  * Query: tab (all | published | draft | in_stock | low_stock | out_of_stock | stock_not_counted | no_price
  * | no_category | missing_seo | missing_content | unique_content | distributor_copy | needs_photo | noindex | needs_check | possible_duplicates), also (comma-separated extra filters from the same list, all must
- * hold, e.g. `draft,missing_seo`), q (every word in the name, handle or a SKU), brand (a brand id), category (a
+ * hold, e.g. `draft,missing_seo`), q (every word in the name, handle or a SKU), id (one product, issue 2370), brand (a brand id), category (a
  * category id; its sub-categories too unless `subcats=no`, issue 2302), variants (`true`: see
  * below), limit, offset.
  * → { products, count, offset, limit, counts (per tab, for this search), stock }. Each product
@@ -74,7 +76,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   if (!parsed.success) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, z.prettifyError(parsed.error));
   }
-  const { tab, q, also, brand, category, subcats, limit, offset } = parsed.data;
+  const { tab, q, also, id, brand, category, subcats, limit, offset } = parsed.data;
   const withVariants = parsed.data.variants === "true";
   const access = staffAccess(req);
   const stock = can(access, "stock.view");
@@ -93,6 +95,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     tab,
     q,
     also,
+    id,
     brand,
     category,
     subcats: subcats === "yes",

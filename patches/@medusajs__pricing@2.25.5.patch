@@ -1,5 +1,5 @@
 diff --git a/dist/services/pricing-module.js b/dist/services/pricing-module.js
-index 2e1606c070fc33666203bac1337f3eccdcaf23a1..a0e1c56403270096fd263dbe0778ec7bcebedf99 100644
+index 2e1606c070fc33666203bac1337f3eccdcaf23a1..2d2ab8d60f06a067cf58efefda5c2bb523f2fa12 100644
 --- a/dist/services/pricing-module.js
 +++ b/dist/services/pricing-module.js
 @@ -493,9 +493,11 @@ class PricingModuleService extends BaseClass {
@@ -17,7 +17,52 @@ index 2e1606c070fc33666203bac1337f3eccdcaf23a1..a0e1c56403270096fd263dbe0778ec7b
              }
              pricesToUpsert.set(entry.id ?? entryHash, entry);
          });
-@@ -1222,7 +1224,7 @@ const hashPrice = (price) => {
+@@ -739,7 +741,7 @@ class PricingModuleService extends BaseClass {
+         });
+         const { entities } = await this.priceListService_.upsertWithReplace(normalizedData, {
+             relations: ["price_list_rules"],
+-        });
++        }, sharedContext);
+         return entities;
+     }
+     async updatePriceListPrices_(data, sharedContext = {}) {
+@@ -1161,30 +1163,35 @@ __decorate([
+ ], PricingModuleService.prototype, "updatePriceLists_", null);
+ __decorate([
+     (0, utils_1.InjectTransactionManager)(),
++    __param(1, (0, utils_1.MedusaContext)()),
+     __metadata("design:type", Function),
+     __metadata("design:paramtypes", [Array, Object]),
+     __metadata("design:returntype", Promise)
+ ], PricingModuleService.prototype, "updatePriceListPrices_", null);
+ __decorate([
+     (0, utils_1.InjectTransactionManager)(),
++    __param(1, (0, utils_1.MedusaContext)()),
+     __metadata("design:type", Function),
+     __metadata("design:paramtypes", [Array, Object]),
+     __metadata("design:returntype", Promise)
+ ], PricingModuleService.prototype, "removePrices_", null);
+ __decorate([
+     (0, utils_1.InjectTransactionManager)(),
++    __param(1, (0, utils_1.MedusaContext)()),
+     __metadata("design:type", Function),
+     __metadata("design:paramtypes", [Array, Object]),
+     __metadata("design:returntype", Promise)
+ ], PricingModuleService.prototype, "addPriceListPrices_", null);
+ __decorate([
+     (0, utils_1.InjectTransactionManager)(),
++    __param(1, (0, utils_1.MedusaContext)()),
+     __metadata("design:type", Function),
+     __metadata("design:paramtypes", [Array, Object]),
+     __metadata("design:returntype", Promise)
+ ], PricingModuleService.prototype, "setPriceListRules_", null);
+ __decorate([
+     (0, utils_1.InjectTransactionManager)(),
++    __param(1, (0, utils_1.MedusaContext)()),
+     __metadata("design:type", Function),
+     __metadata("design:paramtypes", [Array, Object]),
+     __metadata("design:returntype", Promise)
+@@ -1222,7 +1229,7 @@ const hashPrice = (price) => {
      }
      // Add price rules in a deterministic way if present
      if ("price_rules" in price && price.price_rules) {

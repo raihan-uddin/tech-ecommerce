@@ -20,6 +20,8 @@ import {
   toggleNeed,
   type OverviewRow,
   publishGaps,
+  workOf,
+  NEEDS,
 } from "../src/lib/products-list.ts";
 
 const row: OverviewRow = {
@@ -326,5 +328,28 @@ describe("publishGaps (bulk Publish asks first)", () => {
 
   it("is empty when nothing is missing", () => {
     expect(publishGaps([{ ...row, status: "draft", no_price: false }])).toEqual([]);
+  });
+});
+
+describe("workOf (issue 2370): one product by the chips' own flags", () => {
+  it("names every chip whose filter the product is in, and stock that is not counted", () => {
+    const all = {
+      ...row,
+      no_price: true,
+      no_category: true,
+      needs_photo: true,
+      missing_content: true,
+      needs_check: true,
+      possible_duplicates: true,
+      noindex: true,
+      content_status: "distributor_copy" as const,
+      stock_not_counted: true,
+    };
+    expect(workOf(all)).toEqual([...NEEDS, "stock_not_counted"]);
+  });
+
+  it("is empty for a product with nothing to fix, and null when its row was not found", () => {
+    expect(workOf(row)).toEqual([]);
+    expect(workOf(undefined)).toBeNull();
   });
 });
