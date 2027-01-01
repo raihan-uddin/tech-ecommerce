@@ -107,8 +107,9 @@ medusaIntegrationTestRunner({
             fields: ["prices.id", "prices.amount", "prices.rules_count"],
             filters: { id: variant },
           });
-        return (data[0] as { prices: { id: string; amount: number; rules_count: number }[] })
-          .prices;
+        return (
+          data[0] as unknown as { prices: { id: string; amount: number; rules_count: number }[] }
+        ).prices;
       }
       const amounts = async (variant = camera) => (await prices(variant)).map((p) => p.amount);
       async function lastEntry(action: string) {
