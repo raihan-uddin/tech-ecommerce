@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useMemo, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { brandListPath, brandOptions, type Brand } from "../../lib/products-list.ts";
@@ -28,6 +28,8 @@ export function BrandFilter({
   const list = useQuery({
     queryKey: ["brands", q],
     queryFn: () => adminFetch<{ brands: Brand[]; count: number }>(brandListPath(q)),
+    // The last answer stays while the next search loads, instead of "No match" meanwhile.
+    placeholderData: keepPreviousData,
   });
   const listed = list.data?.brands ?? [];
   const chosen = useQuery({
@@ -49,7 +51,7 @@ export function BrandFilter({
       onQuery={setTyped}
       recentKey={recentKey}
       noMatch={list.isError ? T.brandLoadError : undefined}
-      helper={more ? T.brandMore : undefined}
+      more={more ? T.brandMore : undefined}
     />
   );
 }

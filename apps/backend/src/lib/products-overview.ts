@@ -355,13 +355,16 @@ export function inTab(row: OverviewRow, tab: OverviewTab): boolean {
 }
 
 /**
- * Every word of `q` is in the name, handle or a SKU (any case, any order; issue 2400: "hikvision
- * 4mp" finds "Hikvision Bullet 4MP"). An empty search matches everything.
+ * Every word of `q` is in the name, handle, a SKU or the brand's name (any case, any order; issue
+ * 2400: "hikvision 4mp" finds "Hikvision Bullet 4MP"; issue 2339: also when the name leaves the
+ * brand out). An empty search matches everything.
  */
 export function matchesSearch(row: OverviewRow, q: string): boolean {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const fields = [row.title, row.handle, ...row.skus].map((s) => s.toLowerCase());
+  const fields = [row.title, row.handle, ...row.skus, row.brand_name ?? ""].map((s) =>
+    s.toLowerCase(),
+  );
   return words.every((w) => fields.some((s) => s.includes(w)));
 }
 

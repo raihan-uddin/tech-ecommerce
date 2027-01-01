@@ -201,7 +201,14 @@ test("the Brand filter finds brands past the first page; a shared link names its
 
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page).toHaveURL(/\/catalogue$/);
-  await expect(page.getByText("Only the first brands are shown")).toBeVisible();
+  // Said only in the open list, while it is cut (review of #2460).
+  const brandBox = page.getByRole("combobox", { name: "Brand" });
+  await expect(page.getByText("Only the first brands are shown")).toBeHidden();
+  await brandBox.click();
+  await expect(
+    page.locator("p[aria-hidden]", { hasText: "Only the first brands are shown" }),
+  ).toBeVisible();
+  await brandBox.press("Escape");
   // Typing searches the server: a brand past the first page is found.
   await pick(page, "Brand", "acme", /^Acme Vision/);
   await expect(page).toHaveURL(new RegExp(`\\?brand=${ACME}$`));
