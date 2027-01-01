@@ -794,7 +794,9 @@ test("a coupon save that stopped part way is finished by the next one, not taken
   await changeCoupon(WELCOME, { code: "WELCOME20" });
   await save.click();
   // The minimum of this page landed before theirs: "nothing was saved" would not be true.
-  await expect(page.getByText(/Part of it may be saved already/)).toBeVisible();
+  await expect(
+    page.getByText(/Your change may be saved already, in part or in full/),
+  ).toBeVisible();
   expect((await now()).code).toBe("WELCOME20");
   await page.getByRole("button", { name: "Load it again" }).click();
   await expect(page.getByRole("textbox", { name: "Code" })).toHaveValue("WELCOME20");
@@ -883,7 +885,9 @@ test("a coupon someone else changes while it is being saved: the rest is not wri
   await page.getByRole("textbox", { name: "Minimum order (৳)" }).fill("9500");
   await theirsFirst(31);
   await save.click();
-  await expect(page.getByText(/Part of it may be saved already/)).toBeVisible();
+  await expect(
+    page.getByText(/Your change may be saved already, in part or in full/),
+  ).toBeVisible();
   expect((await now()).application_method.value).toBe(31);
   await shot(page, "coupon-changed-while-saving-1440");
 
@@ -901,7 +905,7 @@ test("a coupon write whose answer is lost counts as perhaps saved", async ({ pag
   const now = async (id = WELCOME) => (await state()).promotions.find((p) => p.id === id)!;
   const save = page.getByRole("button", { name: "Save coupon" });
   const percent = page.getByRole("textbox", { name: "Percent off (1–90)" });
-  const partly = page.getByText(/Part of it may be saved already/);
+  const partly = page.getByText(/Your change may be saved already, in part or in full/);
   /** The server writes; the page gets no answer. */
   const loseAnswer = async (path: string) => {
     let lost = false;

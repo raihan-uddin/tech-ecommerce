@@ -308,8 +308,11 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
       }
       if (last && landed(fresh)) return await done(fresh.list.id);
       if (newPrices) return hold("unsure");
-      // Switched off for its new prices, though the answer was lost: the page's own alert says so.
-      if (before?.status === "active" && fresh.list.status !== "active") setFailure(null);
+      // Switched off, perhaps without an answer. For its new prices: the page's own alert says so.
+      // By staff: that part was saved.
+      if (before?.status === "active" && fresh.list.status !== "active") {
+        setFailure(draft.active ? null : T.partly);
+      }
     } catch {
       setUnknown(true);
     }

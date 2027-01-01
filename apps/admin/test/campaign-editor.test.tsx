@@ -769,7 +769,7 @@ describe("two people on one campaign: the server's version check (issue 2429)", 
       flags.failFill = true;
       meanwhile = theirs;
       await go2();
-      await held(/Your save got no answer.*switched off now/, 5);
+      await held(/We could not confirm your save.*switched off now/, 5);
       expect(list.status).toBe("draft");
     });
 
@@ -848,6 +848,27 @@ describe("two people on one campaign: the server's version check (issue 2429)", 
       await screen.findByText(/The campaign is switched off now: its new prices/);
       expect(screen.queryByText(/could not be saved\. Nothing/)).toBeNull();
     });
+
+    it.each(["the prices fail", "the prices are refused", "its answer is lost"])(
+      "switched off by staff with new prices, and %s: a part was saved",
+      async (how) => {
+        await loaded();
+        toggle("Switched on");
+        percent("10");
+        if (how === "the prices fail") flags.failFill = true;
+        else if (how === "its answer is lost") flags.loseAnswer = true;
+        else flags.refuse = { step: "fill", status: 409 };
+        await go2();
+        await screen.findByText(/Only part of the change was saved/);
+        expect(screen.queryByText(/could not be saved/)).toBeNull();
+        expect(screen.getByText(/· Off/)).toBeInTheDocument();
+        expect([list.status, value()]).toEqual(["draft", 5]);
+        flags.failFill = false;
+        await go2();
+        await screen.findByText("Campaign saved");
+        expect([list.status, value()]).toEqual(["draft", 10]);
+      },
+    );
 
     it("an answer without a version ends the save there; the retry finishes it", async () => {
       await loaded();
