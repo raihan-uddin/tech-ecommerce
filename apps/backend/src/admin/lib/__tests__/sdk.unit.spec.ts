@@ -6,6 +6,7 @@ import * as notArrived from "../../../lib/not-arrived";
 import { UNREADABLE_TEXT } from "../../../lib/plain-path";
 import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-shop-price";
 import { belowMarginMessage, NEEDS_COST_VIEW } from "../../../lib/price-margin-text";
+import { SPECIAL_PRICE_STAYS } from "../../../lib/special-prices";
 import { errorText, isBelowMargin, isMarginRefusal } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
@@ -29,6 +30,9 @@ describe("prices below the minimum margin (issue 2435)", () => {
   });
 
   it("knows the answer for a role without cost prices, which the Owner's reason does not help", () => {
+    const special = sent(SPECIAL_PRICE_STAYS);
+    expect(isMarginRefusal(special)).toBe(true);
+    expect(errorText(special).bn).not.toBe(SPECIAL_PRICE_STAYS);
     const err = sent(NEEDS_COST_VIEW);
     expect(isBelowMargin(err)).toBe(false);
     expect(isMarginRefusal(err)).toBe(true);
