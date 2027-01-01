@@ -34,9 +34,15 @@ export function useBrandSearch(value: string) {
   const options = useMemo(() => brandOptions(listed, chosen.data?.brand), [listed, chosen.data]);
   const more = list.data !== undefined && list.data.count > list.data.brands.length;
   // The answer for exactly what is typed is not in yet (typing, or the last answer is shown).
+  // Offline the search waits for the network (`paused`): not "searching" then, so "Create …" stays
+  // offered and the add itself says it could not reach the server (the server refuses a name
+  // that is taken).
   const wanted = typed.trim();
+  const answered = list.isSuccess && !list.isPlaceholderData;
   const searching =
-    wanted !== "" && !list.isError && !(q === wanted && list.isSuccess && !list.isPlaceholderData);
+    wanted !== "" &&
+    !list.isError &&
+    !(q === wanted && (answered || list.fetchStatus === "paused"));
   return { options, more, searching, isError: list.isError, setTyped };
 }
 
