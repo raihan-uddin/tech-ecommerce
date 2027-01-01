@@ -35,9 +35,9 @@ The tunnel's own Access validation and the staff sync (issue 1416) are not invol
 ## Switch on
 Needs a release that has the `admin` service (this one or newer); `release.yml` builds `admin-<client>` for every client on each tag. Production needs the owner's go-ahead.
 
-1. In `/srv/<project>/.env`, add `admin` to `COMPOSE_PROFILES`, e.g. `COMPOSE_PROFILES=storefront,cms,admin`.
+1. In `/srv/<project>/.env`, add `admin` to `COMPOSE_PROFILES`, e.g. `COMPOSE_PROFILES=storefront,cms,admin`. The tunnel hostname `panel` must exist first ("Before the first switch-on", step 1): the links appear with this deploy.
 2. Deploy the live version again (or the next one): `~/tech-ecommerce/infra/scripts/deploy.sh /srv/<project> <version>`. The deploy pulls `admin-<client>`, starts it and smoke-tests it; the log shows
-   `✔ panel.<domain>/login → 200` and `✔ panel.<domain>/robots.txt disallows everything`. If either fails, the deploy rolls back by itself.
+   `✔ panel.<domain>/login → 200` and `✔ panel.<domain>/robots.txt disallows everything`. If either fails, switch it off at once (see "Switch off"): `admin` is still in `COMPOSE_PROFILES`, so Medusa's admin would show links to a panel that does not work. Only a deploy of a **newer** version goes back to the previous release by itself, and even then `admin` stays in the env file.
 3. From outside: `https://panel.<domain>/login` shows the sign-in page; sign in as a staff member; `https://admin.<domain>/app` and `/cms` work as before (still behind Access).
 4. Medusa's admin now shows "Open in the new admin" on a product and on Products overview, for every role that can open the new Catalogue. Accounts with two-factor do not see it until issue 2309: they cannot sign in there yet. No link at all while `admin` is not in `COMPOSE_PROFILES`.
 5. Start the trial (next section): the owner and one or two staff first.

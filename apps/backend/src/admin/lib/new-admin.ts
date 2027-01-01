@@ -6,7 +6,7 @@ export const NEW_ADMIN = {
   open: { en: "Open in the new admin", bn: "নতুন অ্যাডমিনে খুলুন" },
   note: {
     en: " (opens the new admin in a new tab)",
-    bn: " (নতুন ট্যাবে নতুন অ্যাডমিন খোলে)",
+    bn: " (নতুন ট্যাবে নতুন অ্যাডমিন খুলবে)",
   },
   here: { en: "Open here", bn: "এখানে খুলুন" },
 } satisfies Record<string, Text>;
