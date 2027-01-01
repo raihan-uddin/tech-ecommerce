@@ -40,7 +40,8 @@ export const TREE_CHANGED_MESSAGE =
  * through Medusa's own category update, so the 301 redirects of a changed address, the events and
  * the search index follow as for any other change. `expected` is what the person saw: when somebody
  * moved one of these categories meanwhile the answer is 409 `category_tree_changed` and nothing is
- * written. A category cannot go under itself or one of its own sub-categories (400), nor to the top where the shop itself or a product has its address.
+ * written. A category cannot go under itself or one of its own sub-categories (400), nor to the top
+ * when a page of the shop itself or a product has that address.
  * → { siblings: [id, …] }: the new parent's categories in their order now.
  */
 export async function POST(
