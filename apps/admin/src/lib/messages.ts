@@ -181,6 +181,11 @@ export const NEW_PRODUCT = {
     retry: "Try again",
     open: "Open the product",
   },
+  already: {
+    title: "Already in the shop?",
+    help: "These products have a similar name or SKU. Open one to check it is not the same product.",
+    newTab: "(opens in a new tab)",
+  },
   nextSteps: {
     title: "Next steps",
     intro: "The draft is saved. To put it on sale:",
@@ -307,6 +312,18 @@ export const PRICES = {
   cardNeedsCash: "A card price needs a cash price first.",
   cardInvalid: (min: string, max: string) =>
     `Enter whole taka between ${min} and ${max}, or leave it empty.`,
+  // The card price saved with a new cash price (issue 2355, owner 1 Jan 2027).
+  cardFix: {
+    note: (card: string, min: string, max: string) =>
+      `The card price ${card} does not fit the new price: a card price lies between ${min} and ${max}. Change it here, and both are saved together.`,
+    label: "New card price (whole taka)",
+    invalid: (min: string, max: string) =>
+      `Enter whole taka between ${min} and ${max}, or remove the card price.`,
+    remove: "Remove the card price instead",
+    removed: "Removed when you save",
+    refused:
+      "The shop refused the card price with this price. Load the prices again, check both, and save.",
+  },
   costField: "Cost (whole taka)",
   costHelp: "What the shop paid for one. Only roles that may see costs see it.",
   costInvalid: "Enter a whole number of taka, 0 or more.",
@@ -538,15 +555,23 @@ export const PRICE_TABLE = {
   noSku: "—",
   callForPriceOn: "Customers call for the price",
   regionNote: "Customers pay “Price Bangladesh”. Saving a price removes it.",
-  cfpBackOn: "Call for price is on again, as before: the price was not saved.",
   openProduct: "Open the product page",
+  cardFix: {
+    note: (card: string, min: string, max: string) =>
+      `The card price ${card} does not fit this price: a card price lies between ${min} and ${max}. The new card price is saved with it.`,
+    label: "New card price",
+    labelFor: (name: string) => `New card price of ${name}`,
+    remove: "Remove the card price instead",
+    removeFor: (name: string) => `Remove the card price of ${name} instead`,
+    removed: "Removed when you save",
+  },
   cfpOnWarning: "Switching it on deletes the cash price when you save.",
   rowErrors: {
     required: "Type a price, or switch call for price on.",
     whole: "Whole taka above 0 only.",
     too_high: (max: string) => `Too high: at most ${max}.`,
-    card: (card: string) =>
-      `The card price (${card}) must be between this price and 1.5× it. Change it on the product page first.`,
+    card: (min: string, max: string) =>
+      `Card price: whole taka from ${min} to ${max}, or remove it.`,
   },
   margin: (lowest: string) =>
     `Below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
@@ -559,7 +584,7 @@ export const PRICE_TABLE = {
     invalid: "Not saved: the shop did not accept it. Check the price and call for price.",
     error: "Not saved. Save again; if it keeps happening, tell our support.",
     conflict: "Changed by someone else meanwhile: check the new price and save again.",
-    card: "Not saved: the card price no longer fits this price. Change it on the product page first.",
+    card: "Not saved: the shop refused the card price with this price. Check both on the product page.",
   },
   bar: {
     label: "Unsaved changes",
@@ -568,8 +593,18 @@ export const PRICE_TABLE = {
     discard: "Discard",
     fix: (n: number) => (n === 1 ? "1 row needs a fix" : `${n} rows need a fix`),
     limit: (max: number) => `The first ${max} are saved now; save again for the rest.`,
-    result: (saved: number, failed: number) =>
-      failed ? `${saved} saved, ${failed} not saved.` : `${saved} saved.`,
+    result: (saved: number, failed: number, skipped = 0, later = 0) =>
+      [
+        !saved && !failed
+          ? "Nothing saved."
+          : failed
+            ? `${saved} saved, ${failed} not saved.`
+            : `${saved} saved.`,
+        skipped ? `${skipped} skipped: ${skipped === 1 ? "it needs" : "they need"} a fix.` : "",
+        later ? `${later} left for the next save.` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
   },
   confirm: {
     title: "Save below the minimum margin?",

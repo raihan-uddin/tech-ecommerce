@@ -8,14 +8,20 @@ import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRICES, SCREEN_STATES } from "../../lib/messages.ts";
 import {
+  cardForSave,
   cardLimits,
+  cardNeeded,
   cardRefused,
   costPath,
+  NO_CARD_CHOICE,
   noPrice,
+  paidAfterSave,
   parseTaka,
   pricingChanged,
   pricingPath,
   shopPricePath,
+  suggestCard,
+  type CardChoice,
   type Pricing,
   type PricingAnswer,
 } from "../../lib/price.ts";
@@ -137,11 +143,9 @@ function VariantPrices({
    * Every save first reads the prices again: when they differ from what the tiles show, it stops
    * with "changed meanwhile" and writes nothing. The answer fills the tiles.
    */
-  const commit: Commit = async (write, check = true) => {
-    if (check) {
-      const now = await adminFetch<PricingAnswer>(pricingPath(variant.id));
-      if (pricingChanged(p, now.pricing)) throw new ApiError(409);
-    }
+  const commit: Commit = async (write) => {
+    const now = await adminFetch<PricingAnswer>(pricingPath(variant.id));
+    if (pricingChanged(p, now.pricing)) throw new ApiError(409);
     await write().then(async (answer) => {
       qc.setQueryData(key, answer ?? (await adminFetch<PricingAnswer>(pricingPath(variant.id))));
     });
@@ -384,11 +388,13 @@ function Tile({
   );
 }
 
-/** `check: false` only right after this screen's own save (call for price off, then the price). */
-type Commit = (write: () => Promise<PricingAnswer | null>, check?: boolean) => Promise<void>;
+type Commit = (write: () => Promise<PricingAnswer | null>) => Promise<void>;
 type WarnLow = ((value: number) => { pct: number; lowest: number } | null) | undefined;
 
-/** The cash price: "Price BDT" through the server's shop-price route (R1-5). */
+/**
+ * The cash price: "Price BDT" through the server's shop-price route (R1-5). When the new price no
+ * longer fits the card price, a new card price (or none) is saved with it (issue 2355).
+ */
 function CashForm({
   pricing: p,
   warnLow,
@@ -407,6 +413,10 @@ function CashForm({
   variantId: string;
 }) {
   const [removeRegion, setRemoveRegion] = useState(true);
+  const [card, setCard] = useState<CardChoice>(NO_CARD_CHOICE);
+  const regionSent = p.region_amount !== null && removeRegion;
+  const willPay = (amount: number | null) =>
+    amount === null ? null : paidAfterSave(p.region_amount, regionSent, amount);
   return (
     <AmountForm
       label={T.newPrice}
@@ -414,11 +424,19 @@ function CashForm({
       initial={p.shop_amount === null ? "" : String(p.shop_amount)}
       parse={parsePrice}
       warnLow={warnLow}
+      ready={(amount) => cardReady(p, willPay(amount), card)}
+      cardRule={(amount) => cardInSave(p, willPay(amount))}
+      // A new price brings a new suggestion: a card price typed for the old one goes.
+      onText={() => setCard(NO_CARD_CHOICE)}
       submit={(amount) =>
         commit(() =>
           adminFetch<PricingAnswer>(shopPricePath(variantId), {
             method: "POST",
-            body: { amount, remove_region: p.region_amount !== null && removeRegion },
+            body: {
+              amount,
+              remove_region: regionSent,
+              ...cardBody(p, willPay(amount), card),
+            },
           }),
         )
       }
@@ -426,14 +444,89 @@ function CashForm({
       onDone={onDone}
       onCancel={onCancel}
     >
-      {p.region_amount !== null ? (
-        <Checkbox
-          label={T.removeRegion}
-          checked={removeRegion}
-          onChange={(e) => setRemoveRegion(e.target.checked)}
-        />
-      ) : null}
+      {(amount) => (
+        <>
+          {p.region_amount !== null ? (
+            <Checkbox
+              label={T.removeRegion}
+              checked={removeRegion}
+              onChange={(e) => setRemoveRegion(e.target.checked)}
+            />
+          ) : null}
+          <CardFix
+            pricing={p}
+            willPay={willPay(amount)}
+            choice={card}
+            onChange={setCard}
+            id={`cash-card-${variantId}`}
+          />
+        </>
+      )}
     </AmountForm>
+  );
+}
+
+/** Whether the card part of a save is ready: no card price needed, or one that fits. */
+function cardReady(p: Pricing, willPay: number | null, choice: CardChoice): boolean {
+  return willPay === null || cardForSave(p, willPay, choice) !== "invalid";
+}
+
+/** Whether a save with this price sends or needs a card price: its 400 is then the card rule. */
+function cardInSave(p: Pricing, willPay: number | null): boolean {
+  return willPay !== null && p.card_amount !== null && cardNeeded(p.card_amount, p.amount, willPay);
+}
+
+/** `card_amount` for the save's body, only when the current card price no longer fits. */
+function cardBody(p: Pricing, willPay: number | null, choice: CardChoice) {
+  if (willPay === null) return {};
+  const card = cardForSave(p, willPay, choice);
+  return card === undefined || card === "invalid" ? {} : { card_amount: card };
+}
+
+/**
+ * The card price that goes with a new price when the current one no longer fits it (owner,
+ * 1 Jan 2027: change both together): prefilled with the same markup, or removed instead.
+ */
+function CardFix({
+  pricing: p,
+  willPay,
+  choice,
+  onChange,
+  id,
+}: {
+  pricing: Pricing;
+  willPay: number | null;
+  choice: CardChoice;
+  onChange: (choice: CardChoice) => void;
+  id: string;
+}) {
+  const card = p.card_amount;
+  if (willPay === null || card === null || !cardNeeded(card, p.amount, willPay)) return null;
+  const { min, max } = cardLimits(willPay);
+  const invalid = cardForSave(p, willPay, choice) === "invalid";
+  return (
+    <div className="flex flex-col gap-3 rounded-lg bg-surface-page p-3">
+      <p className="text-body-sm text-fg-primary">
+        {T.cardFix.note(formatPrice(card), formatPrice(min), formatPrice(max))}
+      </p>
+      <Input
+        id={id}
+        label={T.cardFix.label}
+        inputMode="numeric"
+        autoComplete="off"
+        value={choice.remove ? "" : (choice.text ?? String(suggestCard(card, p.amount, willPay)))}
+        placeholder={choice.remove ? T.cardFix.removed : undefined}
+        disabled={choice.remove}
+        helper={T.cardLimits(formatPrice(min), formatPrice(max))}
+        error={invalid ? T.cardFix.invalid(formatPrice(min), formatPrice(max)) : undefined}
+        onChange={(e) => onChange({ ...choice, text: e.target.value })}
+      />
+      <Checkbox
+        label={T.cardFix.remove}
+        checked={choice.remove}
+        onChange={(e) => onChange({ ...choice, remove: e.target.checked })}
+      />
+    </div>
   );
 }
 
@@ -476,24 +569,13 @@ function CallForPriceDialogs({
       ),
     onSuccess: () => onDone(null),
   });
-  // Set once call for price is off: a retry then only sends the price.
-  const offDone = useRef(false);
   const offField = useRef<HTMLInputElement>(null);
+  const [card, setCard] = useState<CardChoice>(NO_CARD_CHOICE);
+  const willPay = (amount: number | null) =>
+    amount === null ? null : paidAfterSave(p.region_amount, false, amount);
   const close = () => {
     on.reset();
-    if (offDone.current) {
-      // Call for price went off but the price was not saved: switch it on again, so a published
-      // product is not left without a price (the server takes a price only after it is off).
-      void commit(
-        () =>
-          adminFetch<PricingAnswer>(pricingPath(variantId), {
-            method: "POST",
-            body: { card_amount: null, call_for_price: true },
-          }),
-        false,
-      ).catch(() => reload());
-    }
-    offDone.current = false;
+    setCard(NO_CARD_CHOICE);
     onClose();
   };
   return (
@@ -547,32 +629,40 @@ function CallForPriceDialogs({
             warnLow={warnLow}
             submitLabel={T.cfp.offConfirm}
             fieldRef={offField}
-            submit={async (amount) => {
-              if (!offDone.current) {
-                await commit(() =>
-                  adminFetch<PricingAnswer>(pricingPath(variantId), {
-                    method: "POST",
-                    body: { card_amount: null, call_for_price: false },
-                  }),
-                );
-                offDone.current = true;
-              }
-              await commit(
-                () =>
-                  adminFetch<PricingAnswer>(shopPricePath(variantId), {
-                    method: "POST",
-                    body: { amount, remove_region: false },
-                  }),
-                false,
-              );
-            }}
+            ready={(amount) => cardReady(p, willPay(amount), card)}
+            cardRule={(amount) => cardInSave(p, willPay(amount))}
+            onText={() => setCard(NO_CARD_CHOICE)}
+            // One save: call for price goes off only together with the new price (issue 2350).
+            submit={(amount) =>
+              commit(() =>
+                adminFetch<PricingAnswer>(shopPricePath(variantId), {
+                  method: "POST",
+                  body: {
+                    amount,
+                    remove_region: false,
+                    call_for_price: false,
+                    ...cardBody(p, willPay(amount), card),
+                  },
+                }),
+              )
+            }
             reload={reload}
             onDone={() => {
-              offDone.current = false;
+              setCard(NO_CARD_CHOICE);
               onDone("cash");
             }}
             onCancel={close}
-          />
+          >
+            {(amount) => (
+              <CardFix
+                pricing={p}
+                willPay={willPay(amount)}
+                choice={card}
+                onChange={setCard}
+                id={`off-card-${variantId}`}
+              />
+            )}
+          </AmountForm>
         </div>
       </Modal>
     </>
@@ -589,6 +679,9 @@ function AmountForm({
   initial,
   parse,
   warnLow,
+  ready,
+  cardRule,
+  onText,
   submit,
   submitLabel = T.save,
   fieldRef,
@@ -602,6 +695,12 @@ function AmountForm({
   initial: string;
   parse: (text: string) => { value: number | null } | { error: string };
   warnLow?: WarnLow;
+  /** False while another part of the form still needs a fix (the card price): Save waits. */
+  ready?: (value: number | null) => boolean;
+  /** Whether a 400 on a save of this amount is the card-price rule: our own text then. */
+  cardRule?: (value: number | null) => boolean;
+  /** Called when the amount is typed anew. */
+  onText?: () => void;
   submit: (value: number | null) => Promise<void>;
   submitLabel?: string;
   /** The field, for a dialog that focuses it first. */
@@ -609,7 +708,8 @@ function AmountForm({
   reload: () => Promise<void>;
   onDone: () => void;
   onCancel: () => void;
-  children?: ReactNode;
+  /** More fields under the amount; a function gets the amount typed (null while not valid). */
+  children?: ReactNode | ((value: number | null) => ReactNode);
 }) {
   const [text, setText] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -620,6 +720,9 @@ function AmountForm({
     mutationFn: submit,
     onSuccess: onDone,
   });
+  const parsedNow = parse(text);
+  const typed = "error" in parsedNow ? null : parsedNow.value;
+  const isReady = ready ? ready(typed) : true;
 
   function go(confirmed: boolean) {
     if (mutation.isPending) return;
@@ -629,6 +732,7 @@ function AmountForm({
       field.current?.focus();
       return;
     }
+    if (!isReady) return;
     if (!confirmed && warnLow && parsed.value !== null) {
       const warn = warnLow(parsed.value);
       if (warn) {
@@ -658,6 +762,7 @@ function AmountForm({
         autoFocus
         onChange={(e) => {
           setText(e.target.value);
+          onText?.();
           setError(null);
           setLow(null);
           // A new value goes through the checks again, the margin warning too.
@@ -666,7 +771,7 @@ function AmountForm({
         helper={helper}
         error={error ?? undefined}
       />
-      {children}
+      {typeof children === "function" ? children(typed) : children}
       {low ? (
         <Alert
           variant="warning"
@@ -687,6 +792,7 @@ function AmountForm({
       {mutation.error ? (
         <SaveError
           error={mutation.error}
+          cardRule={cardRule ? cardRule(mutation.variables ?? null) : false}
           onRetry={() => go(true)}
           onReload={async () => {
             await reload();
@@ -696,7 +802,7 @@ function AmountForm({
       ) : null}
       {low ? null : (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" loading={mutation.isPending}>
+          <Button type="submit" loading={mutation.isPending} disabled={!isReady}>
             {mutation.isPending ? T.saving : submitLabel}
           </Button>
           <Button variant="ghost" onClick={onCancel}>
@@ -711,14 +817,33 @@ function AmountForm({
 /** A refused or failed save: "changed meanwhile" (Load again), no right, or Retry. */
 function SaveError({
   error,
+  cardRule = false,
   onRetry,
   onReload,
 }: {
   error: Error;
+  /** A 400 is the card-price rule (the server's own text is never shown). */
+  cardRule?: boolean;
   onRetry: () => void;
   onReload: () => Promise<void>;
 }) {
   const state = error instanceof ApiError ? error.state : "error";
+  if (cardRule && error instanceof ApiError && error.status === 400) {
+    return (
+      <Alert
+        variant="error"
+        live
+        title={T.saveError.title}
+        action={
+          <Button variant="secondary" onClick={() => void onReload()}>
+            {SCREEN_STATES.conflict.action}
+          </Button>
+        }
+      >
+        {T.cardFix.refused}
+      </Alert>
+    );
+  }
   // The page is already leaving for the sign-in page.
   if (state === "session") return null;
   if (state === "conflict") {
