@@ -706,8 +706,15 @@ medusaIntegrationTestRunner({
           expect([res.status, res.data]).toEqual([200, { success: true }]);
         }
 
-        /** The database refuses the next `times` clean-ups while `work` runs. */
-        async function failing(times: number, work: () => Promise<void>) {
+        /**
+         * The database refuses the next `times` clean-ups (deletes from `table`) while `work` runs.
+         * Returns how many there were, at least 1.
+         */
+        async function failing(
+          times: number,
+          work: () => Promise<void>,
+          table = "email_change_token",
+        ) {
           const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
           // A sequence is not rolled back, so it counts the refused tries too.
           await pg.raw(`create sequence test_cleanups`);
@@ -716,14 +723,14 @@ medusaIntegrationTestRunner({
               if nextval('test_cleanups') <= ${times} then raise exception 'refused by the test'; end if;
               return null;
             end $$`);
-          await pg.raw(`create trigger test_refuse before delete on email_change_token
+          await pg.raw(`create trigger test_refuse before delete on ${table}
             for each statement execute function test_refuse()`);
           try {
             await work();
             const { rows } = await pg.raw(`select last_value::int as n from test_cleanups`);
             return rows[0].n as number;
           } finally {
-            await pg.raw(`drop trigger test_refuse on email_change_token`);
+            await pg.raw(`drop trigger test_refuse on ${table}`);
             await pg.raw(`drop function test_refuse()`);
             await pg.raw(`drop sequence test_cleanups`);
           }
@@ -1082,6 +1089,114 @@ medusaIntegrationTestRunner({
           expect((await me(google.session)).status).toBe(401);
           expect(await auth().listAuthIdentities({ id: [google.id] })).toHaveLength(left);
           expect(await removals(customer.id)).toHaveLength(1 - left);
+          expect(changed.data.google_removed).toBe(left === 0);
+        });
+
+        it("a password change of an account without an email says that Google was removed", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE);
+          const google = await googleLogin("sub-no-email", "other@example.test", customer.id);
+          const changed = await changePassword((await login(PHONE)).data.token)();
+          expect([changed.status, changed.data.google_removed]).toEqual([200, true]);
+          expect((await me(changed.data.token)).data.customer?.id).toBe(customer.id);
+          expect(await auth().listAuthIdentities({ id: [google.id] })).toEqual([]);
+          expect(await removals(customer.id)).toHaveLength(1);
+          expect((await login(PHONE, CHANGED)).status).toBe(200);
+          expect(sent).toEqual([]); // nowhere to send it: the answer is how the customer knows
+        });
+
+        it("keeps a login that has the mobile number and Google together", async () => {
+          const customer = await signUp(PHONE, EMAIL);
+          const [phone] = await auth().listProviderIdentities({ entity_id: PHONE });
+          await auth().createProviderIdentities([
+            {
+              auth_identity_id: phone!.auth_identity_id!,
+              provider: GOOGLE,
+              entity_id: "sub-together",
+              user_metadata: { email: "other@example.test", email_verified: true },
+            },
+          ]);
+          const changed = await changePassword((await login(PHONE)).data.token)();
+          expect([changed.status, changed.data.google_removed]).toEqual([200, false]);
+          expect((await login(PHONE, CHANGED)).status).toBe(200);
+          expect(await removals(customer.id)).toEqual([]);
+        });
+
+        it("a password change that waited also ends a session from while it waited", async () => {
+          const customer = await signUp(PHONE, EMAIL);
+          const token = (await login(PHONE)).data.token as string;
+          let meanwhile = "";
+          const answers = await behindTheRow(customer.id, [changePassword(token)], async () => {
+            await new Promise((r) => setTimeout(r, 3000)); // longer than a stamp is ahead
+            meanwhile = (await login(PHONE)).data.token;
+            expect((await me(meanwhile)).status).toBe(200);
+          });
+          expect(answers).toEqual([[200, undefined]]);
+          expect((await me(meanwhile)).status).toBe(401);
+        });
+
+        it("the sign-out time never moves back, and the caller's new session works", async () => {
+          const customer = await signUp(PHONE, EMAIL);
+          const token = (await login(PHONE)).data.token as string;
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          const later = new Date((Math.floor(Date.now() / 1000) + 5) * 1000).toISOString();
+          await pg.raw(
+            `update provider_identity
+                set provider_metadata = provider_metadata || jsonb_build_object('sessions_revoked_at', ?::text)
+              where entity_id = ?`,
+            [later, PHONE],
+          );
+          // The sign-up just now read the old time, which is used for up to 30 seconds.
+          const changed = await changePassword(token)();
+          expect(changed.status).toBe(200);
+          const [stored] = await auth().listProviderIdentities({ entity_id: PHONE });
+          expect(stored!.provider_metadata!.sessions_revoked_at).toBe(later);
+          expect((await me(changed.data.token)).data.customer?.id).toBe(customer.id);
+        });
+
+        it("two sign-ins at once finish a reset once, and both stay signed in", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          await failing(2, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+          });
+          const tokens: string[] = [];
+          const signIn = async () => {
+            const res = await login(PHONE, NEW_PASSWORD);
+            tokens.push(res.data.token);
+            return res;
+          };
+          const cleanUps = await failing(0, async () => {
+            const answers = await behindTheRow(customer.id, [signIn, signIn]);
+            expect(answers.map(([status]) => status)).toEqual([200, 200]);
+          });
+          expect(cleanUps).toBe(1);
+          for (const token of tokens) expect((await me(token)).status).toBe(200);
+        });
+
+        it("taking an email off changes nothing when a Google login cannot be deleted", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          const google = await googleLogin("sub-stuck", EMAIL, customer.id);
+          await failing(2, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+          });
+          await failing(
+            1,
+            async () => {
+              await expect(removeAccountEmail(getContainer(), customer.id, true)).rejects.toThrow();
+            },
+            "auth_identity",
+          );
+          const email = async () =>
+            (await getContainer().resolve(Modules.CUSTOMER).retrieveCustomer(customer.id)).email;
+          expect(await email()).toBe(EMAIL);
+          expect((await me(await googleSession(google.id))).status).toBe(401);
+
+          await removeAccountEmail(getContainer(), customer.id, true);
+          expect(await email()).toBeNull();
+          expect(await auth().listAuthIdentities({ id: [google.id] })).toEqual([]);
+          expect(await auth().listProviderIdentities({ entity_id: PHONE })).toHaveLength(1);
         });
 
         it("a password change waits for the customer's row before it takes the login's", async () => {
