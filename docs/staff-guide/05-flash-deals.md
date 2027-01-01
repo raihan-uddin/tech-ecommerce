@@ -24,6 +24,20 @@ A flash deal is a short sale with a start and an end. It shows on the home page 
 
 **With Show as flash deal switched off**, customers still pay the deal price from the start time, and the deal quantity does not limit anything. To stop a deal, set the price list to **Draft** (see below).
 
+## From the product screen (one product)
+
+In the new admin, open the product. The card **Sale** puts this one product on sale. Owner and Manager can use it; other roles see the sale but cannot change it.
+
+1. Choose **Price (৳)** or **% off** and type the sale price or the percentage. The card shows the other number as you type.
+2. Fill in **Starts** and **Ends** (Bangladesh time).
+3. For a flash deal, switch on **Show as a flash deal** and type the **Deal quantity**.
+4. Press **Save sale**. The card and the **Cash price** tile show "৳X now, was ৳Y until …".
+
+- The sale price must be lower than the price customers pay now.
+- Below cost plus the minimum margin, the card warns you. Only the Owner can save such a sale, with a reason. The activity log keeps the reason.
+- **End sale** stops a running sale now. **Cancel sale** stops one that has not started.
+- If the product is also in a campaign, the card says so. Customers get the lower price, and sales never add up.
+
 ## Check it
 
 Open the product on the shop, on a phone too. You see the deal price and the old price. Put the product in the cart and check the price.
