@@ -286,7 +286,7 @@ medusaIntegrationTestRunner({
         expect(attempts).toBe(5); // first try + 3 retries + the minimal entry
         // The whole line: the action and the record id, no values and nobody's name or id.
         expect(alert).toBe(
-          "[audit] ALERT: entry lost after 5 attempts: action=product-categories.create id=none",
+          "[audit] ALERT: entry lost after 5 attempts: action=product-categories.create id=none entries=1",
         );
         const [category] = await container
           .resolve(Modules.PRODUCT)
@@ -1077,6 +1077,39 @@ medusaIntegrationTestRunner({
               state: {},
               request: { update: [change], delete: [productId] },
             });
+          });
+
+          it("text the database cannot store as it is: the values are kept", async () => {
+            const owner = await staffUser(getContainer(), "owner");
+            const half = "\ud800";
+            const save = async (body: object, many: number) => {
+              const res = await post("/admin/products/batch", body, owner.headers);
+              expect(res.status).toBe(200);
+              await batches("price.batch", many);
+              return (await entriesFor(owner.headers)).entries[0]!;
+            };
+            // In an id that is not there, beside a change of a price.
+            const prices = [{ currency_code: "bdt", amount: 5100 }];
+            const priced = { id: productId, variants: [{ id: variantId, prices }] };
+            const price = await save({ update: [priced], delete: [`prod_${half}`] }, 2);
+            expect(price).toMatchObject({
+              before: { [variantId]: { prices: [{ amount: 5000 }] } },
+              after: { state: { [variantId]: { prices: [{ amount: 5100 }] } } },
+            });
+            const [rest] = await audit.listAuditEntries({ action: "price.batch", entity_id: null });
+            expect(rest!.after).toMatchObject({ request: { delete: ["prod_\ufffd"] } });
+            // In a description.
+            const text = await save({ update: [{ id: productId, description: half }] }, 3);
+            expect(text.after).toMatchObject({ request: { update: [{ description: "\ufffd" }] } });
+            // Cut in the middle of an emoji: with one letter more or less, one of the two is.
+            for (const [i, start] of ["", "a"].entries()) {
+              const description = start + "\ud83d\ude00".repeat(9000);
+              const long = await save({ update: [{ id: productId, description }] }, 4 + i);
+              expect(long.after).toMatchObject({
+                _truncated: true,
+                head: expect.stringContaining("\ud83d\ude00"),
+              });
+            }
           });
 
           it("of stock: a level that is not there is in the rest", async () => {

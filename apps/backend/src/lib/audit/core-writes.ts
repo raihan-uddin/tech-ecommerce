@@ -648,6 +648,8 @@ export async function auditCoreWrites(
       fired = true;
       // Kept for holdStockLock, which releases the stock lock once "after" has been read and the
       // entry was tried once: the retries (6 s and more) run without the lock (issue 1726).
+      // Not before that first try: an entry gets its place and time when it is written, so a later
+      // change of the same stock could get the earlier place.
       if (res.statusCode < 400) {
         (res.locals as { auditWritten?: unknown }).auditWritten = new Promise<void>((done) => {
           void record(done).finally(done);
