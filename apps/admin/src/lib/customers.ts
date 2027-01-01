@@ -21,23 +21,26 @@ export type Joined = keyof typeof JOINED;
 export type ListParams = { q: string; kind: Kind | ""; joined: Joined | ""; page: number };
 export const DEFAULTS: ListParams = { q: "", kind: "", joined: "", page: 1 };
 
-/** The list's state from the page's URL; anything unknown is the default. */
+/**
+ * The list's filters and page from the page's URL; anything unknown is the default. The search
+ * text is never in the URL (names and mobile numbers would land in the browser history, logs and
+ * shared links): the screen keeps it in its own state, so `q` is always "" here.
+ */
 export function parseParams(search: URLSearchParams): ListParams {
   const kind = search.get("kind") ?? "";
   const joined = search.get("joined") ?? "";
   const page = Number(search.get("page"));
   return {
-    q: (search.get("q") ?? "").trim().slice(0, 100),
+    q: "",
     kind: (KINDS as readonly string[]).includes(kind) ? (kind as Kind) : "",
-    joined: joined in JOINED ? (joined as Joined) : "",
+    joined: Object.hasOwn(JOINED, joined) ? (joined as Joined) : "",
     page: Number.isInteger(page) && page > 1 && page <= 10_000 ? page : 1,
   };
 }
 
-/** The page's query string for this state, without the defaults. */
+/** The page's query string for this state, without the defaults and never the search text. */
 export function toSearch(p: ListParams): string {
   const out = new URLSearchParams();
-  if (p.q) out.set("q", p.q);
   if (p.kind) out.set("kind", p.kind);
   if (p.joined) out.set("joined", p.joined);
   if (p.page > 1) out.set("page", String(p.page));
@@ -52,8 +55,9 @@ const LIST_FIELDS = "id,email,first_name,last_name,company_name,phone,has_accoun
 
 /**
  * Medusa's customer list for this state, newest first. `q` searches name, company, email and
- * mobile; `has_account` false is a guest (an order without an account). `now` makes "Joined"
- * testable; the day starts at midnight so the address stays the same all day (one cache entry).
+ * mobile; `has_account` false is a guest (an order without an account). "Joined" counts whole
+ * days from midnight in Dhaka (the shop's day, whatever the browser's time zone), so the address
+ * stays the same all day (one cache entry). `now` makes it testable.
  */
 export function listPath(p: ListParams, now: Date = new Date()): `/admin/${string}` {
   const out = new URLSearchParams({
@@ -65,12 +69,19 @@ export function listPath(p: ListParams, now: Date = new Date()): `/admin/${strin
   if (p.q) out.set("q", p.q);
   if (p.kind) out.set("has_account", p.kind === "account" ? "true" : "false");
   if (p.joined) {
-    const since = new Date(now);
-    since.setHours(0, 0, 0, 0);
-    since.setDate(since.getDate() - JOINED[p.joined]);
-    out.set("created_at[$gte]", since.toISOString());
+    out.set("created_at[$gte]", dhakaDaysAgo(now, JOINED[p.joined]).toISOString());
   }
   return `/admin/customers?${out.toString()}`;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Bangladesh is UTC+6 all year (no daylight saving). */
+const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
+
+/** Midnight in Dhaka, `days` days before today's Dhaka date. */
+export function dhakaDaysAgo(now: Date, days: number): Date {
+  const dhakaDay = Math.floor((now.getTime() + DHAKA_OFFSET_MS) / DAY_MS);
+  return new Date((dhakaDay - days) * DAY_MS - DHAKA_OFFSET_MS);
 }
 
 /** Pages a role may open: all of them with `customers.export`, else up to ROW_CAP rows. */
@@ -78,6 +89,23 @@ export function pageCount(count: number, limited: boolean): number {
   const rows = limited ? Math.min(count, ROW_CAP) : count;
   return Math.max(1, Math.ceil(rows / PAGE_SIZE));
 }
+
+/** A page past the rows a limited role may read: the API would refuse it, so it is not asked. */
+export function pastCap(page: number, limited: boolean): boolean {
+  return limited && page * PAGE_SIZE > ROW_CAP;
+}
+
+/**
+ * Whether to suggest phoning before cash on delivery: two or more cancelled orders, or two or
+ * more returns. One of either happens to good customers too.
+ */
+export const RISK_AT = 2;
+export function codRisk(o: { cancelled_count: number; returns_count: number }): boolean {
+  return o.cancelled_count >= RISK_AT || o.returns_count >= RISK_AT;
+}
+
+/** The order on the Orders screen: its list with the order's drawer open. */
+export const orderHref = (id: string) => `/orders?${new URLSearchParams({ order: id })}`;
 
 export type Customer = {
   id: string;

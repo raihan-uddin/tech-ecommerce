@@ -5,14 +5,18 @@ import {
   actionLabel,
   activityPath,
   addressLines,
+  codRisk,
+  dhakaDaysAgo,
   customerPath,
   isFiltered,
   listPath,
   nameOf,
   oldAdminCustomerHref,
+  orderHref,
   ordersPath,
   pageCount,
   parseParams,
+  pastCap,
   quotationsPath,
   summaryPath,
   toSearch,
@@ -88,10 +92,14 @@ describe("the customer routes through the pass-through (issue 422)", () => {
 describe("the list's URL", () => {
   it("reads and writes the state, dropping what it does not know", () => {
     expect(parse("")).toEqual(DEFAULTS);
+    // The search text is never read from or written to the URL (names, mobile numbers).
     const p = parse("q=%20Rahim%20&kind=guest&joined=90d&page=3");
-    expect(p).toEqual({ q: "Rahim", kind: "guest", joined: "90d", page: 3 });
-    expect(toSearch(p)).toBe("q=Rahim&kind=guest&joined=90d&page=3");
+    expect(p).toEqual({ q: "", kind: "guest", joined: "90d", page: 3 });
+    expect(toSearch({ ...p, q: "01711000001" })).toBe("kind=guest&joined=90d&page=3");
     expect(parse("kind=vip&joined=2y&page=-1")).toEqual(DEFAULTS);
+    for (const name of ["toString", "constructor", "__proto__", "hasOwnProperty"]) {
+      expect(parse(`joined=${name}`).joined, name).toBe("");
+    }
     expect(toSearch(DEFAULTS)).toBe("");
     expect(isFiltered(DEFAULTS)).toBe(false);
     expect(isFiltered({ ...DEFAULTS, page: 2 })).toBe(false);
@@ -106,12 +114,16 @@ describe("the list's URL", () => {
     expect(q.has("q")).toBe(false);
     expect(q.has("has_account")).toBe(false);
 
-    const now = new Date(2027, 0, 31, 15, 30);
+    // 20:30 UTC on 31 Jan is already 1 Feb in Dhaka: 7 days back is midnight 25 Jan, Dhaka.
+    const now = new Date("2027-01-31T20:30:00Z");
     const f = query(listPath({ q: "017", kind: "guest", joined: "7d", page: 2 }, now));
     expect(f.get("q")).toBe("017");
     expect(f.get("has_account")).toBe("false");
     expect(f.get("offset")).toBe("50");
-    expect(f.get("created_at[$gte]")).toBe(new Date(2027, 0, 24).toISOString());
+    expect(f.get("created_at[$gte]")).toBe("2027-01-24T18:00:00.000Z");
+    expect(dhakaDaysAgo(new Date("2027-01-31T17:59:00Z"), 0).toISOString()).toBe(
+      "2027-01-30T18:00:00.000Z",
+    );
     expect(query(listPath({ ...DEFAULTS, kind: "account" })).get("has_account")).toBe("true");
   });
 
@@ -120,6 +132,9 @@ describe("the list's URL", () => {
     expect(pageCount(1234, false)).toBe(25);
     expect(pageCount(1234, true)).toBe(4);
     expect(pageCount(120, true)).toBe(3);
+    expect(pastCap(4, true)).toBe(false);
+    expect(pastCap(5, true)).toBe(true);
+    expect(pastCap(50, false)).toBe(false);
   });
 });
 
@@ -173,6 +188,18 @@ describe("how a customer reads", () => {
     expect(oldAdminCustomerHref("", CUS)).toBeNull();
     expect(oldAdminCustomerHref("evil.com/x", CUS)).toBeNull();
     expect(oldAdminCustomerHref("a..b", CUS)).toBeNull();
+  });
+
+  it("opens an order in the Orders screen's drawer", () => {
+    expect(orderHref("order_01JG3Z8Q4W5E6R7T8Y9W0V0001")).toBe(
+      "/orders?order=order_01JG3Z8Q4W5E6R7T8Y9W0V0001",
+    );
+  });
+
+  it("suggests a phone call from two cancelled orders or two returns", () => {
+    expect(codRisk({ cancelled_count: 1, returns_count: 1 })).toBe(false);
+    expect(codRisk({ cancelled_count: 2, returns_count: 0 })).toBe(true);
+    expect(codRisk({ cancelled_count: 0, returns_count: 2 })).toBe(true);
   });
 
   it("says audit actions in plain words", () => {

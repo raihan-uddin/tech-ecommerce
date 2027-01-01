@@ -10,9 +10,11 @@ import {
   actionLabel,
   activityPath,
   addressLines,
+  codRisk,
   customerPath,
   nameOf,
   oldAdminCustomerHref,
+  orderHref,
   ordersPath,
   quotationsPath,
   summaryPath,
@@ -155,7 +157,7 @@ function GlanceCard({ id }: { id: string }) {
         const o = s.orders;
         const d = s.demand;
         const money = (n: number | null) => (n === null ? CUSTOMERS.none : formatPrice(n));
-        const risky = !!o && (o.cancelled_count > 0 || o.returns_count > 0);
+        const risky = !!o && codRisk(o);
         return (
           <Card title={G.title}>
             {d?.deletion_requested_at ? (
@@ -294,7 +296,7 @@ const ORDER_COLUMNS: readonly Column<OrderRow>[] = [
     phone: "title",
     cell: (o) => (
       <Link
-        href={`/orders/${encodeURIComponent(o.id)}`}
+        href={orderHref(o.id)}
         aria-label={CUSTOMER.orders.open(orderNumber(o))}
         className="rounded-sm font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       >

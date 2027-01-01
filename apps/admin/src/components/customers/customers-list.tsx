@@ -28,6 +28,7 @@ import {
   nameOf,
   pageCount,
   parseParams,
+  pastCap,
   toSearch,
   type Customer,
   type CustomerList,
@@ -42,14 +43,18 @@ import { PageHeader, ResponsiveTable, cardClass, type Column } from "../ui/index
 const BASE = "/customers";
 
 /**
- * Customers (issue 422): search, filters and the page live in the URL; Medusa's customer list
- * searches and pages. `limited` (no `customers.export`) only stops the paging where the API would
- * refuse anyway (the first 200 rows).
+ * Customers (issue 422): filters and the page live in the URL, the search text only in this
+ * screen's state (it holds names and mobile numbers); Medusa's customer list searches and pages.
+ * `limited` (no `customers.export`) only stops the paging where the API would refuse anyway (the
+ * first 200 rows).
  */
 export function CustomersList({ limited }: { limited: boolean }) {
   const router = useRouter();
   const search = useSearchParams();
-  const params = parseParams(new URLSearchParams(search.toString()));
+  // What is typed, and what is searched: 300 ms after the last key.
+  const [text, setText] = useState("");
+  const [q, setQ] = useState("");
+  const params = { ...parseParams(new URLSearchParams(search.toString())), q };
 
   const go = (next: Partial<ListParams>, how: "push" | "replace" = "push") => {
     const now = parseParams(new URLSearchParams(window.location.search));
@@ -57,11 +62,31 @@ export function CustomersList({ limited }: { limited: boolean }) {
     router[how](qs ? `${BASE}?${qs}` : BASE, { scroll: false });
   };
 
+  useEffect(() => {
+    const wanted = text.trim().slice(0, 100);
+    if (wanted === q) return;
+    const timer = setTimeout(() => {
+      setQ(wanted);
+      // A new search starts on page 1.
+      if (parseParams(new URLSearchParams(window.location.search)).page > 1) go({}, "replace");
+    }, 300);
+    return () => clearTimeout(timer);
+    // `go` reads the URL itself; only the text matters here.
+  }, [text, q]);
+
+  const clear = () => {
+    setText("");
+    setQ("");
+    go(DEFAULTS);
+  };
+
+  const beyond = pastCap(params.page, limited);
   const path = listPath(params);
   const list = useQuery({
     queryKey: ["customers", path],
     queryFn: () => adminFetch<CustomerList>(path),
     placeholderData: keepPreviousData,
+    enabled: !beyond,
   });
 
   // Paging links are plain links (packages/ui); inside the app they move without a reload.
@@ -75,6 +100,20 @@ export function CustomersList({ limited }: { limited: boolean }) {
 
   const data = list.data;
   const body = () => {
+    if (beyond) {
+      // The API refuses rows past the first 200 for this role: say why, and offer the way back.
+      return (
+        <EmptyState
+          title={CUSTOMERS.beyond.title}
+          description={CUSTOMERS.capped(formatNumber(ROW_CAP))}
+          action={
+            <Button variant="secondary" onClick={() => go({ page: 1 })}>
+              {CUSTOMERS.beyond.action}
+            </Button>
+          }
+        />
+      );
+    }
     if (list.isError) {
       const state = list.error instanceof ApiError ? list.error.state : "error";
       return <ErrorState state={state} onRetry={() => void list.refetch()} />;
@@ -89,7 +128,7 @@ export function CustomersList({ limited }: { limited: boolean }) {
           title={CUSTOMERS.noMatch.title}
           description={CUSTOMERS.noMatch.description}
           action={
-            <Button variant="secondary" onClick={() => go(DEFAULTS)}>
+            <Button variant="secondary" onClick={clear}>
               {CUSTOMERS.filters.clear}
             </Button>
           }
@@ -138,7 +177,7 @@ export function CustomersList({ limited }: { limited: boolean }) {
         title={CUSTOMERS.title}
         meta={data && !isFiltered(params) ? CUSTOMERS.summary(formatNumber(data.count)) : undefined}
       />
-      <Filters params={params} go={go} />
+      <Filters params={params} text={text} setText={setText} go={go} clear={clear} />
       {body()}
     </main>
   );
@@ -205,26 +244,18 @@ function SkeletonRows() {
 
 function Filters({
   params,
+  text,
+  setText,
   go,
+  clear,
 }: {
   params: ListParams;
+  text: string;
+  setText: (text: string) => void;
   go: (next: Partial<ListParams>, how?: "push" | "replace") => void;
+  clear: () => void;
 }) {
   const T = CUSTOMERS.filters;
-  // Search: the URL follows 300 ms after the last key; back/forward bring their own text.
-  const [text, setText] = useState(params.q);
-  const [urlQ, setUrlQ] = useState(params.q);
-  if (params.q !== urlQ) {
-    setUrlQ(params.q);
-    if (params.q !== text.trim()) setText(params.q);
-  }
-  useEffect(() => {
-    const wanted = text.trim();
-    if (wanted === params.q) return;
-    const timer = setTimeout(() => go({ q: wanted }, "replace"), 300);
-    return () => clearTimeout(timer);
-    // `go` reads the URL itself; only the text and the URL's search matter here.
-  }, [text, params.q]);
 
   return (
     <section aria-label={T.label} className={cx(cardClass, "flex-row flex-wrap items-end gap-4")}>
@@ -258,7 +289,7 @@ function Filters({
         onChange={(e) => go({ joined: e.target.value as Joined | "" })}
       />
       {isFiltered(params) ? (
-        <Button variant="ghost" onClick={() => go(DEFAULTS)}>
+        <Button variant="ghost" onClick={clear}>
           {T.clear}
         </Button>
       ) : null}

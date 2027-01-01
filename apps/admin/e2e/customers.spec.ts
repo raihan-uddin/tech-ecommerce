@@ -64,8 +64,9 @@ test("list: newest first, 50 a page, search by name, mobile or email", async ({ 
 
   const search = page.getByRole("searchbox", { name: "Search" });
   await search.fill("01811000002");
-  await expect(page).toHaveURL(/q=01811000002/);
   await expect(rows(page)).toHaveCount(1);
+  // Names and mobile numbers stay out of the address bar (and the browser history).
+  expect(page.url()).not.toContain("01811000002");
   await expect(rows(page).first()).toContainText("Karim Traders");
   await expect(rows(page).first()).toContainText("Guest");
 
@@ -74,8 +75,15 @@ test("list: newest first, 50 a page, search by name, mobile or email", async ({ 
   await search.fill("nobody-at-all");
   await expect(page.getByText("No customers match")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).first().click();
-  await expect(page).toHaveURL(/\/customers$/);
+  await expect(search).toHaveValue("");
   await expect(rows(page)).toHaveCount(50);
+
+  // A search from page 2 starts on page 1.
+  await page.goto("/customers?page=2");
+  await expect(page.getByText("51–100 of 230")).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search" }).fill("rahim@example");
+  await expect(page.getByText(/^1–1 of 1$/)).toBeVisible();
+  await expect(page).toHaveURL(/\/customers$/);
 });
 
 test("list: guests or accounts, and when they joined, come from the URL", async ({ page }) => {
@@ -106,6 +114,15 @@ test("list: a role without customers.export pages through the first 200 only", a
   await expect(page.getByText(/Your role sees the first 200 customers/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Page 5" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Next page" })).toHaveCount(0);
+
+  // A link past that depth: the hint and the way back, and the API is not asked.
+  await fetch(`${fake}/log/reset`, { method: "POST" });
+  await as(page, SALES);
+  await page.goto("/customers?page=5");
+  await expect(page.getByText("This page is past what your role may see")).toBeVisible();
+  expect(await requests("/admin/customers")).toHaveLength(0);
+  await page.getByRole("button", { name: "Go to page 1" }).click();
+  await expect(page.getByText("1–50 of 230")).toBeVisible();
 });
 
 test("list: no customers.view, no list", async ({ page }) => {
@@ -128,10 +145,10 @@ test("one customer: at a glance, contact, addresses, orders, quotations and acti
 
   const glance = card(page, "At a glance");
   await expect(glance.getByText("Lifetime spend")).toBeVisible();
-  await expect(glance.getByText("22 orders")).toBeVisible();
+  await expect(glance.getByText("21 orders")).toBeVisible();
   await expect(glance.getByText("Returns", { exact: true })).toBeVisible();
   await expect(
-    glance.getByText(/Phone the customer before sending cash on delivery/),
+    glance.getByText(/phone the customer before sending cash on delivery/),
   ).toBeVisible();
 
   const contact = card(page, "Contact");
@@ -148,10 +165,8 @@ test("one customer: at a glance, contact, addresses, orders, quotations and acti
   const orders = card(page, "Orders");
   await expect(orders.locator("tbody tr")).toHaveCount(20);
   await expect(orders.getByText("Latest 20 of 23 orders.")).toBeVisible();
-  await expect(orders.getByRole("link", { name: "Open order #20140" })).toHaveAttribute(
-    "href",
-    "/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V0001",
-  );
+  // Unpaid cash on delivery is "authorized" in Medusa: it reads as not paid.
+  await expect(orders.locator("tbody tr").first()).toContainText("Not paid yet");
   await expect(orders.locator("tbody").getByText("Cancelled").first()).toBeVisible();
 
   await expect(card(page, "Quotations").locator("tbody").getByText("Q-2027-0012")).toBeVisible();
@@ -168,6 +183,10 @@ test("one customer: at a glance, contact, addresses, orders, quotations and acti
   const log = (await (await fetch(`${fake}/log`)).json()) as string[];
   expect(log.filter((l) => l.includes(" /admin/") && !l.startsWith("GET "))).toEqual([]);
   await shot(page, "customer-1440");
+
+  // An order opens in the Orders screen's drawer.
+  await orders.getByRole("link", { name: "Open order #20140" }).click();
+  await expect(page).toHaveURL("/orders?order=order_01JG3Z8Q4W5E6R7T8Y9W0V0001");
 });
 
 test("one customer: cards the role cannot read are not asked for", async ({ page }) => {

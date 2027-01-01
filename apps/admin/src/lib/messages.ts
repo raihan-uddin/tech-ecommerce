@@ -544,6 +544,7 @@ export const CUSTOMERS = {
     title: "No customers match",
     description: "Check the spelling, search by mobile number, or clear the filters.",
   },
+  beyond: { title: "This page is past what your role may see", action: "Go to page 1" },
   capped: (rows: string) =>
     `Your role sees the first ${rows} customers of a list. Search by name, mobile or email to find anyone else.`,
   paging: {
@@ -587,7 +588,7 @@ export const CUSTOMER = {
     wishlist: "Wishlist",
     noOrders: "No orders yet. Figures appear after the first order.",
     riskHint:
-      "Many cancelled orders or returns? Phone the customer before sending cash on delivery.",
+      "Several cancelled orders or returns: phone the customer before sending cash on delivery.",
   },
   contact: {
     title: "Contact",
@@ -649,10 +650,11 @@ export const CUSTOMER = {
     draft: "Draft",
   } as Record<string, string>,
   payment: {
+    // Cash on delivery and showroom orders stay "authorized" until the money is taken.
     not_paid: "Not paid",
-    awaiting: "Awaiting",
-    authorized: "Authorised",
-    partially_authorized: "Part authorised",
+    awaiting: "Not paid yet",
+    authorized: "Not paid yet",
+    partially_authorized: "Part not paid yet",
     captured: "Paid",
     partially_captured: "Part paid",
     partially_refunded: "Part refunded",
