@@ -101,6 +101,8 @@ test("flags for check with a suggested reason, a note and the draft switch", asy
   await open(page);
   const status = page.getByRole("region", { name: "Status" });
   await expect(status.getByRole("radio", { name: "Published" })).toBeChecked();
+  // A pick left unsaved before the flag (review of #2384).
+  await status.getByRole("radio", { name: "Draft" }).check();
   await page.getByRole("button", { name: "Flag for check" }).click();
   const form = page.getByRole("region", { name: "Flag for check" });
   await expect(form.getByRole("button", { name: "Listed twice (suggested)" })).toBeVisible();
@@ -118,6 +120,10 @@ test("flags for check with a suggested reason, a note and the draft switch", asy
   // The draft is drawn at once, in the Status card too.
   await expect(status.getByRole("radio", { name: "Draft" })).toBeChecked();
   await expect(page.getByText("Draft · SKU: DC-4MP-01")).toBeVisible();
+  // A click after the flag is kept: the card does not jump back to the status it followed.
+  await status.getByRole("radio", { name: "Published" }).check();
+  await page.waitForTimeout(300);
+  await expect(status.getByRole("radio", { name: "Published" })).toBeChecked();
   const sent = await (await fetch(`${fake}/fake/body?path=${flagPath}`)).json();
   expect(sent).toEqual({
     reasons: ["no_price", "duplicate"],
