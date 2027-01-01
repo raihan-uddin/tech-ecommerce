@@ -222,6 +222,7 @@ The shop refuses a file that:
 - has something other than TRUE or FALSE under a column such as **Variant Manage Inventory**
 - has a **Variant Id** twice, or one that the product does not have
 - would remove a price, a variant or an option of a product
+- has a product with a special price, for example for a customer group: a file can't hold such a price. Change that product on its own page
 - uses an option value that the product does not have, for example "a" instead of "A"
 - would remove all photos, categories, tags or sales channels of a product
 - would take a product off the website

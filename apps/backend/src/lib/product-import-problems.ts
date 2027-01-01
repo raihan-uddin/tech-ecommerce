@@ -47,6 +47,12 @@ export type ImportProblem =
   | ({ kind: "region_price"; row: number; column: string; currency: string } & VariantName)
   | { kind: "variants"; variants: VariantName[]; more: number }
   | ({ kind: "price"; row?: number; prices: LostPrice[] } & VariantName)
+  /** No column can hold them: for a customer group, from an order total or from a quantity. */
+  | ({
+      kind: "special_price";
+      row?: number;
+      prices: { currency: string; amount: number }[];
+    } & VariantName)
   | { kind: "price_column"; column: string; products: PricedProduct[]; count: number }
   | { kind: "channel"; id: string; product: string; website?: Website }
   | { kind: "website"; product: string; website: Website }
@@ -204,6 +210,13 @@ export function importProblemText(p: ImportProblem): Pair {
         bn:
           `${rowBn(p)}${nameOf(p)}: পণ্যটির দাম দোকানে আছে, কিন্তু ফাইলে নেই। ইমপোর্ট করলে এই দাম মুছে যেত: ${prices}। ` +
           (one ? `${columns} কলামে দাম লিখুন।` : `প্রতিটি দাম তার নিজের কলামে লিখুন: ${columns}।`),
+      };
+    }
+    case "special_price": {
+      const prices = p.prices.map(money).join(", ");
+      return {
+        en: `${rowEn(p)}${nameOf(p)}: this product has a special price in the shop, for example for a customer group or from a certain quantity: ${prices}. A file can't hold such a price, so the import would remove it. Take all rows of this product out of the file, and change the product on its own page.`,
+        bn: `${rowBn(p)}${nameOf(p)}: দোকানে এই পণ্যের বিশেষ দাম আছে, যেমন কোনো গ্রাহক গ্রুপের জন্য বা নির্দিষ্ট পরিমাণ থেকে: ${prices}। ফাইলে এমন দাম রাখা যায় না, তাই ইমপোর্ট করলে এটি মুছে যেত। এই পণ্যের সব সারি ফাইল থেকে বাদ দিন, আর পণ্যটি তার নিজের পেজে বদলান।`,
       };
     }
     case "price_column": {
