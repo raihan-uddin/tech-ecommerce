@@ -6,8 +6,12 @@ import {
   ALREADY_WORKING,
   handleError,
   hasNul,
+  isTooDeep,
+  MAX_LEVELS,
   hasValidPath,
   noNulCharacter,
+  notTooDeep,
+  TOO_MANY_LEVELS,
   UNREADABLE_TEXT,
 } from "../plain-path";
 
@@ -74,6 +78,71 @@ describe("texts in a body", () => {
     for (const body of [undefined, null, {}, "", { a: 1, b: [true, "\\u0000", "%00"] }, deep]) {
       expect(hasNul(body)).toBe(false);
     }
+  });
+});
+
+describe("levels in a body", () => {
+  const nest = (levels: number, wrap: (inner: unknown) => unknown, core: unknown = "x") => {
+    let body = core;
+    for (let i = 0; i < levels; i++) body = wrap(body);
+    return body;
+  };
+  const wraps: ((inner: unknown) => unknown)[] = [
+    (inner) => [inner],
+    (inner) => ({ a: 1, metadata: inner, z: null }),
+  ];
+
+  it.each(wraps)("accepts up to the limit and refuses one more (%#)", (wrap) => {
+    expect(isTooDeep(nest(MAX_LEVELS, wrap))).toBe(false);
+    expect(isTooDeep(nest(MAX_LEVELS + 1, wrap))).toBe(true);
+    expect(isTooDeep(nest(100_000, wrap))).toBe(true);
+  });
+
+  it("accepts every flat body, and JSON as text", () => {
+    const text = JSON.stringify(nest(1500, wraps[0]!));
+    for (const body of [undefined, null, "", "text", {}, [], { metadata: { text } }]) {
+      expect(isTooDeep(body)).toBe(false);
+    }
+    const prices = Array.from({ length: 50 }, () => ({ currency_code: "bdt", amount: 5000 }));
+    const product = (_: unknown, i: number) => ({ id: `prod_${i}`, variants: [{ prices }] });
+    expect(isTooDeep({ update: Array.from({ length: 1000 }, product) })).toBe(false);
+  });
+
+  it.each(["/admin/products", "/store/carts", "/auth/user/emailpass", "/hooks/couriers/x"])(
+    "%s: answers 400",
+    (originalUrl) => {
+      const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+      const next = jest.fn();
+      const send = (body: unknown) =>
+        notTooDeep({ originalUrl, body } as never, res as never, next);
+      send(nest(MAX_LEVELS + 1, wraps[1]!));
+      expect(next).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({ type: "invalid_data", message: TOO_MANY_LEVELS });
+      send({ name: "x" });
+      expect(next).toHaveBeenCalledTimes(1);
+    },
+  );
+});
+
+describe("half of a character pair", () => {
+  const passes = (originalUrl: string, body: unknown) => {
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    noNulCharacter({ originalUrl, url: originalUrl, body } as never, res as never, next);
+    return next.mock.calls.length === 1;
+  };
+
+  it("is refused in what staff send, in values and keys; a whole emoji is fine", () => {
+    for (const path of ["/admin/brands", "/ADMIN/brands?x=1"]) {
+      expect(passes(path, { name: "a\ud800b" })).toBe(false);
+      expect(passes(path, { deep: [{ "a\udc00": 1 }] })).toBe(false);
+      expect(passes(path, { name: "\ud83d\ude00 ক্যামেরা" })).toBe(true);
+    }
+  });
+
+  it("does not stop a customer", () => {
+    expect(passes("/store/contact", { message: "cut \ud83d" })).toBe(true);
   });
 });
 

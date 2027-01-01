@@ -58,21 +58,59 @@ export function validPathOnly(req: MedusaRequest, res: MedusaResponse, next: Med
 export const UNREADABLE_TEXT =
   "The text has a character that cannot be saved. Type it again instead of pasting it.";
 
-/** Whether a text or a key in the parsed body has a NUL character. Not recursive: bodies nest. */
-export function hasNul(body: unknown): boolean {
+const withNul = (text: string) => text.includes("\0");
+/** Also half of a character pair (a cut emoji): it would be saved as U+FFFD. */
+const unreadable = (text: string) => withNul(text) || !text.isWellFormed();
+
+/**
+ * Whether a text or a key in the parsed body has a NUL character, or what `bad` looks for. Not
+ * recursive: bodies nest.
+ */
+export function hasNul(body: unknown, bad = withNul): boolean {
   const open = [body];
   while (open.length) {
     const value = open.pop();
     if (typeof value === "string") {
-      if (value.includes("\0")) return true;
+      if (bad(value)) return true;
     } else if (value && typeof value === "object") {
       for (const [key, inner] of Object.entries(value)) {
-        if (key.includes("\0")) return true;
+        if (bad(key)) return true;
         open.push(inner);
       }
     }
   }
   return false;
+}
+
+/** Real bodies, callbacks and import files have at most about 10 levels. */
+export const MAX_LEVELS = 50;
+
+/** Shown to staff too (বাংলা: admin/lib/sdk.ts). */
+export const TOO_MANY_LEVELS = `The data has too many levels inside each other. Use at most ${MAX_LEVELS} levels.`;
+
+/** Whether objects and lists are inside each other more than `MAX_LEVELS` times. Not recursive. */
+export function isTooDeep(body: unknown): boolean {
+  const isOpen = (value: unknown): value is object => typeof value === "object" && value !== null;
+  let level = [body].filter(isOpen);
+  for (let depth = 1; level.length; depth++) {
+    if (depth > MAX_LEVELS) return true;
+    const inside: object[] = [];
+    for (const value of level) {
+      for (const inner of Object.values(value)) if (isOpen(inner)) inside.push(inner);
+    }
+    level = inside;
+  }
+  return false;
+}
+
+/**
+ * Every route, callbacks (`/hooks`) too: a body with very many levels keeps the server busy for
+ * seconds. Runs before anything else looks into the body. A query string needs no check: it is
+ * read to a few levels only.
+ */
+export function notTooDeep(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  if (!isTooDeep(req.body)) return next();
+  res.status(400).json({ type: "invalid_data", message: TOO_MANY_LEVELS });
 }
 
 /** Fields whose own route takes the character out, or answers it like any other unknown value. */
@@ -107,12 +145,14 @@ function toCheck(path: string, body: unknown): unknown {
 /**
  * Every route: no NUL character in the query or the body, because the database takes none. Medusa
  * has parsed the body before this runs. Fields with their own rule keep it (`OWN_RULE`). Callbacks
- * (`/hooks`) are left as they came: each checks its own sender, some over the raw body.
+ * (`/hooks`) are left as they came: each checks its own sender, some over the raw body. What staff
+ * send (`/admin`) has no half of a character pair either.
  */
 export function noNulCharacter(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const [path, ...query] = (req.originalUrl ?? req.url).split("?");
   if (/^\/hooks\//i.test(path!)) return next();
-  if (!query.join("?").includes("%00") && !hasNul(toCheck(path!, req.body))) return next();
+  const bad = /^\/admin(?:\/|$)/i.test(path!) ? unreadable : withNul;
+  if (!query.join("?").includes("%00") && !hasNul(toCheck(path!, req.body), bad)) return next();
   res.status(400).json({ type: "invalid_data", message: UNREADABLE_TEXT });
 }
 

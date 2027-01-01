@@ -274,7 +274,13 @@ import { hasLimitedCoupon, hideMark, refuseMarkedCode } from "../lib/payments/ke
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { webhookFailureAnswer } from "../lib/payments/webhook-answer";
-import { handleError, noNulCharacter, plainPathOnly, validPathOnly } from "../lib/plain-path";
+import {
+  handleError,
+  noNulCharacter,
+  notTooDeep,
+  plainPathOnly,
+  validPathOnly,
+} from "../lib/plain-path";
 import { maskRequestLog } from "../lib/request-log";
 import { hit, ipKey, rateLimit } from "../lib/rate-limit";
 import { cartNeedsRedis } from "../lib/redis-outage";
@@ -1058,8 +1064,9 @@ const IN_AND_OUT = [
 export default defineMiddlewares({
   errorHandler: handleError,
   routes: [
-    // Stays first: request paths must be valid, and texts without a NUL character, on every route.
-    { matcher: "/", middlewares: [validPathOnly, noNulCharacter] },
+    // Stays first, on every route: request paths must be valid, bodies without very many levels,
+    // and texts without a NUL character.
+    { matcher: "/", middlewares: [validPathOnly, notTooDeep, noNulCharacter] },
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
     // customerFacingAnswers: store answers carry only customer-facing order fields and product

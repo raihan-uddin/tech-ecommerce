@@ -129,6 +129,8 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/plain-path.ts (issue 2142)
   "The text has a character that cannot be saved. Type it again instead of pasting it.":
     "লেখায় এমন একটি অক্ষর আছে, যা সেভ করা যায় না। পেস্ট না করে লেখাটি আবার টাইপ করুন।",
+  "The data has too many levels inside each other. Use at most 50 levels.":
+    "তথ্যে একটির ভেতরে আরেকটি করে অনেক বেশি স্তর আছে। সর্বোচ্চ 50টি স্তর ব্যবহার করুন।",
   // src/lib/product-import-template.ts (issue 1994)
   "The template cannot be made yet: your shop has no default currency or sales channel. Set them in Settings → Store.":
     "টেমপ্লেটটি এখনো তৈরি করা যাচ্ছে না: আপনার দোকানে ডিফল্ট মুদ্রা বা Sales channel ঠিক করা নেই। Settings → Store পেজে ঠিক করুন।",
