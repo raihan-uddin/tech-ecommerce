@@ -113,6 +113,16 @@ describe("allowedRoute", () => {
     expect(allowedRoute("GET", `/admin/variants/${v}/cost`)).toBeNull();
   });
 
+  it("forwards the activity read (issue 2364), GET only, not the export", () => {
+    expect(allowedRoute("GET", "/admin/audit")).not.toBeNull();
+    expect(allowedRoute("POST", "/admin/audit")).toBeNull();
+    expect(allowedRoute("GET", "/admin/audit/export")).toBeNull();
+    expect(allowedRoute("GET", "/admin/audit/audit_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")).toBeNull();
+    expect(
+      refuse({ ...base, path: "/admin/audit", search: "?entity_id=prod_01&limit=20&offset=0" }),
+    ).toBeNull();
+  });
+
   it("refuses Medusa's own routes that share a prefix with an allowed one", () => {
     for (const [method, path] of [
       ["POST", "/admin/products/batch"],

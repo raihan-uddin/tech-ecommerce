@@ -745,6 +745,12 @@ const server = createServer(async (req, res) => {
     touch();
     return send(res, 200, { details: body });
   }
+  // The activity card (issue 2364): the audit log, filtered to one record.
+  if (req.method === "GET" && url.pathname === "/admin/audit") {
+    if (!can("audit.view")) return send(res, 403, { type: "not_allowed", message: "Not allowed" });
+    const entries = url.searchParams.get("entity_id") === PRODUCT_ID ? AUDIT : [];
+    return send(res, 200, { entries, count: entries.length, limit: 20, offset: 0 });
+  }
   const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
   // A product id the fake does not hold, as Medusa: not found.
   if (other && other[1].endsWith("404")) return send(res, 404, { message: "not found" });
@@ -885,5 +891,47 @@ function pricesRoute(req, url, body, res) {
   }
   return false;
 }
+
+// --- Activity (issue 2364): the fixed product's audit entries, newest first ---
+const audit = (n, action, actor, at, before, after) => ({
+  id: `audit_01JG3Z8Q4W5E6R7T8Y9W0V1E0${n}`,
+  actor_user_id: actor ? `user_${n}` : null,
+  actor_email: actor?.email ?? null,
+  actor_role: actor?.role ?? null,
+  breakglass: false,
+  action,
+  entity_type: action.startsWith("products.") ? "products" : "product",
+  entity_id: PRODUCT_ID,
+  before,
+  after,
+  created_at: at,
+});
+const AUDIT = [
+  audit(
+    4,
+    "product.check.flag",
+    { email: "writer@example.com", role: "writer" },
+    "2026-12-31T04:30:00.000Z",
+    null,
+    { reasons: ["unit_unclear"], note: "Is it one camera or a pair?" },
+  ),
+  audit(
+    3,
+    "product.content.update",
+    { email: "writer@example.com", role: "writer" },
+    "2026-12-30T12:15:00.000Z",
+    { title_bn: null },
+    { title_bn: "ডোম ক্যামেরা 4MP" },
+  ),
+  audit(
+    2,
+    "products.update",
+    { email: "manager@example.com", role: "manager" },
+    "2026-12-30T10:00:00.000Z",
+    { title: "Dome Cam 4MP", metadata: { warranty: 6 } },
+    { title: "Dome Camera 4MP", metadata: { warranty: 12 } },
+  ),
+  audit(1, "products.create", null, "2026-12-29T08:00:00.000Z", null, null),
+];
 
 server.listen(port, "127.0.0.1");
