@@ -6,6 +6,7 @@ import {
   MedusaError,
   Modules,
 } from "@medusajs/framework/utils";
+import { atMost } from "../at-most";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "../audit/record";
 import { freeCartOf, inTurn } from "../cart-owner";
 import { formatPriceExact } from "../email/format";
@@ -242,12 +243,27 @@ export const settleFirst = (amount: number) => ({
   bn: `${formatPriceExact(amount)} অনলাইন পেমেন্ট এই অর্ডারে ধরা হয়নি। পার্সেল পাঠানোর আগে অর্ডার কিউ পেজে ঠিক করুন।`,
 });
 
+const places = atMost(3);
+
+/** Other payments were first; nothing was done with this one. */
+class SettleBusy extends MedusaError {
+  constructor() {
+    super(
+      MedusaError.Types.NOT_ALLOWED,
+      "Other payments are being saved right now. Nothing was saved and no money was sent now. If you already sent this money from the merchant panel, do not send it again: only save it again shortly. / " +
+        "এখন অন্য পেমেন্ট সেভ হচ্ছে। এখন কিছু সেভ হয়নি এবং কোনো টাকা পাঠানো হয়নি। মার্চেন্ট প্যানেল থেকে টাকা আগেই পাঠিয়ে থাকলে আবার পাঠাবেন না: একটু পরে শুধু আবার সেভ করুন।",
+    );
+  }
+}
+
 /**
  * Runs `fn` with what is left of the payment, or null when nothing is (any more; with `settled`,
  * only when there is no such captured payment). It holds the
  * cart's lock, which Medusa takes to place an order, so a notification or the shopper's return
  * at the same moment waits and then sees the result; the payment's refund lock, so two clicks or
  * two staff members run one after the other; and the lock of its order, if there is one.
+ * Three of these run at once (gateway-refunds.ts).
+ * One that waits its turn for 20 seconds throws `SettleBusy`, and `fn` never runs.
  */
 export async function withPayment<T>(
   paymentId: string,
@@ -264,17 +280,20 @@ export async function withPayment<T>(
         `select pg_advisory_xact_lock(hashtext('technova.refund_request'), hashtext(?))`,
         [paymentId],
       );
-      const [row] = await rows({ paymentId, ...more });
+      const [row] = await rows({ paymentId, ...more }, trx);
       if (!row) return null;
       if (!row.order_id) return fn(row);
       return withOrderMetadataLock(appContainer, row.order_id, async () => {
-        const [again] = await rows({ paymentId, ...more });
+        const [again] = await rows({ paymentId, ...more }, trx);
         return again ? fn(again) : null;
       });
     });
   const cartId = found.cart_id;
-  if (!cartId) return locked();
-  return inTurn(appContainer, cartId, () => locking.execute(cartId, locked, { timeout: 30 }));
+  const alone = () =>
+    cartId
+      ? inTurn(appContainer, cartId, () => locking.execute(cartId, locked, { timeout: 30 }))
+      : locked();
+  return places(Date.now() + 20_000, () => new SettleBusy(), alone);
 }
 
 /** Written in the transaction of the change it records. `email`: the staff member's. */

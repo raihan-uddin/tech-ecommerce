@@ -10,6 +10,7 @@ import type {
 } from "@medusajs/framework/http";
 import { gatewayConfig } from "./gateway-config";
 import { sessionIdOf } from "./gateway-provider";
+import { atMost } from "../at-most";
 import { ConnectorBusyError } from "../connector-lock";
 import {
   GATEWAYS,
@@ -56,14 +57,20 @@ export type RefundRow = {
   gateway: GatewayRefund | null;
 };
 
+/** Refunds of other payments were first; this one was never started. */
+const OTHERS_FIRST =
+  "Other refunds are still being sent. Nothing was refunded now: nothing was sent or recorded. Try again shortly. / " +
+  "অন্য রিফান্ড এখনো পাঠানো হচ্ছে। এখন কোনো রিফান্ড হয়নি: কিছু পাঠানো বা রেকর্ড করা হয়নি। একটু পরে আবার চেষ্টা করুন।";
+
 /** Another refund of the same payment held the lock for too long; nothing was sent. */
 export class RefundBusy extends MedusaError {
-  constructor() {
+  constructor(message?: string) {
     super(
       // Not CONFLICT: Medusa replaces the text of a conflict with its own.
       MedusaError.Types.NOT_ALLOWED,
-      "Another refund of this payment is still being sent. Nothing was sent; try again shortly. / " +
-        "এই পেমেন্টের আরেকটি রিফান্ড এখনো পাঠানো হচ্ছে। কিছু পাঠানো হয়নি; একটু পরে আবার চেষ্টা করুন।",
+      message ??
+        "Another refund of this payment is still being sent. Nothing was sent; try again shortly. / " +
+          "এই পেমেন্টের আরেকটি রিফান্ড এখনো পাঠানো হচ্ছে। কিছু পাঠানো হয়নি; একটু পরে আবার চেষ্টা করুন।",
     );
   }
 }
@@ -126,23 +133,35 @@ const pg = () => appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) a
 export const refundRequestId = (key: string) =>
   "R" + createHash("sha256").update(key).digest("hex").slice(0, 24).toUpperCase();
 
-/** How long a refund waits for another refund of the same payment to finish. */
-const LOCK_WAIT = "20s";
+/** How long a refund waits for its turn and then for another refund of the same payment, in all. */
+const LOCK_WAIT_MS = 20_000;
+const lockTimeout = (until: number) =>
+  `set local lock_timeout = '${Math.max(until - Date.now(), 1)}ms'`;
+
+// What keeps a database connection (the pool has 10) while it uses others has a line of its own, so
+// none waits for another kind: 3 refund requests, 1 change of keys, 3 settlements (`withPayment`),
+// 1 payment saved for an order (finish-paid-order.ts) and 1 theme (its own lock): 9 at most.
+const requests = atMost(3);
+const keyChanges = atMost(1);
+
+/** The transaction of the refund request that is running (`oneRefundAtATime`). */
+const requestTrx = new AsyncLocalStorage<Knex>();
 
 /**
- * Runs `fn` while holding this payment's refund lock (a Postgres advisory lock, held by one
- * connection for the length of `fn`, gateway call included). A second refund of the same
- * payment waits; if the first takes too long the second is refused, nothing sent. The gateway's
- * keys stay as they are meanwhile (`whileNoRefundIsOpen`); refunds of other payments do not wait.
+ * Runs `fn` while holding this payment's refund lock (a Postgres advisory lock, on the refund
+ * request's own connection and until that request ends, gateway call included). A second refund of
+ * the same payment waits; if the first takes too long the second is refused, nothing sent. The
+ * gateway's keys stay as they are meanwhile (`whileNoRefundIsOpen`).
  */
 export async function withRefundLock<T>(
   slug: GatewaySlug,
   reference: string,
   fn: () => Promise<T>,
 ): Promise<T> {
-  return pg().transaction(async (trx) => {
+  const until = Date.now() + LOCK_WAIT_MS;
+  return (requestTrx.getStore() ?? pg()).transaction(async (trx) => {
     try {
-      await trx.raw(`set local lock_timeout = '${LOCK_WAIT}'`);
+      await trx.raw(lockTimeout(until));
       await trx.raw(
         `select pg_advisory_xact_lock_shared(hashtext('technova.gateway_keys'), hashtext(?))`,
         [slug],
@@ -174,28 +193,31 @@ export const refundOutcomeUnknown = (amount: string, order: number | null) =>
 export async function whileNoRefundIsOpen<T>(slug: string, change: () => Promise<T>): Promise<T> {
   const gateway = GATEWAYS.find((g) => g.slug === slug);
   if (!gateway) return change();
-  return pg().transaction(async (trx) => {
-    try {
-      await trx.raw(`set local lock_timeout = '${LOCK_WAIT}'`);
-      await trx.raw(
-        `select pg_advisory_xact_lock(hashtext('technova.gateway_keys'), hashtext(?))`,
-        [slug],
+  const until = Date.now() + LOCK_WAIT_MS;
+  const locked = () =>
+    pg().transaction(async (trx) => {
+      try {
+        await trx.raw(lockTimeout(until));
+        await trx.raw(
+          `select pg_advisory_xact_lock(hashtext('technova.gateway_keys'), hashtext(?))`,
+          [slug],
+        );
+      } catch {
+        throw new ConnectorBusyError();
+      }
+      // Nothing is being sent now, so one that still says so was cut off: it counts at any age.
+      const open = (await openRefundsOf(undefined, { anyAge: true })).find(
+        (r) => r.provider_id === gateway.provider_id && r.gateway.state !== "sent",
       );
-    } catch {
-      throw new ConnectorBusyError();
-    }
-    // Nothing is being sent now, so one that still says so was cut off: it counts at any age.
-    const open = (await openRefundsOf(undefined, { anyAge: true })).find(
-      (r) => r.provider_id === gateway.provider_id && r.gateway.state !== "sent",
-    );
-    if (open) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_ALLOWED,
-        refundOutcomeUnknown(open.amount, open.display_id),
-      );
-    }
-    return change();
-  });
+      if (open) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          refundOutcomeUnknown(open.amount, open.display_id),
+        );
+      }
+      return change();
+    });
+  return keyChanges(until, () => new ConnectorBusyError(), locked);
 }
 
 /** Every refund attempt of the payment with this reference, failed ones included, oldest first. */
@@ -462,7 +484,8 @@ const answered = (res: MedusaResponse) =>
  * provider has sent the money; two requests at the same moment made the second fail there, with
  * its refund already sent. The lock is held until the handler has answered: a browser that hangs
  * up earlier does not end the refund. What an earlier refund left behind is looked at first
- * (`refundInTheWay`).
+ * (`refundInTheWay`). Three payments at once; a request that waits its turn for 20 seconds is
+ * refused, and has done nothing yet.
  */
 export function oneRefundAtATime(
   req: MedusaRequest,
@@ -478,9 +501,10 @@ export function oneRefundAtATime(
   const arrived = new Date();
   let locked = false;
   let handedOn = false;
-  pg()
-    .transaction(async (trx) => {
-      await trx.raw(`set local lock_timeout = '${LOCK_WAIT}'`);
+  const until = arrived.getTime() + LOCK_WAIT_MS;
+  const run = () =>
+    pg().transaction(async (trx) => {
+      await trx.raw(lockTimeout(until));
       await trx.raw(
         `select pg_advisory_xact_lock(hashtext('technova.refund_request'), hashtext(?))`,
         [paymentId],
@@ -494,13 +518,13 @@ export function oneRefundAtATime(
       }
       const done = answered(res);
       handedOn = true;
-      next();
+      requestTrx.run(trx, () => next());
       await done;
-    })
-    .catch((err) => {
-      if (handedOn || res.headersSent) return; // the handler answers, or has
-      next(locked ? err : new RefundBusy());
     });
+  requests(until, () => new RefundBusy(OTHERS_FIRST), run).catch((err) => {
+    if (handedOn || res.headersSent) return; // the handler answers, or has
+    next(locked || err instanceof RefundBusy ? err : new RefundBusy());
+  });
 }
 
 /** True while the refunds staff approve for this provider are sent through the gateway's API. */
