@@ -6,6 +6,7 @@ import {
   parcelCod,
   sentCod,
   uncollectedCod,
+  withCashAnswers,
   type OrderRow,
 } from "../../../../../lib/courier-api/booking";
 
@@ -21,7 +22,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     fields: PARCEL_COD_FIELDS,
     filters: { id: req.params.id! },
   });
-  const order = data[0] as unknown as OrderRow | undefined;
+  const [order] = await withCashAnswers(req.scope, data as unknown as OrderRow[]);
   if (!order) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Order not found");
   res.json({
     parcels: (order.fulfillments ?? [])

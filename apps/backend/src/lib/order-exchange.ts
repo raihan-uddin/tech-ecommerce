@@ -6,7 +6,9 @@ import {
   PARCEL_COD_FIELDS,
   parcelCod,
   uncollectedCod,
+  withCashAnswers,
   type CodOrder,
+  type OrderRow,
 } from "./courier-api/booking";
 import { trackingTemplates } from "./couriers";
 import { RETURN_NOTICE_MODULE } from "../modules/return-notice";
@@ -269,7 +271,7 @@ export async function exchangeMoneyOf(
   });
   const unclear = new Set(exchanges.filter((e) => e.missing).map((e) => e.order_id));
   return new Map(
-    (data as unknown as (CodOrder & { id: string })[]).map((o) => [
+    (await withCashAnswers(container, data as unknown as OrderRow[])).map((o) => [
       o.id,
       unclear.has(o.id) ? null : exchangeMoney(o),
     ]),

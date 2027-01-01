@@ -39,7 +39,7 @@ describe("parcelStatus: the first that applies", () => {
     const e = events(["f1", "out_for_delivery"]);
     for (const sandbox of [undefined, true]) {
       const metadata = booked("cancelled", { status_at: "2026-12-21T04:00:00.000Z", sandbox });
-      const f = { ...sent, metadata };
+      const f = { ...sent, created_at: SENT, metadata };
       expect(parcelStatus({}, f, none)).toEqual({ status: "handed_to_courier", at: SENT });
       expect(parcelStatus({}, f, e)).toEqual({ status: "out_for_delivery", at: AT });
       expect(orderOutForDelivery({ fulfillments: [f] }, e)).toEqual({ at: AT });
@@ -93,7 +93,7 @@ describe("refuseEvent", () => {
       { status: "at_hub" as const, note_public: false },
       { status: null, note_public: true },
       { status: null, note_public: false },
-    ].map((e) => refuseEvent(order, { id: "f1", ...f }, e) === null);
+    ].map((e) => refuseEvent(order, { id: "f1", created_at: SENT, ...f }, e) === null);
 
   it("[status, note for the customer, note for staff]", () => {
     expect(may(open, {})).toEqual([false, true, true]);
@@ -105,6 +105,14 @@ describe("refuseEvent", () => {
     ]);
     const test = booked("in_transit", { sandbox: true });
     expect(may(open, { shipped_at: SENT, metadata: test })).toEqual([false, false, true]);
+    // A booking cancelled before the parcel left the shop counts no more, a test booking neither.
+    for (const sandbox of [false, true]) {
+      const f = { id: "f1", created_at: SENT, metadata: booked("cancelled", { sandbox }) };
+      expect(may(open, f)).toEqual([false, true, true]);
+      expect(refuseEvent(open, f, { status: "at_hub", note_public: false })).toMatch(
+        /^Mark the parcel as sent first/,
+      );
+    }
     expect(may(open, { shipped_at: SENT, delivered_at: AT })).toEqual([false, true, true]);
     expect(may(open, { shipped_at: SENT, canceled_at: AT })).toEqual([false, false, false]);
     expect(may({ status: "canceled" }, { shipped_at: SENT })).toEqual([false, false, false]);

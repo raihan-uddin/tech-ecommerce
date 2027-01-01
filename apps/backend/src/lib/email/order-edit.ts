@@ -4,6 +4,7 @@ import {
   PARCEL_COD_FIELDS,
   parcelCod,
   uncollectedCod,
+  withCashAnswers,
   type OrderRow as BookingOrder,
 } from "../courier-api/booking";
 import { COD_PROVIDER } from "../seed-store";
@@ -129,7 +130,7 @@ export async function orderEdit(
     }),
     hasExchange(container, orderId),
   ]);
-  const order = data[0] as unknown as BookingOrder;
+  const [order] = await withCashAnswers(container, data as unknown as BookingOrder[]);
   const at = (v: number) => lines.filter((l) => l.version === v);
   const total = (v: number) =>
     Math.round(Number(totals.find((s) => s.version === v)?.totals.current_order_total));
