@@ -142,6 +142,9 @@ Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`
 | tracking number                 | ট্র্যাকিং নম্বর                         |
 | track order                     | অর্ডার ট্র্যাক করুন                      |
 | payment / payment method        | পেমেন্ট / পেমেন্ট পদ্ধতি                |
+| payment failed                  | পেমেন্ট ব্যর্থ হয়েছে                     |
+| payment cancelled               | পেমেন্ট বাতিল হয়েছে                     |
+| retry payment (button)          | আবার চেষ্টা করুন                        |
 | cash on delivery (COD)          | ক্যাশ অন ডেলিভারি                     |
 | pay at showroom                 | শোরুমে পেমেন্ট                         |
 | showroom                        | শোরুম                                 |

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import Redis from "ioredis";
 import { decryptJson, encryptJson } from "../secrets/encryption";
 import {
+  type FailedReason,
   GatewayError,
   GatewayKeysRefused,
   GatewayNoAnswer,
@@ -277,7 +278,25 @@ const clearRefusal = (code: string) =>
 const NOT_PAID = new Set(["initiated", "expired", "declined", "cancelled", "canceled", "failed"]);
 
 export type BkashVerdict =
-  { state: "paid"; data: Record<string, unknown> } | { state: "mismatch" | "failed" | "pending" };
+  | { state: "paid"; data: Record<string, unknown> }
+  | { state: "failed"; reason: FailedReason | undefined }
+  | { state: "mismatch" | "pending" };
+
+/**
+ * bKash answers the same after Cancel and after a wrong PIN: 2056 "Invalid Payment State" to the
+ * execute, "Initiated" to the query (sandbox, 30 Dec 2026). Only its callback address tells them
+ * apart, which is never read. So most of the time this is not known.
+ */
+function failedReason(
+  execute: Record<string, unknown> | undefined,
+  query: Record<string, unknown>,
+): FailedReason | undefined {
+  const status = String(query.transactionStatus).toLowerCase();
+  if (status === "cancelled" || status === "canceled") return "cancelled";
+  if (status === "declined" || status === "failed") return "failed";
+  const code = String(execute?.externalCode ?? "2056");
+  return code === "2056" ? undefined : "failed";
+}
 
 /**
  * Executes the payment, then asks Query Payment what really happened (bKash's own advice when
@@ -361,7 +380,7 @@ export async function settlePayment(
     // after the end, so it is final.
     const started = String(q.transactionStatus).toLowerCase() === "initiated";
     if (!beforeExecute && started && !past) return { state: "pending" };
-    return { state: "failed" };
+    return { state: "failed", reason: failedReason(answer, q) };
   }
   throw Object.assign(
     new GatewayUnclear(`bKash could not report the payment (code ${codeText(q.externalCode)})`),

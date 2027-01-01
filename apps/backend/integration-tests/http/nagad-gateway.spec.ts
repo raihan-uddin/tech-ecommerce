@@ -4,6 +4,8 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { loadAllClients } from "../helpers/clients";
 import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
 import {
@@ -198,6 +200,20 @@ medusaIntegrationTestRunner({
         expect((await cart.complete()).type).toBe("refused");
         expect((await cart.session()).status).toBe("error");
         expect(logged()).toContain("PAID WITH A DIFFERENT AMOUNT OR CURRENCY");
+        // Nothing else starts for this cart until staff settled it (issue 2267).
+        expect(await cart.ask()).toBe("held");
+        for (const next of [PROVIDER, COD_PROVIDER]) {
+          const res = await cart.startPayment(next);
+          expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+        }
+        const told = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "payment.refund_needed" });
+        expect(told).toHaveLength(1);
+        expect(told[0]).toMatchObject({
+          entity_id: (await cart.session()).id,
+          after: { gateway: "nagad", amount: "?", cart_id: cart.cartId },
+        });
       });
 
       it("checking a payment only asks Nagad for its state: it never takes money", async () => {

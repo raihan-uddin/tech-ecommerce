@@ -219,18 +219,18 @@ describe("Nagad", () => {
     });
 
     it.each([
-      ["Cancelled", "failed"],
-      ["Aborted", "failed"],
-      ["Failed", "failed"],
-      ["Fraud", "failed"],
-      ["InvalidRequest", "failed"],
-      ["UnKnownFailed", "failed"],
-      ["OrderInitiated", "pending"],
-      ["Ready", "pending"],
-      ["InProgress", "pending"],
-    ])("%s is %s", async (status, state) => {
+      ["Cancelled", "failed", "cancelled"],
+      ["Aborted", "failed", undefined],
+      ["Failed", "failed", "failed"],
+      ["Fraud", "failed", "failed"],
+      ["InvalidRequest", "failed", "failed"],
+      ["UnKnownFailed", "failed", "failed"],
+      ["OrderInitiated", "pending", undefined],
+      ["Ready", "pending", undefined],
+      ["InProgress", "pending", undefined],
+    ])("%s is %s, the reason %s", async (status, state, reason) => {
       nagad.only().order.status = status;
-      expect(await checkPayment(CFG, ask)).toEqual({ state });
+      expect(await checkPayment(CFG, ask)).toEqual({ state, reason });
     });
 
     it.each(["OtpSent", "PinGiven", "PartialCancelled", "SomethingNew"])(

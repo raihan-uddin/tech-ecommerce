@@ -26,7 +26,7 @@ export function OpenPayment({
   phone,
 }: {
   locale: "en" | "bn";
-  asked: "open" | "settled" | "unknown";
+  asked: "open" | "settled" | "held" | "unknown";
   url?: string | undefined;
   phone?: string | undefined;
 }) {

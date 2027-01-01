@@ -466,7 +466,12 @@ describe("Place Order", () => {
       const ask =
         (body: object, status = 200) =>
         () => ((asked = true), json(body, status));
-      answers[`POST ${CART}/complete`] = ask({ type: "cart", cart: {} });
+      // The backend's own answer while no payment of the cart is open.
+      answers[`POST ${CART}/complete`] = ask(
+        { type: "invalid_data", message: "Payment sessions are required to complete cart" },
+        400,
+      );
+      answers[`GET ${CART}/open-payment`] = () => json({ status: "settled" });
       for (const step of [CART, `${CART}/prices`, `${CART}/shipping-methods`]) {
         answers[`POST ${step}`] = () => (changed(), json({ items_total: 100, cart: cartWith() }));
       }
@@ -487,6 +492,15 @@ describe("Place Order", () => {
       now = "pending";
       if (answer) answers[`POST ${CART}/complete`] = () => ((asked = answer === refused), answer());
       if (answer === locked) answers[`GET ${CART}/open-payment`] = locked;
+      expect(await press("idle")).toBe("/checkout");
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["staff decide about money that came", () => json({ status: "held" })],
+      ["nobody can say whether money came", locked],
+    ])("%s: checkout, and nothing changes (issue 2267)", async (_name, answer) => {
+      answers[`GET ${CART}/open-payment`] = answer;
       expect(await press("idle")).toBe("/checkout");
       expect(changed).not.toHaveBeenCalled();
     });

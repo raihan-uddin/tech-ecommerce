@@ -2,8 +2,11 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { inTurn } from "../../src/lib/cart-owner";
+import { recordAudit } from "../../src/lib/audit/record";
 import { reopenFailedPayment } from "../../src/lib/payments/failed-payment";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { newCustomer } from "../helpers/customer";
 import {
   SSL_PROVIDER,
@@ -54,6 +57,26 @@ medusaIntegrationTestRunner({
           };
           return { ...cart, pay };
         }
+
+        it("the reason is kept with the payment, and is the new one's own (issue 2267)", async () => {
+          const cart = await failed("sslcommerz");
+          expect((await cart.session()).data.failed_reason).toBe("failed");
+          expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+          const { data } = await cart.session();
+          expect(data.failed_reason).toBeUndefined();
+          gw.sslRows.set(data.ref!, [{ status: "CANCELLED", amount: data.amount! }]);
+          expect((await cart.complete()).type).toBe("refused");
+          expect(await cart.session()).toMatchObject({
+            status: "error",
+            data: { failed_reason: "cancelled" },
+          });
+          // As the storefront reads it.
+          const read = await api.get(`/store/carts/${cart.cartId}`, { headers: cart.headers });
+          expect(read.data.cart.payment_collection.payment_sessions[0].data).toEqual({
+            failed_reason: "cancelled",
+          });
+          expect((await failed("bkash").then((c) => c.session())).data.failed_reason).toBeNull();
+        });
 
         it.each(both)("%s, paid: one order with one captured payment", async (gateway) => {
           const cart = await failed(gateway);
@@ -178,6 +201,219 @@ medusaIntegrationTestRunner({
           expect(await cart.ask()).toBe("settled");
           expect((await cart.session()).status).toBe("pending");
           expect((await cart.complete()).type).toBe("order");
+        });
+
+        describe("the payment needs the shop's check: money came, but another amount (issue 2267)", () => {
+          /** A cart whose payment arrived with another amount, as the shopper comes back from it. */
+          async function otherAmount(gateway: Gateway) {
+            await switchOn(gateway, gateway === "bkash" ? BKASH_KEYS : SSL_KEYS);
+            const cart = await openCart();
+            expect((await cart.startPayment(PROVIDERS[gateway])).status).toBe(200);
+            const { id, data } = await cart.session();
+            if (gateway === "bkash") {
+              Object.assign(gw.bkash.get(data.payment_id!)!, { approved: true, amount: "10.00" });
+            } else gw.sslRows.set(data.ref!, [{ status: "VALID", amount: "10.00" }]);
+            expect((await cart.complete()).type).toBe("refused");
+            expect(await cart.session()).toMatchObject({
+              status: "error",
+              data: { mismatch: true },
+            });
+            return { ...cart, paymentId: id };
+          }
+          const entries = (action: string) =>
+            container
+              .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+              .listAuditEntries({ action: `payment.${action}` });
+
+          it.each(both)("%s: the storefront can tell it from a failed one", async (gateway) => {
+            const cart = await otherAmount(gateway);
+            const read = await api.get(`/store/carts/${cart.cartId}`, { headers: cart.headers });
+            expect(read.data.cart.payment_collection.payment_sessions[0].data).toEqual({
+              needs_check: true,
+            });
+            expect(await cart.ask()).toBe("held");
+          });
+
+          it.each(
+            both.flatMap((gateway) =>
+              (["complete", "ask"] as const).map((by) => [gateway, by] as const),
+            ),
+          )("%s, failed first: %s saves it as one to check", async (gateway, by) => {
+            const cart = await failed(gateway);
+            const { id, data } = await cart.session();
+            expect(data.mismatch).not.toBe(true);
+            if (gateway === "bkash") {
+              Object.assign(gw.bkash.get(data.payment_id!)!, { approved: true, amount: "10.00" });
+            } else gw.sslRows.set(data.ref!, [{ status: "VALID", amount: "10.00" }]);
+            if (by === "complete") expect((await cart.complete()).type).toBe("refused");
+            else expect(await cart.ask()).toBe("held");
+            // The return page and checkout read this: they must not send the shopper to each other.
+            const read = await api.get(`/store/carts/${cart.cartId}`, { headers: cart.headers });
+            expect(read.data.cart.payment_collection.payment_sessions[0].data).toEqual({
+              needs_check: true,
+            });
+            expect(await cart.session()).toMatchObject({
+              id,
+              status: "error",
+              data: { mismatch: true, failed_reason: null },
+            });
+            expect(await cart.ask()).toBe("held");
+            expect(await entries("refund_needed")).toHaveLength(1);
+          });
+
+          it.each(
+            both.flatMap((gateway) =>
+              [PROVIDERS[gateway], COD_PROVIDER].map((next) => [gateway, next] as const),
+            ),
+          )("%s: %s does not start until staff settled it", async (gateway, next) => {
+            const cart = await otherAmount(gateway);
+            const before = starts();
+            for (let i = 0; i < 2; i++) {
+              const res = await cart.startPayment(next);
+              expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+            }
+            expect(starts()).toBe(before);
+            expect((await cart.complete()).type).toBe("refused");
+            expect((await cart.session()).id).toBe(cart.paymentId);
+            // Staff are told once, and nothing is sent back by itself.
+            const told = await entries("refund_needed");
+            expect(told).toHaveLength(1);
+            expect(told[0]).toMatchObject({
+              entity_id: cart.paymentId,
+              after: { gateway, amount: "?", cart_id: cart.cartId },
+            });
+            expect(gw.requests.filter((r) => /refund/i.test(r.url))).toEqual([]);
+
+            await recordAudit(container, {
+              actor: { user_id: null, role: null },
+              action: "payment.refund_needed_settled",
+              entity_type: "payment",
+              entity_id: cart.paymentId,
+              after: {},
+              source: "system",
+            });
+            expect(await cart.ask()).toBe("settled");
+            expect((await cart.startPayment(next)).status).toBe(200);
+          });
+
+          describe("the cart stays as it is until staff settled it", () => {
+            const feeOn = async () => {
+              const method = (code: string, fee_percent: number) => ({
+                code,
+                name: { en: code, bn: "" },
+                min_order: null,
+                max_order: null,
+                districts: [],
+                fee_percent,
+              });
+              const value = {
+                methods: [
+                  method("cod", 0),
+                  method("showroom", 0),
+                  method("sslcommerz", 2),
+                  method("bkash", 2),
+                ],
+              };
+              const res = await api.post(
+                "/admin/settings/payments",
+                { value },
+                { headers: shop.now().owner },
+              );
+              expect(res.status).toBe(200);
+            };
+            type Cart = Awaited<ReturnType<typeof otherAmount>>;
+            const post = (cart: Cart, path: string, body: object) =>
+              api.post(`/store/carts/${cart.cartId}${path}`, body, {
+                headers: cart.headers,
+                validateStatus: () => true,
+              });
+            const read = async (cart: Cart) =>
+              (await api.get(`/store/carts/${cart.cartId}`, { headers: cart.headers })).data.cart;
+            const changes: [string, boolean, (cart: Cart) => Promise<unknown>][] = [
+              [
+                "another quantity",
+                false,
+                async (cart) => {
+                  const [line] = (await read(cart)).items;
+                  return post(cart, `/line-items/${line.id}`, { quantity: 2 });
+                },
+              ],
+              [
+                "another delivery method",
+                false,
+                async (cart) => {
+                  const options = await container
+                    .resolve(Modules.FULFILLMENT)
+                    .listShippingOptions({}, { relations: ["type"] });
+                  const other = options.find((o) => o.type.code !== DELIVERY_DHAKA)!;
+                  return post(cart, "/shipping-methods", { option_id: other.id });
+                },
+              ],
+              [
+                "metadata, with a payment fee",
+                true,
+                (cart) => post(cart, "", { metadata: { locale: "bn" } }),
+              ],
+              ["cancelling", false, (cart) => post(cart, "/cancel-payment", {})],
+              ["cancelling, with a payment fee", true, (cart) => post(cart, "/cancel-payment", {})],
+            ];
+            it.each(
+              both.flatMap((gateway) =>
+                changes.map(([name, fee, change]) => [gateway, name, fee, change] as const),
+              ),
+            )("%s: %s", async (gateway, name, fee, change) => {
+              if (fee) {
+                await seedStore(container, clients[0]!);
+                await feeOn();
+              }
+              const cart = await otherAmount(gateway);
+              expect(await cart.ask()).toBe("held");
+              const before = await read(cart);
+              const res = (await change(cart)) as { status: number; data: object };
+              if (name.startsWith("cancelling")) {
+                expect([res.status, res.data]).toEqual([200, { status: "paid" }]);
+              } else expect(res).toMatchObject({ status: 409, data: { code: "cart_paying" } });
+              const after = await read(cart);
+              expect([after.total, after.items.length]).toEqual([
+                before.total,
+                before.items.length,
+              ]);
+              expect((await cart.session()).id).toBe(cart.paymentId);
+              expect(await cart.ask()).toBe("held");
+              expect((await cart.startPayment(COD_PROVIDER)).data.code).toBe("cart_paying");
+
+              // Staff settle it on the order queue page: the cart is the shopper's again, also when
+              // the gateway does not answer, and the shop no longer says that it checks a payment.
+              const list = "/admin/unsettled-payments";
+              const { headers } = { headers: shop.now().owner };
+              const { notes } = (await api.get(list, { headers })).data;
+              expect(notes).toHaveLength(1);
+              gw.down = fee;
+              await api.post(`${list}/notes/${notes[0].id}/settle`, { note: "Sent" }, { headers });
+              const free = await read(cart);
+              expect(free.payment_collection?.payment_sessions ?? []).toEqual([]);
+              expect(free.items).toHaveLength(1);
+              expect(await cart.ask()).toBe("settled");
+              expect((await post(cart, "", { metadata: { locale: "en" } })).status).toBe(200);
+              expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+              expect((await cart.complete()).type).toBe("order");
+              expect(await entries("refund_needed")).toHaveLength(1);
+            });
+          });
+
+          it("staff could not be told: nothing starts either", async () => {
+            const cart = await otherAmount("sslcommerz");
+            jest
+              .spyOn(
+                container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE),
+                "createAuditEntries",
+              )
+              .mockRejectedValue(new Error("down"));
+            const before = starts();
+            expect((await cart.startPayment(SSL_PROVIDER)).status).toBeGreaterThanOrEqual(400);
+            expect(starts()).toBe(before);
+            expect((await cart.session()).id).toBe(cart.paymentId);
+          });
         });
 
         it("another payment that began while the gateway was asked stays the only one", async () => {
