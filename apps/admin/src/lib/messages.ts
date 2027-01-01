@@ -569,6 +569,8 @@ export const PRICE_TABLE = {
   },
   close: "Close",
   noPhoto: "No photo",
+} as const;
+
 // --- Product screen: data check banner (issue 2365) ---
 export const CHECKS = {
   needsCheck: "Needs a check",
