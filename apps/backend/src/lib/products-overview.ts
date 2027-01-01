@@ -3,8 +3,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { listChecks, type CheckView, type Twin } from "./product-check-store";
 import { findDuplicateGroups, twinsOf } from "./product-checks";
 import { needsPhoto } from "./search/documents";
-import { CURRENCY } from "./seed-store";
-import { loadShopPrices } from "./shop-price";
+import { loadPaidPrices } from "./shop-price";
 import {
   loadVariantStock,
   productStockByLocation,
@@ -25,11 +24,13 @@ import {
  * - `noindex`: flagged `seo_noindex`;
  * - `needs_check`: staff flagged it for a data check and it is still open (module product-check);
  * - `possible_duplicates`: another product has the same model code or title (lib/product-checks);
- * - `no_price`: a variant without a normal price that nobody marked as call for price, or no variant;
+ * - `no_price`: a variant without a price customers pay (see `cashPrice`) that nobody marked as
+ *   call for price, or no variant;
  * - `no_category`: in no category, so a shopper finds it only by search or a link;
  * - `stock_not_counted`: a variant with "Managed inventory" off: it never runs out and no stock list
  *   has it;
- * - `low_stock` / `out_of_stock`: the stock state of lib/stock-state (the same as the shop).
+ * - `in_stock` / `low_stock` / `out_of_stock`: the stock state of lib/stock-state (the same as
+ *   the shop; `in_stock` issue 2329).
  *
  * A row also carries its brand and the category paths it is in (issue 2302), for the brand
  * and category filters; its cash price (issue 2312, only for `prices.view`) and its stock by
@@ -44,6 +45,7 @@ export const OVERVIEW_TABS = [
   "all",
   "published",
   "draft",
+  "in_stock",
   "low_stock",
   "out_of_stock",
   "stock_not_counted",
@@ -60,7 +62,7 @@ export const OVERVIEW_TABS = [
 ] as const;
 export type OverviewTab = (typeof OVERVIEW_TABS)[number];
 /** Tabs that show stock: only for roles with `stock.view`. */
-export const STOCK_TABS: readonly OverviewTab[] = ["low_stock", "out_of_stock"];
+export const STOCK_TABS: readonly OverviewTab[] = ["in_stock", "low_stock", "out_of_stock"];
 
 /** What is easily forgotten on a product made by hand or by an import (issue 2139). */
 const GAPS = ["no_price", "no_category", "stock_not_counted"] as const;
@@ -79,16 +81,56 @@ export type OverviewProduct = {
   thumbnail?: string | null;
   description?: string | null;
   metadata?: Record<string, unknown> | null;
-  variants?: { id?: string; sku?: string | null }[] | null;
+  variants?:
+    | { id?: string; title?: string | null; sku?: string | null; variant_rank?: number | null }[]
+    | null;
 };
 
 /**
- * The product's cash price (issue 2312): the lowest shop price (lib/shop-price) of its variants
+ * The product's cash price (issue 2312): the lowest price customers pay (`readShopPrice().paid`
+ * of lib/shop-price: the region price when set, else the shop price; issue 2329) of its variants
  * that are not call for price, and whether they differ. `call_for_price` when every variant is.
  */
 export type CashPrice = { price: number | null; price_varies: boolean; call_for_price: boolean };
+/** A variant's price on the row (issue 2329): what customers pay, never the cost. */
+export type VariantPaid = {
+  id: string;
+  title: string | null;
+  sku: string | null;
+  paid: number | null;
+  call_for_price: boolean;
+};
 /** The row fields only roles with `prices.view` receive. */
-export const PRICE_FIELDS = ["price", "price_varies", "call_for_price"] as const;
+export const PRICE_FIELDS = ["price", "price_varies", "call_for_price", "variants"] as const;
+
+/**
+ * `no_price` (issue 2139), by the same rule as the price shown (issue 2329): no variant, or a
+ * variant without a price customers pay that nobody marked as call for price.
+ */
+export function noPrice(variants: readonly VariantPaid[]): boolean {
+  return !variants.length || variants.some((v) => v.paid === null && !v.call_for_price);
+}
+
+/** Each variant's paid price; null for a call for price variant (the shop shows no price). */
+export function variantsPaid(
+  variants: OverviewProduct["variants"],
+  paid: ReadonlyMap<string, number>,
+  callForPrice: ReadonlySet<string>,
+): VariantPaid[] {
+  return (variants ?? []).flatMap((v) =>
+    v.id
+      ? [
+          {
+            id: v.id,
+            title: v.title ?? null,
+            sku: v.sku ?? null,
+            paid: callForPrice.has(v.id) ? null : (paid.get(v.id) ?? null),
+            call_for_price: callForPrice.has(v.id),
+          },
+        ]
+      : [],
+  );
+}
 
 export function cashPrice(
   variantIds: readonly string[],
@@ -142,6 +184,8 @@ export type OverviewRow = Gaps &
     /** Units that can be sold over the locations the shop sells from; only with `stock.view`. */
     stock_total?: number | null;
     stock_by_location?: LocationStock[] | null;
+    /** Per variant (issue 2329); only with `prices.view` and `variants=true`. */
+    variants?: VariantPaid[];
   } & Partial<CashPrice>;
 
 const written = (v: unknown) => typeof v === "string" && v.trim() !== "";
@@ -155,6 +199,7 @@ export function overviewRow(
     gaps?: Gaps | undefined;
     placement?: Placement | undefined;
     price?: CashPrice | undefined;
+    variants?: VariantPaid[] | undefined;
   } = {},
 ): OverviewRow {
   const check = extra.check?.status === "open" ? extra.check : undefined;
@@ -185,6 +230,7 @@ export function overviewRow(
     ...(check ? { check: { reasons: check.reasons, note: check.note } } : {}),
     ...(twins ? { twins } : {}),
     ...extra.price,
+    ...(extra.variants ? { variants: extra.variants } : {}),
     ...(stock
       ? {
           stock_state: stock.stock_state,
@@ -205,6 +251,13 @@ export function withoutPrices(row: OverviewRow): OverviewRow {
   return out as OverviewRow;
 }
 
+/** The row without its variants: unless asked for with `variants=true` (issue 2329). */
+export function withoutVariants(row: OverviewRow): OverviewRow {
+  const out: Partial<OverviewRow> = { ...row };
+  delete out.variants;
+  return out as OverviewRow;
+}
+
 export function inTab(row: OverviewRow, tab: OverviewTab): boolean {
   switch (tab) {
     case "all":
@@ -212,6 +265,8 @@ export function inTab(row: OverviewRow, tab: OverviewTab): boolean {
     case "published":
     case "draft":
       return row.status === tab;
+    case "in_stock":
+      return row.stock_state === "in";
     case "low_stock":
       return row.stock_state === "low";
     case "out_of_stock":
@@ -302,15 +357,15 @@ export function queryOverview(rows: OverviewRow[], query: OverviewQuery) {
 
 /**
  * The forgotten things per product, and its brand and category paths (issue 2302), in one
- * query. A price list's price is not the normal price. The brand and categories are read by
+ * query. `no_price` is not read here: `loadOverview` sets it from the paid prices, so the flag
+ * and the price column follow one rule (issue 2329). The brand and categories are read by
  * `product_id`, which both link tables index.
  */
 async function loadGaps(
   container: MedusaContainer,
-): Promise<Map<string, { gaps: Gaps; placement: Placement }>> {
+): Promise<Map<string, { gaps: Omit<Gaps, "no_price">; placement: Placement }>> {
   const { rows } = (await container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(
     `select p.id,
-            coalesce(v.no_price, true) as no_price,
             coalesce(v.stock_not_counted, false) as stock_not_counted,
             not exists (select 1 from product_category_product pc
                           join product_category c on c.id = pc.product_category_id
@@ -324,24 +379,13 @@ async function loadGaps(
        from product p
        left join (
          select pv.product_id,
-                bool_or(not pv.manage_inventory) as stock_not_counted,
-                bool_or(priced.variant_id is null and asked.variant_id is null) as no_price
+                bool_or(not pv.manage_inventory) as stock_not_counted
            from product_variant pv
-           left join (
-             select distinct link.variant_id from product_variant_price_set link
-               join price pr on pr.price_set_id = link.price_set_id
-              where link.deleted_at is null and pr.deleted_at is null
-                and pr.price_list_id is null and pr.currency_code = '${CURRENCY}'
-           ) priced on priced.variant_id = pv.id
-           left join (
-             select distinct variant_id from variant_price_info
-              where call_for_price and deleted_at is null
-           ) asked on asked.variant_id = pv.id
           where pv.deleted_at is null
           group by pv.product_id
        ) v on v.product_id = p.id
       where p.deleted_at is null`,
-  )) as { rows: ({ id: string } & Gaps & Placement)[] };
+  )) as { rows: ({ id: string } & Omit<Gaps, "no_price"> & Placement)[] };
   return new Map(
     rows.map(({ id, brand_id, category_paths, ...gaps }) => [
       id,
@@ -409,9 +453,11 @@ async function loadRowStock(
   );
 }
 
+const rankOf = (v: { variant_rank?: number | null }) => v.variant_rank ?? 0;
+
 /**
- * Every product as an overview row, by name, with its cash price (the route strips it for roles
- * without `prices.view`). Stock only when `withStock` (`stock.view`).
+ * Every product as an overview row, by name, with its cash price and its variants' paid prices
+ * (the route strips them for roles without `prices.view`; the variants also unless asked for). Stock only when `withStock` (`stock.view`).
  */
 export async function loadOverview(
   container: MedusaContainer,
@@ -428,14 +474,16 @@ export async function loadOverview(
       "description",
       "metadata",
       "variants.id",
+      "variants.title",
       "variants.sku",
+      "variants.variant_rank",
     ],
   });
   const products = data as OverviewProduct[];
-  const [checks, gaps, shopPrices, callForPrice] = await Promise.all([
+  const [checks, gaps, paidPrices, callForPrice] = await Promise.all([
     listChecks(container),
     loadGaps(container),
-    loadShopPrices(container),
+    loadPaidPrices(container),
     loadCallForPrice(container),
   ]);
   const byId = new Map(products.map((p) => [p.id, p]));
@@ -453,19 +501,32 @@ export async function loadOverview(
       )
     : {};
   return products
-    .map((p) =>
-      overviewRow(p, stock[p.id], {
+    .map((p) => {
+      const variants = variantsPaid(
+        // Medusa's variant order; the same ranks by id, so a page reads the same every time.
+        [...(p.variants ?? [])].sort(
+          (a, b) => rankOf(a) - rankOf(b) || (a.id ?? "").localeCompare(b.id ?? ""),
+        ),
+        paidPrices,
+        callForPrice,
+      );
+      return overviewRow(p, stock[p.id], {
         check: checkOf.get(p.id),
         twins: twins.get(p.id),
-        gaps: gaps.get(p.id)?.gaps,
+        gaps: {
+          ...NO_GAPS,
+          ...gaps.get(p.id)?.gaps,
+          no_price: noPrice(variants),
+        },
         placement: gaps.get(p.id)?.placement,
         price: cashPrice(
-          (p.variants ?? []).flatMap((v) => (v.id ? [v.id] : [])),
-          shopPrices,
+          variants.map((v) => v.id),
+          paidPrices,
           callForPrice,
         ),
-      }),
-    )
+        variants,
+      });
+    })
     .sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }));
 }
 
@@ -473,7 +534,7 @@ export async function loadOverview(
  * A cheap fingerprint of everything an overview row is built from (issue 1076): per table, the
  * live row count and the latest `updated_at` (a soft delete changes the count, any edit the
  * date). Products (title, handle, status, photo, description, metadata), variants (SKUs, stock
- * tracking), prices and call for price, categories, the variant ↔ inventory links, stock levels (stocked and reserved quantities), the
+ * tracking), prices, their rules (the region price) and call for price, categories, the variant ↔ inventory links, stock levels (stocked and reserved quantities), the
  * open checks, the shop settings (the stock threshold) and the locations the shop sells from. One round trip of a few milliseconds,
  * read by the server process itself, so it is right whichever process (server or worker) made
  * the change: no event has to reach this process. null when it cannot be read: no caching.
@@ -490,6 +551,8 @@ const STAMP_TABLES = [
   // Prices and categories (issue 2139).
   "product_variant_price_set",
   "price",
+  // The region price is a price with a rule (issue 2329).
+  "price_rule",
   "variant_price_info",
   "product_category",
   // The brand of a product (issue 2302).

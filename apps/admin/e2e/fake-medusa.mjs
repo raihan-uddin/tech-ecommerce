@@ -178,6 +178,92 @@ let gaps = { no_price: false, no_category: false, stock_not_counted: false };
 /** `/fake/slow {ms}`: each product write answers this much later. */
 let slowMs = 0;
 
+// --- Add a new product (issue 2318) ---
+const SHOP_CHANNEL = "sc_01JG3Z8Q4W5E6R7T8Y9W0V1S01";
+/** Products made through POST /admin/products, by id. */
+let made = new Map();
+const madeId = (kind, n) => `${kind}_01JG3Z8Q4W5E6R7T8Y9W0V1N${String(n).padStart(2, "0")}`;
+/** What the overview says of a made product, as the real one would. */
+function madeRow(p) {
+  return {
+    id: p.id,
+    title: p.title,
+    handle: p.handle,
+    skus: p.variants.map((v) => v.sku),
+    no_price: !p.variants[0].prices.length && !p.call_for_price,
+    no_category: p.categories.length === 0,
+    stock_not_counted: !p.variants[0].manage_inventory,
+    needs_photo: !p.thumbnail,
+  };
+}
+/** Answers for made products and the SKU search; undefined lets the request go on. */
+function newProductRoute(req, url, body) {
+  if (req.method === "GET" && url.pathname === "/admin/shop-channel") {
+    return [200, { sales_channel_id: SHOP_CHANNEL }];
+  }
+  if (req.method === "GET" && url.pathname === "/admin/products-overview") {
+    const q = (url.searchParams.get("q") ?? "").toLowerCase();
+    const hit = (texts) => q && texts.some((t) => t.toLowerCase().includes(q));
+    const rows = [...made.values()].map(madeRow).filter((r) => hit([r.handle, ...r.skus]));
+    // The fixed product by its SKU; by its address the answer below stays.
+    const skus = product.variants.map((v) => v.sku);
+    if (hit(skus)) rows.unshift({ id: PRODUCT_ID, handle: product.handle, skus, ...gaps });
+    if (rows.length) return [200, { products: rows, count: rows.length }];
+    return undefined;
+  }
+  if (req.method === "POST" && url.pathname === "/admin/products") {
+    const sku = body.variants?.[0]?.sku;
+    const skus = [product.variants[0].sku, ...[...made.values()].map((p) => p.variants[0].sku)];
+    if (skus.includes(sku)) {
+      return [
+        400,
+        { type: "invalid_data", message: `Product variant with sku: ${sku}, already exists.` },
+      ];
+    }
+    const n = made.size + 1;
+    const created = {
+      id: madeId("prod", n),
+      title: body.title,
+      handle: body.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      status: body.status,
+      description: body.description ?? null,
+      thumbnail: null,
+      images: [],
+      metadata: {},
+      updated_at: "2026-12-31T10:00:00.000Z",
+      variants: [{ ...body.variants[0], id: madeId("variant", n) }],
+      categories: body.categories.map(({ id }) => ({
+        id,
+        name: CATEGORIES.find((c) => c.id === id)?.name ?? id,
+      })),
+      brand: BRANDS.find((b) => b.id === body.additional_data?.brand_id) ?? null,
+      call_for_price: false,
+    };
+    made.set(created.id, created);
+    return [200, { product: { id: created.id, variants: [{ id: created.variants[0].id }] } }];
+  }
+  const pricing = url.pathname.match(/^\/admin\/variants\/([\w]+)\/pricing$/);
+  const owner = pricing && [...made.values()].find((p) => p.variants[0].id === pricing[1]);
+  if (owner && req.method === "POST") {
+    owner.call_for_price = body.call_for_price;
+    return [200, { pricing: { variant_id: pricing[1], call_for_price: body.call_for_price } }];
+  }
+  const one = made.get(url.pathname.match(/^\/admin\/products\/([\w]+)$/)?.[1]);
+  if (one) {
+    if (req.method === "POST") {
+      if ("status" in body) one.status = body.status;
+      one.updated_at = new Date(Date.parse(one.updated_at) + 60_000).toISOString();
+    }
+    const fields = url.searchParams.get("fields");
+    const top = fields ? new Set(fields.split(",").map((f) => f.split(".")[0])) : null;
+    const shown = Object.entries(one).filter(([k]) => k !== "call_for_price");
+    const answer = Object.fromEntries(top ? shown.filter(([k]) => top.has(k)) : shown);
+    return [200, { product: answer }];
+  }
+  return undefined;
+}
+// --- end: Add a new product ---
+
 function freshProduct() {
   return {
     id: PRODUCT_ID,
@@ -429,6 +515,7 @@ const server = createServer(async (req, res) => {
     uploads = 0;
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
+    made = new Map(); // Add a new product (issue 2318)
     resetPrices();
     return send(res, 204);
   }
@@ -444,6 +531,8 @@ const server = createServer(async (req, res) => {
     return res.end(PNG);
   }
   if (req.method === "GET" && url.pathname === "/fake/state") return send(res, 200, product);
+  if (req.method === "GET" && url.pathname === "/fake/made")
+    return send(res, 200, [...made.values()]);
   // A product without any photo, flagged "No real photo yet" (#297).
   if (req.method === "POST" && url.pathname === "/fake/product/no-photos") {
     Object.assign(product, { images: [], thumbnail: null, metadata: { needs_photo: true } });
@@ -558,6 +647,8 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { files: [{ id: `file_${uploads}`, url: photo(`upload-${uploads}`) }] });
   }
   if (req.method === "POST") bodies.set(url.pathname, body);
+  const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)
+  if (madeAnswer) return send(res, ...madeAnswer);
   if (pricesRoute(req, url, body, res)) return;
   if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
     if (req.method === "POST") {

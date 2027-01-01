@@ -25,5 +25,11 @@ export default async function CataloguePage() {
       </main>
     );
   }
-  return <ProductsList canSeeStock={has.has("stock.view")} canSeePrices={has.has("prices.view")} />;
+  return (
+    <ProductsList
+      canSeeStock={has.has("stock.view")}
+      canSeePrices={has.has("prices.view")}
+      permissions={staff.permissions.permissions}
+    />
+  );
 }
