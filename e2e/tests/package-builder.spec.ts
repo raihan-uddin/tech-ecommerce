@@ -1231,6 +1231,12 @@ test.describe("on", () => {
       expect(orders[0]!.item_total).toBe(parts);
       expect(orders[0]!.total - orders[0]!.shipping_total).toBe(parts);
       expect(orders[0]!.items).toHaveLength(cart.items.length);
+      // The confirmation says the installation under the total, in the cart's words (issue 2106).
+      const told = page.getByTestId("order-installations");
+      await expect(told).toContainText("Paid at installation. Not part of this order.");
+      expect(taka((await told.innerText()).match(/৳[\d,]+/)![0])).toBe(installation);
+      await page.goto("/bn/order-confirmed");
+      await expect(told).toContainText("এই অর্ডারের মধ্যে এটি ধরা নেই।");
     } finally {
       await page.goto("/cart");
       const remove = page.getByTestId("cart-package").getByRole("button", {
@@ -1276,12 +1282,10 @@ test.describe("on", () => {
       });
       await stock("&state=out");
       await page.getByRole("button", { name: "Place Order" }).click();
-      // The same message as for an ordinary product (#198).
-      await expect(
-        page.getByText(
-          "Some items are no longer available in that quantity. Please review your cart.",
-        ),
-      ).toBeVisible();
+      // It names the part (issue 2106).
+      await expect(page.getByText(/^Not enough in stock: .* in your cart\.$/)).toContainText(
+        recorder.product_title,
+      );
       await expect(page).not.toHaveURL(/order-confirmed/);
       const res = await page.request.get(`${MOCK}/__mock/orders?phone=${phone}`);
       expect(((await res.json()) as { orders: unknown[] }).orders).toHaveLength(0);

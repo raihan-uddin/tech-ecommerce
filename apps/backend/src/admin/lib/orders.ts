@@ -1,4 +1,5 @@
 import { openAmount } from "../../lib/open-amount";
+import { parcelBooking } from "../../lib/parcel-booking";
 import { didNotArrive } from "../../lib/parcel-state";
 import type { Text } from "./i18n";
 
@@ -57,8 +58,7 @@ export function courierLabel(c: Courier): Text {
 
 /** The tracking number of a parcel booked on a courier's test server; null for a real parcel. */
 export function sandboxNumber(f: Fulfillment): string | null {
-  const b = f.metadata?.courier_booking as
-    { sandbox?: boolean; tracking_number?: string } | undefined;
+  const b = parcelBooking(f);
   return b?.sandbox ? (b.tracking_number ?? "") : null;
 }
 export const OTHER_COURIER = "other";
@@ -117,7 +117,7 @@ export function earlierParcel(fulfillments: Fulfillment[] | undefined): string |
 
 /** The courier's latest status for a parcel booked by API, or null (booked by hand). */
 export function courierStatus(f: Fulfillment): { label: Text; raw: string | null } | null {
-  const b = f.metadata?.courier_booking as { status?: string; raw_status?: string } | undefined;
+  const b = parcelBooking(f);
   const label = b?.status ? COURIER_STATUS[b.status] : undefined;
   return label ? { label, raw: b?.raw_status ?? null } : null;
 }
@@ -262,6 +262,15 @@ export function etaText(eta: string, lang: "en" | "bn"): string {
 export function isCodOrder(providerIds: (string | null | undefined)[]): boolean {
   return providerIds.includes(COD_PROVIDER);
 }
+
+/**
+ * Query key of one of our cards on the order page. It sits under Medusa's own key of the order on
+ * purpose (issue 2090): each of Medusa's order screens (parcels, payments, edits, returns, claims,
+ * exchanges) refreshes every query that starts with `["orders", "detail"]`, so the card follows
+ * them without a reload and without asking the server on a timer.
+ */
+export const orderCardKey = (orderId: string, card: string) =>
+  ["orders", "detail", orderId, card] as const;
 
 export function isShowroomOrder(providerIds: (string | null | undefined)[]): boolean {
   return providerIds.includes(SHOWROOM_PROVIDER);

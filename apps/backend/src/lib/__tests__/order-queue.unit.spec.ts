@@ -5,6 +5,7 @@ import {
   matchesFilters,
   queueCsv,
   refundedBeforeSending,
+  inTab,
   tabCounts,
   toRow,
   type QueueOrder,
@@ -172,14 +173,162 @@ describe("order queue rows (#342)", () => {
     }
   });
 
-  it("nothing is offered to pack on a cancelled order or one with an open return", () => {
+  it("nothing is offered to pack on a cancelled order", () => {
     const cancelled = order({ status: "canceled", fulfillment_status: "canceled" });
     expect(toRow(cancelled, codes)).toMatchObject({ status: "cancelled", to_pack: [] });
     // Archived after its cancel: Medusa's status is `archived` then.
     const archived = order({ status: "archived", canceled_at: "2026-12-04T00:00:00Z" });
     expect(toRow(archived, codes)).toMatchObject({ status: "cancelled", to_pack: [] });
-    const returning = order({ fulfillment_status: "canceled", returns: [{ status: "requested" }] });
-    expect(toRow(returning, codes)).toMatchObject({ status: "returns", to_pack: [] });
+  });
+
+  it("a parcel still to send shows on a row that is past New and Paid (issue 2090)", () => {
+    const old = { id: "item_1", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 1 } };
+    const fresh = { id: "item_9", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 0 } };
+    const back = { returns: [{ status: "requested" }] };
+    // A confirmed exchange or claim: Medusa adds the new product as a line of the order.
+    expect(
+      toRow(
+        order({ items: [old, fresh], fulfillment_status: "partially_delivered", ...back }),
+        codes,
+      ),
+    ).toMatchObject({ status: "returns", to_send: true, to_pack: [{ id: "item_9", quantity: 1 }] });
+    // The old product is back, the new one has not left: no longer in Returns, still work.
+    expect(
+      toRow(
+        order({
+          items: [old, fresh],
+          fulfillment_status: "partially_delivered",
+          returns: [{ status: "received" }],
+        }),
+        codes,
+      ),
+    ).toMatchObject({ status: "delivered", to_send: true });
+    // A plain return, or an exchange still being drafted: only packed lines, nothing to send.
+    expect(
+      toRow(order({ items: [old], fulfillment_status: "delivered", ...back }), codes),
+    ).toMatchObject({ status: "returns", to_send: false, to_pack: [] });
+    // New and Paid rows are to pack as a whole: no extra mark.
+    expect(toRow(order(), codes).to_send).toBe(false);
+    expect(toRow(order({ payment_status: "captured" }), codes)).toMatchObject({
+      status: "paid",
+      to_send: false,
+    });
+    // The rest after one of two parcels was cancelled.
+    expect(
+      toRow(order({ items: [old, fresh], fulfillment_status: "partially_fulfilled" }), codes),
+    ).toMatchObject({ status: "packed", to_send: true });
+    // Never on a cancelled order.
+    expect(toRow(order({ items: [old, fresh], status: "canceled", ...back }), codes)).toMatchObject(
+      { status: "cancelled", to_send: false, to_pack: [] },
+    );
+  });
+
+  it("a parcel packed or on its way has a label, whatever the status (issue 2090)", () => {
+    const done = { delivered_at: "2026-12-05" };
+    const waiting = {};
+    const gone = { canceled_at: "2026-12-04" };
+    const at = (fulfillments: QueueOrder["fulfillments"], over: Partial<QueueOrder> = {}) =>
+      toRow(order({ fulfillment_status: "partially_delivered", fulfillments, ...over }), codes);
+    // The replacement of a delivered order is packed.
+    expect(at([done, waiting])).toMatchObject({ status: "delivered", parcel_waiting: true });
+    expect(at([done, gone]).parcel_waiting).toBe(false);
+    expect(toRow(order(), codes).parcel_waiting).toBe(false);
+    expect(at([waiting], { status: "canceled" }).parcel_waiting).toBe(false);
+  });
+
+  it("a packed replacement stays work until it is sent (issue 2090)", () => {
+    const done = { shipped_at: "2026-12-04", delivered_at: "2026-12-05" };
+    const packed = {};
+    const sent = { shipped_at: "2026-12-06" };
+    const items = [
+      { id: "item_1", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 1 } },
+      { id: "item_9", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 1 } },
+    ];
+    const at = (fulfillments: QueueOrder["fulfillments"], over: Partial<QueueOrder> = {}) =>
+      toRow(
+        order({ items, fulfillment_status: "partially_delivered", fulfillments, ...over }),
+        codes,
+      );
+    expect(at([done, packed])).toMatchObject({ status: "delivered", to_send: true, to_pack: [] });
+    expect(at([done, packed], { returns: [{ status: "requested" }] })).toMatchObject({
+      status: "returns",
+      to_send: true,
+    });
+    expect(at([done, sent])).toMatchObject({ to_send: false, parcel_waiting: true });
+    // An order at Packed says it by its status; a cancelled one has nothing to send.
+    expect(at([packed], { fulfillment_status: "fulfilled" })).toMatchObject({
+      status: "packed",
+      to_send: false,
+    });
+    expect(at([done, packed], { status: "canceled" }).to_send).toBe(false);
+  });
+
+  it("a replacement still to send shows its own courier, not the delivered original's", () => {
+    const done = {
+      shipped_at: "2026-12-04",
+      delivered_at: "2026-12-05",
+      metadata: { courier: "pathao" },
+      labels: [{ tracking_number: "PA123" }],
+    };
+    const old = { id: "item_1", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 1 } };
+    const fresh = { id: "item_9", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 0 } };
+    const at = (fulfillments: QueueOrder["fulfillments"], items = [old]) =>
+      toRow(order({ items, fulfillment_status: "partially_delivered", fulfillments }), codes);
+    // Not packed yet: no courier yet, so the filter "none" finds it.
+    const unpacked = at([done], [old, fresh]);
+    expect(unpacked).toMatchObject({ to_send: true, courier: null, tracking_number: null });
+    expect(matchesFilters(unpacked, { courier: "none" })).toBe(true);
+    // Packed, no courier chosen yet.
+    expect(at([done, {}])).toMatchObject({ to_send: true, courier: null, tracking_number: null });
+    // Booked with another courier: that one, also once it is on its way.
+    const booked = { metadata: { courier: "redx" }, labels: [{ tracking_number: "RX9" }] };
+    expect(at([done, booked])).toMatchObject({ courier: "RedX", tracking_number: "RX9" });
+    expect(at([done, { ...booked, shipped_at: "2026-12-06" }])).toMatchObject({
+      to_send: false,
+      courier: "RedX",
+      tracking_number: "RX9",
+    });
+    // Everything delivered: the courier it went with.
+    expect(at([done])).toMatchObject({ courier: "Pathao", tracking_number: "PA123" });
+  });
+
+  it("a claimed product whose parcel did not arrive is not to send again, only the new one", () => {
+    // Marked "not arrived": Medusa takes the parcel back, and the claim wrote the old unit off.
+    const items = [
+      {
+        id: "item_1",
+        title: "Camera",
+        quantity: 1,
+        detail: { fulfilled_quantity: 0, written_off_quantity: 1 },
+      },
+      { id: "item_9", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 0 } },
+    ];
+    const claimed = order({ items, returns: [{ status: "requested" }] });
+    expect(toRow(claimed, codes)).toMatchObject({
+      to_send: true,
+      to_pack: [{ id: "item_9", quantity: 1 }],
+    });
+  });
+
+  it("the tab Parcel to send has the marked rows of every status (issue 2090)", () => {
+    const items = [
+      { id: "item_1", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 1 } },
+      { id: "item_9", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 0 } },
+    ];
+    const rows = [
+      toRow(order(), codes),
+      toRow(order({ items, fulfillment_status: "partially_delivered" }), codes),
+      toRow(
+        order({
+          items,
+          fulfillment_status: "partially_delivered",
+          returns: [{ status: "requested" }],
+        }),
+        codes,
+      ),
+    ];
+    expect(rows.map((r) => inTab(r, "to_send"))).toEqual([false, true, true]);
+    expect(tabCounts(rows)).toMatchObject({ all: 3, new: 1, delivered: 1, returns: 1, to_send: 2 });
   });
 
   it("money back in full before anything was sent: nothing to pack (issue 2086)", () => {
@@ -287,6 +436,8 @@ describe("order queue filters and counts (#342)", () => {
       delivered: 0,
       cancelled: 1,
       returns: 0,
+      // The packed one still has lines to pack.
+      to_send: 1,
     });
   });
 

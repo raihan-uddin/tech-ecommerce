@@ -8,6 +8,7 @@ import {
   type ExchangeMoney,
   type OrderExchange,
 } from "../order-exchange";
+import { NoOrderNumberError, placedAt, realOrderNumber } from "../order-number";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { orderAmounts } from "../settings/schemas";
 import { NO_VARIANT } from "../email/order-edit";
@@ -266,9 +267,18 @@ export function invoiceOf(
   };
 }
 
+const noInvoice = (orders: InvoiceOrder[]) => {
+  const times = (locale: Locale) => orders.map((o) => placedAt(o.created_at, locale)).join("; ");
+  return (
+    `No invoice yet, because there is no order number yet. Order placed: ${times("en")}. / ` +
+    `অর্ডার নম্বর এখনো নেই, তাই ইনভয়েসও নেই। অর্ডারের সময়: ${times("bn")}।`
+  );
+};
+
 /**
  * Invoices for `orderIds`, in that order; an id with no order is left out. `customerId` limits
- * the result to that customer's own orders (store route).
+ * the result to that customer's own orders (store route). 409 when one of them has no number yet
+ * (issue 2271): the invoice number is the order number. They are named by the time of the order.
  */
 export async function buildInvoices(
   container: MedusaContainer,
@@ -284,6 +294,8 @@ export async function buildInvoices(
   const orders = (data as unknown as InvoiceOrder[]).filter(
     (o) => customerId === undefined || o.customer_id === customerId,
   );
+  const unnumbered = orders.filter((o) => realOrderNumber(o.display_id) === null);
+  if (unnumbered.length) throw new NoOrderNumberError(noInvoice(unnumbered));
   const settings = container.resolve<{ getSetting(key: string): Promise<unknown> }>(
     "shop_settings",
   );
