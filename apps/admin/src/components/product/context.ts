@@ -9,6 +9,8 @@ export type Rights = {
   text: boolean;
   edit: boolean;
   price: PriceRights;
+  stockView: boolean;
+  stockEdit: boolean;
   /** The activity card (issue 2364): `audit.view`. */
   audit: boolean;
 };
