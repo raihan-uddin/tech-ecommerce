@@ -90,10 +90,13 @@ function priceKey(p: Fields, rules: Fields) {
 /** The rules as Medusa takes them: "from an order total of 5000" is not "exactly 5000". */
 export function storedRules({ price_rules }: Pick<StoredPrice, "price_rules">): Fields {
   const rules: Fields = {};
-  for (const { attribute, value, operator } of price_rules ?? []) {
-    if (!operator || operator === "eq") rules[attribute] = value;
-    // One attribute can have two: from and up to.
-    else rules[attribute] = [...list(rules[attribute]), { operator, value: Number(value) }];
+  for (const { attribute } of price_rules ?? []) {
+    const all = price_rules!.filter((r) => r.attribute === attribute);
+    const plain = all.length === 1 && (all[0]!.operator ?? "eq") === "eq";
+    // One attribute can have several: from and up to.
+    rules[attribute] = plain
+      ? all[0]!.value
+      : all.map(({ operator = "eq", value }) => ({ operator, value: Number(value) }));
   }
   return rules;
 }

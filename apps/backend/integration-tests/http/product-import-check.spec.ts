@@ -1002,6 +1002,44 @@ medusaIntegrationTestRunner({
           ]);
         });
 
+        it("refuses a group's price that came after the upload, when the import starts (issue 2444)", async () => {
+          const { data } = await upload(domeRows({ "Product Title": "Dome 2" }), route);
+          const { data: sets } = await getContainer()
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({
+              entity: "product_variant",
+              fields: ["price_set.id"],
+              filters: { id: dome.variants[0]!.id },
+            });
+          await getContainer()
+            .resolve(Modules.PRICING)
+            .addPrices({
+              priceSetId: (sets[0] as unknown as { price_set: { id: string } }).price_set.id,
+              prices: [
+                {
+                  currency_code: "bdt",
+                  amount: 4200,
+                  rules: { "customer.groups.id": "cusgroup_dealers" },
+                },
+              ],
+            });
+          const before = await shop();
+          const res = await confirm(data.transaction_id, route);
+          expect([res.status, res.data.code, res.data.problems]).toEqual([
+            400,
+            "product_import_refused",
+            [
+              {
+                kind: "special_price",
+                product: "Dome / camera",
+                sku: "CAM-A",
+                prices: [{ currency: "bdt", amount: 4200 }],
+              },
+            ],
+          ]);
+          expect(await shop()).toEqual(before);
+        });
+
         it("takes the export of a product sold by the metre, and its details stay", async () => {
           const container = getContainer();
           const metadata = { sold_by: "metre", metre_min: 5, metre_step: 1 };

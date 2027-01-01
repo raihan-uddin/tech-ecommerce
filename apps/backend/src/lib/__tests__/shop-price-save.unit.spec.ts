@@ -81,6 +81,13 @@ describe("reading and saving the shop price of a variant (issues 2303, 2311, 230
         { operator: "lt", value: 9000 },
       ],
     });
+    const both = [
+      { operator: "eq", value: 5000 },
+      { operator: "gte", value: 4000 },
+    ];
+    const rules = [total("eq", "5000"), total("gte", "4000")];
+    expect(storedRules({ price_rules: rules })).toEqual({ item_total: both });
+    expect(storedRules({ price_rules: rules.reverse() })).toEqual({ item_total: both.reverse() });
   });
 
   it("adds Price BDT when the variant has none; keeps one when it had two", () => {

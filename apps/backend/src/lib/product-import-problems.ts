@@ -215,8 +215,8 @@ export function importProblemText(p: ImportProblem): Pair {
     case "special_price": {
       const prices = p.prices.map(money).join(", ");
       return {
-        en: `${rowEn(p)}${nameOf(p)}: this product has a special price in the shop, for example for a customer group or from a certain quantity: ${prices}. A file can't hold such a price, so the import would remove it. Take all rows of this product out of the file, and change the product on its own page.`,
-        bn: `${rowBn(p)}${nameOf(p)}: দোকানে এই পণ্যের বিশেষ দাম আছে, যেমন কোনো গ্রাহক গ্রুপের জন্য বা নির্দিষ্ট পরিমাণ থেকে: ${prices}। ফাইলে এমন দাম রাখা যায় না, তাই ইমপোর্ট করলে এটি মুছে যেত। এই পণ্যের সব সারি ফাইল থেকে বাদ দিন, আর পণ্যটি তার নিজের পেজে বদলান।`,
+        en: `${rowEn(p)}${nameOf(p)}: this product has a special price in the shop, for example for a customer group or from a certain quantity: ${prices}. A file can't hold such a price, so the import would remove it. Take all rows of this product out of the file and make your changes on the product's page. Change its normal price there in the box "Price": the special price stays.`,
+        bn: `${rowBn(p)}${nameOf(p)}: দোকানে এই পণ্যের বিশেষ দাম আছে, যেমন কোনো কাস্টমার গ্রুপের জন্য, বা নির্দিষ্ট পরিমাণ বা তার বেশি কিনলে: ${prices}। ফাইলে এমন দাম রাখা যায় না, তাই ইমপোর্ট করলে তা মুছে যেত। এই পণ্যের সব সারি ফাইল থেকে বাদ দিন, আর যা বদলাতে চান তা পণ্যের পেজে বদলান। সাধারণ দাম বদলান সেখানকার "দাম" বক্সে: বিশেষ দাম আগের মতোই থাকবে।`,
       };
     }
     case "price_column": {
