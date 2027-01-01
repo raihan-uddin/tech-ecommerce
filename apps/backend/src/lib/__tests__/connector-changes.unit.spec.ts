@@ -16,8 +16,8 @@ describe("what the Owners hear about a payment gateway or the email service", ()
   });
 
   it("email without a required box is off", () => {
-    const email = { provider: "brevo", mode: "live", from_email: "a@shop.test", from_name: "S" };
-    const { from_name: _, ...rest } = email;
+    const rest = { provider: "brevo", mode: "live", from_email: "a@shop.test" };
+    const email = { ...rest, from_name: "S" };
     expect(connectorChanges("email", email, rest, [])).toEqual(["email:off", "email:details"]);
     expect(connectorChanges("email", rest, email, [])).toEqual(["email:on", "email:details"]);
     expect(connectorChanges("email", email, { ...email, mode: "sandbox" }, [])).toEqual([
