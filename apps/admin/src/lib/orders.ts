@@ -383,6 +383,32 @@ export function notesOf(metadata: OrderDetail["metadata"]): Note[] {
   return [...notes, ...calls].sort((a, b) => b.at.localeCompare(a.at));
 }
 
+// --- Writing a COD call or a staff note (issue 2405) ---
+
+/** The API's limits (zod .max, UTF-16 units): CodCallBody's note and STAFF_NOTE_MAX. */
+export const COD_NOTE_MAX = 500;
+export const STAFF_NOTE_MAX = 1000;
+
+export const codCallPath = (id: string): `/admin/${string}` => `/admin/orders/${id}/cod-call`;
+export const notesPath = (id: string): `/admin/${string}` => `/admin/orders/${id}/notes`;
+
+/** What Save sends for a call, or null while no result is chosen or the note is too long. */
+export function codCallBody(
+  outcome: CodCall | "",
+  note: string,
+): { outcome: CodCall; note: string } | null {
+  const trimmed = note.trim();
+  if (!outcome || trimmed.length > COD_NOTE_MAX) return null;
+  return { outcome, note: trimmed };
+}
+
+/** What Add note sends, or null while the note is empty or too long. */
+export function staffNoteBody(note: string): { text: string } | null {
+  const trimmed = note.trim();
+  if (!trimmed || trimmed.length > STAFF_NOTE_MAX) return null;
+  return { text: trimmed };
+}
+
 /** "Rahim Uddin", or null. */
 export function personName(a: OrderAddress | null | undefined): string | null {
   return [a?.first_name, a?.last_name].filter(Boolean).join(" ") || null;
@@ -455,4 +481,9 @@ export function courierCell(
 export function actionText(action: string): string {
   const words = action.replace(/[._]+/g, " ").trim();
   return words ? words[0]!.toUpperCase() + words.slice(1) : action;
+}
+
+/** Which sentence a refused call or note gets: the role, a gone order, or anything else. */
+export function writeFailure(status: number | null): "forbidden" | "notFound" | "other" {
+  return status === 403 ? "forbidden" : status === 404 ? "notFound" : "other";
 }
