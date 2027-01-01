@@ -286,7 +286,7 @@ medusaIntegrationTestRunner({
         expect(attempts).toBe(5); // first try + 3 retries + the minimal entry
         // The whole line: the action and the record id, no values and nobody's name or id.
         expect(alert).toBe(
-          "[audit] ALERT: entry lost after 5 attempts: action=product-categories.create id=none",
+          "[audit] ALERT: entry lost after 5 attempts: action=product-categories.create id=none entries=1",
         );
         const [category] = await container
           .resolve(Modules.PRODUCT)

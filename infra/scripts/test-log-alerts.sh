@@ -74,7 +74,7 @@ grep -qE '^ +1 Scheduled job seo-metrics failed$' "$mail" || fail "seo-metrics i
 echo "✔ names and record ids only: the scheduled jobs' error messages stay out"
 
 cat > "$FAKE_LOG" <<'EOF'
-{"level":"error","message":"[audit] ALERT: entry lost after 5 attempts: action=price.update id=variant_01A"}
+{"level":"error","message":"[audit] ALERT: entry lost after 5 attempts: action=price.update id=variant_01A entries=1"}
 EOF
 run 2 "an [audit] ALERT line is still reported"
 
@@ -92,7 +92,7 @@ run 4 "each lost row is emailed once"
 
 HELD="$T/env/log-alerts.audit-held"
 rows() { # <first> <last>: one lost-row log line per number
-  seq -f '{"level":"error","message":"[audit] ALERT: entry lost after 5 attempts: action=price.update id=row_%04g"}' "$1" "$2"
+  seq -f '{"level":"error","message":"[audit] ALERT: entry lost after 5 attempts: action=price.update id=row_%04g entries=1"}' "$1" "$2"
 }
 ids() { grep -ohE 'row_[0-9]+' "$@" || true; }
 hour_later() { touch -d '-61 min' "$T/env/log-alerts.audit-sent"; }
