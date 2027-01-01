@@ -8,7 +8,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
  * checkout makes one. Erased customers have no phone. Numbers are compared as stored: every writer
  * stores a Bangladesh mobile as 01XXXXXXXXX (lib/customer-phone.ts, lib/phonepass.ts).
  *
- * A clash is answered 409 `phone_taken` by the error handler (lib/plain-path.ts `isPhoneClash`).
+ * A clash is answered 409 `phone_taken` by the error handler (lib/phone-clash.ts `isPhoneClash`).
  * Undo: `DROP INDEX IF EXISTS "IDX_customer_phone_account_unique";` (docs/runbooks/deploy.md).
  */
 export const PHONE_INDEX = "IDX_customer_phone_account_unique";

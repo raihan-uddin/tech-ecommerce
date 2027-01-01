@@ -265,7 +265,8 @@ import { hasLimitedCoupon, hideMark, refuseMarkedCode } from "../lib/payments/ke
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { webhookFailureAnswer } from "../lib/payments/webhook-answer";
-import { handleError, noNulCharacter, plainPathOnly, validPathOnly } from "../lib/plain-path";
+import { handleErrorWithPhoneClash } from "../lib/phone-clash";
+import { noNulCharacter, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { maskRequestLog } from "../lib/request-log";
 import { hit, ipKey, rateLimit } from "../lib/rate-limit";
 import { cartNeedsRedis } from "../lib/redis-outage";
@@ -1048,7 +1049,7 @@ const IN_AND_OUT = [
 ] as const;
 
 export default defineMiddlewares({
-  errorHandler: handleError,
+  errorHandler: handleErrorWithPhoneClash,
   routes: [
     // Stays first: request paths must be valid, and texts without a NUL character, on every route.
     { matcher: "/", middlewares: [validPathOnly, noNulCharacter] },
