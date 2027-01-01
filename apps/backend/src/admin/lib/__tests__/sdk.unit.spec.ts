@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { FetchError } from "@medusajs/js-sdk";
 import { moneyOfOrder, refundOpen } from "../../../lib/erase-refusals";
 import * as notArrived from "../../../lib/not-arrived";
-import { TOO_MANY_LEVELS, UNREADABLE_TEXT } from "../../../lib/plain-path";
+import { TOO_MANY_LEVELS, TOO_MANY_PARTS, UNREADABLE_TEXT } from "../../../lib/plain-path";
 import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-shop-price";
 import {
   belowMarginMessage,
@@ -80,8 +80,8 @@ describe("errorText (server errors in the chosen language)", () => {
     expect(errorText(new FetchError(UNREADABLE_TEXT, "Bad Request", 400)).bn).toMatch(/^লেখায়/);
   });
 
-  it("translates the answer to data with too many levels", () => {
-    expect(errorText(new FetchError(TOO_MANY_LEVELS, "Bad Request", 400)).bn).toMatch(/^তথ্যে/);
+  it.each([TOO_MANY_LEVELS, TOO_MANY_PARTS])("translates the answer to too much data: %s", (en) => {
+    expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toMatch(/^তথ্যে/);
   });
 
   it("translates the sentence for a conflict (issue 2031)", () => {

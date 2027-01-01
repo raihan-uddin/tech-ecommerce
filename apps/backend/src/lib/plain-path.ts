@@ -81,29 +81,47 @@ export const MAX_LEVELS = 50;
 /** Shown to staff too (বাংলা: admin/lib/sdk.ts). */
 export const TOO_MANY_LEVELS = `The data has too many levels inside each other. Use at most ${MAX_LEVELS} levels.`;
 
-/** Whether objects and lists are inside each other more than `MAX_LEVELS` times. Not recursive. */
-export function isTooDeep(body: unknown): boolean {
+/**
+ * The fields of every object and the items of every list, counted together. The largest real body,
+ * 1,000 products with 50 prices each, has about 156,000; 2 MB of ids has 58,000.
+ */
+export const MAX_PARTS = 300_000;
+
+/** Shown to staff too (বাংলা: admin/lib/sdk.ts). */
+export const TOO_MANY_PARTS = "The data has too many parts. Send fewer at a time.";
+
+/**
+ * The message for a body with more than `MAX_LEVELS` objects and lists inside each other, or more
+ * than `MAX_PARTS` parts; undefined when it is fine. Stops at the limit. Not recursive.
+ */
+export function overLimits(body: unknown): string | undefined {
   const isOpen = (value: unknown): value is object => typeof value === "object" && value !== null;
   let level = [body].filter(isOpen);
+  let parts = 0;
   for (let depth = 1; level.length; depth++) {
-    if (depth > MAX_LEVELS) return true;
+    if (depth > MAX_LEVELS) return TOO_MANY_LEVELS;
     const inside: object[] = [];
     for (const value of level) {
-      for (const inner of Object.values(value)) if (isOpen(inner)) inside.push(inner);
+      // Counted before the values are read: for a very large object that is the slow part.
+      parts += Array.isArray(value) ? value.length : Object.keys(value).length;
+      if (parts > MAX_PARTS) return TOO_MANY_PARTS;
+      for (const inner of Array.isArray(value) ? value : Object.values(value)) {
+        if (isOpen(inner)) inside.push(inner);
+      }
     }
     level = inside;
   }
-  return false;
 }
 
 /**
- * Every route, callbacks (`/hooks`) too: a body with very many levels keeps the server busy for
- * seconds. Runs before anything else looks into the body. A query string needs no check: it is
- * read to a few levels only.
+ * Every route, callbacks (`/hooks`) too: a body with very many levels or parts keeps the server
+ * busy. Runs before anything else looks into the body. A query string needs no check: it is read
+ * to a few levels only.
  */
-export function notTooDeep(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
-  if (!isTooDeep(req.body)) return next();
-  res.status(400).json({ type: "invalid_data", message: TOO_MANY_LEVELS });
+export function withinLimits(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const message = overLimits(req.body);
+  if (!message) return next();
+  res.status(400).json({ type: "invalid_data", message });
 }
 
 /** Fields whose own route takes the character out, or answers it like any other unknown value. */

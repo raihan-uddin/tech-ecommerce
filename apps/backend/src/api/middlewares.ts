@@ -268,7 +268,7 @@ import { webhookFailureAnswer } from "../lib/payments/webhook-answer";
 import {
   handleError,
   noNulCharacter,
-  notTooDeep,
+  withinLimits,
   plainPathOnly,
   validPathOnly,
 } from "../lib/plain-path";
@@ -878,7 +878,7 @@ const PUBLIC_LIMITS = {
   }),
 };
 
-/** Counts every contact form POST per IP before any parsing (invalid ones too). */
+/** Counts every contact form POST per IP, invalid ones too. Medusa has read the body by then. */
 const contactIpGuard = rateLimit({ name: "contact-any", windowSec: 3600, perIp: 40 });
 
 /** A message that carries a file costs storage: 5 per IP per hour (invalid ones too). */
@@ -1055,9 +1055,9 @@ const IN_AND_OUT = [
 export default defineMiddlewares({
   errorHandler: handleError,
   routes: [
-    // Stays first, on every route: request paths must be valid, bodies without very many levels,
-    // and texts without a NUL character.
-    { matcher: "/", middlewares: [validPathOnly, notTooDeep, noNulCharacter] },
+    // Stays first, on every route: request paths must be valid, bodies without very many levels
+    // or parts, and texts without a NUL character.
+    { matcher: "/", middlewares: [validPathOnly, withinLimits, noNulCharacter] },
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
     // customerFacingAnswers: store answers carry only customer-facing order fields and product
