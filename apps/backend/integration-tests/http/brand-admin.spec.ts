@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { BAD_HANDLE } from "../../src/lib/category-handle";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -358,6 +358,60 @@ medusaIntegrationTestRunner({
           after: { official_partner: true, genuine: true, series },
         });
         expect(entries[1]).toMatchObject({ before: { genuine: true }, after: { genuine: false } });
+      });
+
+      it("two saves of a brand at the same moment: neither text is lost (issue 394)", async () => {
+        const id = (await post("/admin/brands", { name: "Dahua" })).data.brand.id;
+        const path = `/admin/brands/${id}`;
+        for (let round = 0; round < 10; round++) {
+          const { updated_at } = (await get(path)).data.brand;
+          // One from the new admin with its version, one from the Medusa admin without.
+          const versioned = { seo_title: `Title ${round}`, expected_updated_at: updated_at };
+          const answers = await Promise.all([
+            post(`${path}/content`, versioned),
+            new Promise((r) => setTimeout(r, round % 7)).then(() =>
+              post(`${path}/content`, { seo_description: `Text ${round}` }),
+            ),
+            post(path, { rank: round }),
+          ]);
+          // The versioned one may come after another: then it is refused, and nothing else is lost.
+          const late = answers[0].status === 409;
+          expect(answers.map((a) => a.status)).toEqual([late ? 409 : 200, 200, 200]);
+          const now = (await get(path)).data.brand;
+          expect(now.rank).toBe(round);
+          expect(now.content.seo_description).toBe(`Text ${round}`);
+          if (!late) expect(now.content.seo_title).toBe(`Title ${round}`);
+        }
+      });
+
+      it("a save whose audit entry fails is undone, and can be sent again (issue 394)", async () => {
+        const id = (await post("/admin/brands", { name: "Dahua" })).data.brand.id;
+        const path = `/admin/brands/${id}`;
+        await post(`${path}/content`, { seo_title: "Dahua cameras" });
+        const { updated_at } = (await get(path)).data.brand;
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const saves = [
+          [path, { rank: 7 }],
+          [`${path}/content`, { seo_description: "New" }],
+        ] as const;
+        await pg.raw(
+          `alter table audit_entry add constraint t394 check (action not like 'brand.%') not valid`,
+        );
+        try {
+          for (const [to, body] of saves) {
+            const failed = await post(to, { ...body, expected_updated_at: updated_at });
+            expect(failed.status).toBeGreaterThanOrEqual(500);
+            expect((await get(path)).data.brand.updated_at).toBe(updated_at);
+          }
+        } finally {
+          await pg.raw(`alter table audit_entry drop constraint t394`);
+        }
+        const again = await post(saves[1][0], { ...saves[1][1], expected_updated_at: updated_at });
+        expect(again.status).toBe(200);
+        expect((await get(path)).data.brand).toMatchObject({
+          rank: 0,
+          content: { seo_title: "Dahua cameras", seo_description: "New" },
+        });
       });
 
       it("stale-write check (issue 394): a brand's two writes, each from the version as read", async () => {
