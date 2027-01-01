@@ -858,7 +858,14 @@ export async function confirmCustomerEmailChange(
         row.customer_id,
       ]);
       // The link was opened in the new address's inbox: that address is confirmed (issue 1588).
-      await markEmailConfirmed(trx, row.customer_id, row.new_email, "email_change");
+      // Opened while signed in to this account: confirmed by its holder (issue 2112).
+      await markEmailConfirmed(
+        trx,
+        row.customer_id,
+        row.new_email,
+        "email_change",
+        session?.actor_id === row.customer_id,
+      );
       const ids = await signOutEverywhere(trx, row.customer_id, at);
       await audit(
         trx,

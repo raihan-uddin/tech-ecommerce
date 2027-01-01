@@ -17,11 +17,14 @@ import {
  *   A link that staff started (issue 2000; its token begins with "s.") also needs `phone`, the
  *   number the customer signs in with. After five wrong numbers the link stops working.
  * - A confirm-your-email link (issue 1588): marks the account's email confirmed.
- *   `kind: "confirmed"`.
+ *   `kind: "confirmed"`, with `holder: true` when it was opened while signed in to that account.
+ * Opened while signed in to the link's own account, either link is the holder's confirmation
+ * that the join of orders placed without signing in asks for (issue 2112, lib/order-join.ts).
  * A token that is neither, used or expired, or a wrong number: the same 400 `invalid_token`.
  */
 export async function POST(req: AuthenticatedMedusaRequest<ConfirmEmailBody>, res: MedusaResponse) {
   const { token, phone } = req.validatedBody;
+  const actorId = req.auth_context?.actor_id;
   try {
     res.json({
       ...(await confirmCustomerEmailChange(req.scope, token, req.auth_context, phone)),
@@ -31,7 +34,8 @@ export async function POST(req: AuthenticatedMedusaRequest<ConfirmEmailBody>, re
     if (!(err instanceof CustomerCredentialsError)) throw err;
     if (err.code === "invalid_token") {
       try {
-        res.json({ ...(await completeEmailConfirmation(req.scope, token)), kind: "confirmed" });
+        const { ok, holder } = await completeEmailConfirmation(req.scope, token, actorId);
+        res.json({ ok, holder, kind: "confirmed" });
         return;
       } catch (other) {
         // Not a confirmation link either: the email-change answer below.
