@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createPriceListsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { catalogueVersion } from "../../src/lib/builder/catalogue-version";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -387,6 +387,101 @@ medusaIntegrationTestRunner({
         });
         expect(amounts(entries[1]!.before)).toEqual([40, 4000, 4500, 5200].sort());
         expect(amounts(entries[1]!.after)).toEqual([40, 4000, 4300].sort());
+      });
+
+      it("issue 2444: a group's price, in the region too, and a price from an order total stay", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const group = "cusgroup_dealers";
+        const bdt = (amount: number, rules?: object) => ({ currency_code: "bdt", amount, rules });
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "NVR",
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    prices: [
+                      bdt(500, { region_id: regionId, "customer.groups.id": group }),
+                      bdt(1500),
+                      bdt(1300, { item_total: [{ operator: "gte", value: 5000 }] }),
+                    ] as never,
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const id = result[0]!.variants[0]!.id;
+        const pricing = container.resolve(Modules.PRICING);
+        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "product_variant",
+          fields: ["price_set.id"],
+          filters: { id },
+        });
+        const setId = (data[0] as unknown as { price_set: { id: string } }).price_set.id;
+        /** What each customer pays. */
+        const charged = async () => {
+          const pays = async (context: Record<string, string | number>) => {
+            const [price] = await pricing.calculatePrices(
+              { id: [setId] },
+              { context: { currency_code: "bdt", region_id: regionId, ...context } },
+            );
+            return Number(price!.calculated_amount);
+          };
+          return {
+            anyone: await pays({}),
+            dealer: await pays({ "customer.groups.id": group }),
+            small: await pays({ item_total: 4999 }),
+            at: await pays({ item_total: 5000 }),
+            large: await pays({ item_total: 9000 }),
+          };
+        };
+        expect(await charged()).toEqual({
+          anyone: 1500,
+          dealer: 500,
+          small: 1500,
+          at: 1300,
+          large: 1300,
+        });
+
+        // The group's price is nobody else's cash price: 1600 fits 1500.
+        const card = await api.post(
+          `/admin/variants/${id}/pricing`,
+          { card_amount: 1600, call_for_price: false },
+          { headers: manager.headers, ...ok },
+        );
+        expect([card.status, card.data.message]).toEqual([200, undefined]);
+        expect(card.data.pricing).toMatchObject({
+          amount: 1500,
+          shop_amount: 1500,
+          region_amount: null,
+        });
+
+        for (const body of [{ amount: 1550 }, { amount: 1560, remove_region: true }]) {
+          expect((await save(body, manager.headers, id)).status).toBe(200);
+          expect(await charged()).toEqual({
+            anyone: body.amount,
+            dealer: 500,
+            small: body.amount,
+            at: 1300,
+            large: 1300,
+          });
+        }
+
+        // Price Bangladesh goes, the group's price in the region stays.
+        const [set] = await pricing.listPriceSets({ id: [setId] }, { relations: ["prices"] });
+        await pricing.addPrices({
+          priceSetId: set!.id,
+          prices: [{ currency_code: "bdt", amount: 1400, rules: { region_id: regionId } }],
+        });
+        expect((await charged()).anyone).toBe(1400);
+        expect((await read(id, manager.headers)).data.pricing.region_amount).toBe(1400);
+        await save({ amount: 1580, remove_region: true }, manager.headers, id);
+        expect(await charged()).toMatchObject({ anyone: 1580, dealer: 500, large: 1300 });
       });
 
       it("refuses what is not a whole taka above 0, and a call-for-price variant", async () => {

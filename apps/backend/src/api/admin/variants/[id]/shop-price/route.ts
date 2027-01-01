@@ -9,10 +9,12 @@ import {
   type MarginRefusal,
 } from "../../../../../lib/price-margin-guard";
 import { staffAccess } from "../../../../../lib/rbac/guard";
+import { storedRules } from "../../../../../lib/rbac/product-write";
 import {
   asPriceInput,
   pricesToSave,
   readShopPrice,
+  type PriceInput,
   VARIANT_PRICE_FIELDS,
   type VariantPrice,
 } from "../../../../../lib/shop-price";
@@ -122,6 +124,10 @@ export async function POST(
       if (own && expected && !sameBase(expected, await pricesNow(req.scope, variant_id, own))) {
         return { type: "conflict", code: "price_changed", message: PRICE_CHANGED_MESSAGE };
       }
+      // The save leaves the rules of the other prices out (lib/shop-price.ts); the check needs them.
+      const rules = new Map(own?.map((p) => [p.id, storedRules(p)]));
+      const withRules = (prices: PriceInput[]) =>
+        prices.map((p) => ({ ...p, rules: rules.get(p.id!) }));
       // A wrong amount and a missing variant are the workflow's to refuse.
       const margin = await checkMargin(
         req.scope,
@@ -130,8 +136,8 @@ export async function POST(
           ? [
               {
                 variant_id,
-                before: own.map((p) => asPriceInput(p)),
-                after: pricesToSave(own, amount, remove_region),
+                before: withRules(own.map(asPriceInput)),
+                after: withRules(pricesToSave(own, amount, remove_region)),
               },
             ]
           : [],

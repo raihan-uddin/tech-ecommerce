@@ -5,10 +5,11 @@ import { IconPlus, IconX } from "@technova/ui/icons";
 import { lowestAllowedPrice } from "@technova/clients/pricing-guard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { activityKey } from "../../lib/activity.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { QUANTITY_PRICES as T, SCREEN_STATES } from "../../lib/messages.ts";
-import { marginRefusal, pricingPath, type PricingAnswer } from "../../lib/price.ts";
+import { marginAsked, marginRefusal, pricingPath, type PricingAnswer } from "../../lib/price.ts";
 import {
   checkRows,
   discountOf,
@@ -61,7 +62,7 @@ export function QuantityPricesCard() {
 }
 
 function VariantQuantityPrices({ variant, title }: { variant: Variant; title: string }) {
-  const { rights } = useProduct();
+  const { product, rights } = useProduct();
   const qc = useQueryClient();
   const key = ["variant-quantity-prices", variant.id];
   const query = useQuery({
@@ -121,14 +122,17 @@ function VariantQuantityPrices({ variant, title }: { variant: Variant; title: st
   // The shop does not sell with quantity prices (`features.quantityPrices` off).
   if (!data.enabled) return null;
   const guard = guardOf(guardQuery.data?.pricing);
-  if (!rights.price.card) return <ReadOnly title={title} data={data} />;
+  if (!rights.price.card || data.restricted) return <ReadOnly title={title} data={data} />;
   return (
     <Editor
       title={title}
       variantId={variant.id}
       data={data}
       guard={guard}
-      onSaved={(answer) => qc.setQueryData(key, answer)}
+      onSaved={(answer) => {
+        qc.setQueryData(key, answer);
+        void qc.invalidateQueries({ queryKey: activityKey(product.id) });
+      }}
       reload={async () => {
         // A failed read answers with the old data: only a fresh answer fills the rows.
         const r = await query.refetch();
@@ -140,12 +144,14 @@ function VariantQuantityPrices({ variant, title }: { variant: Variant; title: st
   );
 }
 
-/** `prices.view` without `prices.edit`: the rows as text. */
+/** The rows as text: `prices.view` without `prices.edit`, or one is for a group or region only. */
 function ReadOnly({ title, data }: { title: string; data: QuantityPrices }) {
   return (
     <Card title={title}>
       <Prices base={data.amount} tiers={data.tiers} />
-      <p className="text-body-sm text-fg-secondary">{T.readOnly}</p>
+      <p className="text-body-sm text-fg-secondary">
+        {data.restricted ? T.restricted : T.readOnly}
+      </p>
     </Card>
   );
 }
@@ -163,7 +169,10 @@ function Prices({ base, tiers }: { base: number | null; tiers: readonly Tier[] }
       {tiers.map((t) => {
         const off = discountOf(base, t.amount);
         return (
-          <li key={t.min_quantity} className="flex flex-wrap justify-between gap-3 py-2 text-body">
+          <li
+            key={`${t.min_quantity}:${t.amount}`}
+            className="flex flex-wrap justify-between gap-3 py-2 text-body"
+          >
             <span className="text-fg-primary">
               {T.from} {formatNumber(t.min_quantity)} {T.pieces}
             </span>
@@ -245,7 +254,14 @@ function Editor({
   }, [rows.length]);
 
   const { problems, tiers } = checkRows(rows, base);
+  // Set at once: two presses in one moment both come before the screen knows a save runs.
+  const sending = useRef(false);
   const mutation = useMutation({
+    // Offline it fails at once, instead of waiting and then saving by itself.
+    networkMode: "always",
+    onSettled: () => {
+      sending.current = false;
+    },
     mutationFn: async ({ send, reason }: { send: Tier[]; typed: Row[]; reason?: string }) => {
       // The route has no stale-write check: refuse (as 409) when someone changed them meanwhile.
       const now = await adminFetch<QuantityPricesAnswer>(quantityPricesPath(variantId));
@@ -299,7 +315,7 @@ function Editor({
   }
 
   function go(confirmed: boolean) {
-    if (mutation.isPending) return;
+    if (sending.current) return;
     setTried(true);
     if (!tiers) return;
     // With a minimum margin the server decides, and the Owner goes on with a reason (issue 2435).
@@ -313,12 +329,13 @@ function Editor({
       }
     }
     setLow(null);
+    sending.current = true;
     mutation.mutate({ send: tiers, typed: rows });
   }
 
   const state =
     mutation.error instanceof ApiError ? mutation.error.state : mutation.error ? "error" : null;
-  const margin = marginRefusal(mutation.error);
+  const asked = marginAsked(mutation);
   const refused = mutation.error instanceof ApiError && mutation.error.status === 400;
 
   return (
@@ -416,17 +433,7 @@ function Editor({
           </ul>
         </Alert>
       ) : null}
-      {margin ? (
-        <MarginRefusal
-          code={margin}
-          owner={rights.owner === true}
-          lowest={guard ? formatPrice(lowestAllowedPrice(guard.cost, guard.pct)) : null}
-          reason={reason}
-          onReason={setReason}
-          onBack={() => mutation.reset()}
-          onSave={(why) => mutation.mutate({ ...mutation.variables!, reason: why })}
-        />
-      ) : state === "conflict" || refused ? (
+      {marginRefusal(mutation.error) ? null : state === "conflict" || refused ? (
         <Alert
           variant="warning"
           live
@@ -445,7 +452,8 @@ function Editor({
           live
           title={SCREEN_STATES[state].title}
           action={
-            state === "forbidden" ? null : (
+            // With the reason on the screen, its own button saves again.
+            state === "forbidden" || asked ? null : (
               <Button variant="secondary" onClick={() => go(true)}>
                 {T.retry}
               </Button>
@@ -454,6 +462,24 @@ function Editor({
         >
           {SCREEN_STATES[state].body}
         </Alert>
+      ) : null}
+      {asked ? (
+        <MarginRefusal
+          code={asked}
+          owner={rights.owner === true}
+          lowest={guard ? formatPrice(lowestAllowedPrice(guard.cost, guard.pct)) : null}
+          reason={reason}
+          onReason={setReason}
+          saving={mutation.isPending}
+          onBack={() => mutation.reset()}
+          onSave={(why) => {
+            // The rows as they are now: they can be typed in while a save runs.
+            setTried(true);
+            if (!tiers || sending.current) return;
+            sending.current = true;
+            mutation.mutate({ send: tiers, typed: rows, reason: why });
+          }}
+        />
       ) : null}
     </Card>
   );

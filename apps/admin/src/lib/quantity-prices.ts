@@ -9,8 +9,14 @@ import { parseTaka } from "./price.ts";
 
 export type Tier = { min_quantity: number; amount: number };
 
-/** GET/POST /admin/variants/:id/quantity-prices. `enabled` is the shop's `features.quantityPrices`. */
-export type QuantityPrices = { enabled: boolean; amount: number | null; tiers: Tier[] };
+/** GET/POST /admin/variants/:id/quantity-prices. `enabled` is the shop's `features.quantityPrices`.
+ * `restricted`: one of them is for a customer group or region only, so they are only shown here. */
+export type QuantityPrices = {
+  enabled: boolean;
+  amount: number | null;
+  tiers: Tier[];
+  restricted?: boolean;
+};
 export type QuantityPricesAnswer = { quantity_prices: QuantityPrices };
 
 export const quantityPricesPath = (variant: string) =>

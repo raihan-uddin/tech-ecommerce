@@ -36,6 +36,14 @@ async function openImport(page: Page) {
   await page.locator('a[href="/app/products/import"]').click();
   await expect(drawer(page)).toBeVisible();
 }
+/** The staff member's language is বাংলা. */
+const inBangla = (page: Page) =>
+  page.route("**/admin/users/me*", async (route) => {
+    const res = await route.fetch();
+    const { user } = (await res.json()) as { user: { id: string } };
+    await page.evaluate((id) => localStorage.setItem(`technova.admin.lang.${id}`, "bn"), user.id);
+    await route.fulfill({ response: res });
+  });
 const choose = (page: Page) => drawer(page).locator('input[type="file"]').setInputFiles(FILE);
 
 test("lists every problem until it is closed, and the drawer is still there", async ({
@@ -76,12 +84,7 @@ test("on a phone in বাংলা, with the keyboard, also when another import
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.route("**/admin/users/me*", async (route) => {
-    const res = await route.fetch();
-    const { user } = (await res.json()) as { user: { id: string } };
-    await page.evaluate((id) => localStorage.setItem(`technova.admin.lang.${id}`, "bn"), user.id);
-    await route.fulfill({ response: res });
-  });
+  await inBangla(page);
   await page.route(UPLOAD, (r) =>
     r.fulfill({
       status: 202,
@@ -105,6 +108,33 @@ test("on a phone in বাংলা, with the keyboard, also when another import
   await expect(dialog).toBeHidden();
   // The file is still there, so staff can try again.
   await expect(drawer(page).getByText("p.csv", { exact: true })).toBeVisible();
+});
+
+test("a role that cannot see cost prices is told so once, in বাংলা (issue 2439)", async ({
+  page,
+}) => {
+  await inBangla(page);
+  await page.route(UPLOAD, (r) =>
+    r.fulfill({
+      status: 202,
+      json: { transaction_id: "tx", summary: { toCreate: 0, toUpdate: 1 } },
+    }),
+  );
+  const message =
+    "Not saved. Your role cannot see cost prices, so it cannot set a new or lower price for a product that has one. Ask the Owner or a manager.";
+  await page.route("**/admin/products/imports/tx/confirm", (r) =>
+    r.fulfill({ status: 409, json: { type: "not_allowed", code: "needs_cost_view", message } }),
+  );
+  await openImport(page);
+  await choose(page);
+  await drawer(page).locator("button").getByText("Import", { exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "কিছুই ইমপোর্ট করা হয়নি" });
+  await expect(dialog).toContainText("আপনার রোলে কেনা দাম দেখা যায় না");
+  // Medusa's pop-up is short, and our longer notice does not come too.
+  await expect(page.getByText("কিছুই ইমপোর্ট করা হয়নি।", { exact: true })).toBeVisible();
+  await expect(page.getByText("আপনার রোলে কেনা দাম দেখা যায় না")).toHaveCount(1);
+  await expect(page.getByText("Your role cannot see cost prices")).toHaveCount(0);
 });
 
 test("the template for new products is saved as a file that Excel reads as UTF-8", async ({

@@ -2,6 +2,7 @@ import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import { Button, FocusModal, Heading, Text } from "@medusajs/ui";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { NEEDS_COST_VIEW } from "../../lib/price-margin-text";
 import {
   IMPORT_RUNNING_TEXT,
   importMoreText,
@@ -9,12 +10,14 @@ import {
 } from "../../lib/product-import-problems";
 import { useLang } from "../lib/i18n";
 import { NOTHING_IMPORTED, watchImports, type ImportNotice } from "../lib/import-check";
+import { errorText } from "../lib/sdk";
 
 const TITLE = { en: "Nothing was imported", bn: "কিছুই ইমপোর্ট করা হয়নি" };
 const WHAT_TO_DO = {
   en: "Nothing in the shop was changed. Correct the file, then choose it again.",
   bn: "দোকানের কিছুই বদলায়নি। ফাইলটি ঠিক করে আবার বেছে নিন।",
 };
+const NO_COSTS = errorText(new Error(NEEDS_COST_VIEW));
 
 /**
  * Why a product CSV file was refused (issue 1964): all problems in a dialog that stays until staff
@@ -47,7 +50,8 @@ const ProductImportCheckWidget = () => {
         ...(refusal.more ? [t(importMoreText(refusal.more))] : []),
       ]
     : [];
-  const summary = t(refusal ? WHAT_TO_DO : IMPORT_RUNNING_TEXT);
+  const noCosts = notice && "noCosts" in notice;
+  const summary = t(refusal ? WHAT_TO_DO : noCosts ? NO_COSTS : IMPORT_RUNNING_TEXT);
   const copy = async () => {
     await navigator.clipboard.writeText([t(TITLE), summary, "", ...lines].join("\n"));
     setCopied(true);

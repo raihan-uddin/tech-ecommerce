@@ -16,6 +16,7 @@ export function MarginRefusal({
   lowest,
   reason,
   onReason,
+  saving,
   onBack,
   onSave,
 }: {
@@ -26,13 +27,19 @@ export function MarginRefusal({
   /** Kept by the form around it, so it is still there after a save that failed for another reason. */
   reason: string;
   onReason: (reason: string) => void;
+  /** The save with the reason runs: the panel stays, and does not save twice. */
+  saving: boolean;
   onBack: () => void;
   onSave: (reason: string) => void;
 }) {
   const ask = owner && code === "below_margin";
   const [tried, setTried] = useState(false);
   const ready = reason.trim().length >= 3;
-  const save = () => (ready ? onSave(reason.trim()) : setTried(true));
+  const save = () => {
+    if (saving) return;
+    if (ready) onSave(reason.trim());
+    else setTried(true);
+  };
   return (
     <div className="flex flex-col gap-3">
       <Alert variant="warning" live title={code === "below_margin" ? T.title : T.hiddenTitle}>
@@ -43,6 +50,7 @@ export function MarginRefusal({
         <TextField
           label={T.reason}
           value={reason}
+          readOnly={saving}
           onValueChange={onReason}
           onKeyDown={(e) => {
             // Not the form around it, which would save without the reason.
@@ -55,10 +63,14 @@ export function MarginRefusal({
         />
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" onClick={onBack}>
+        <Button variant="secondary" onClick={onBack} disabled={saving}>
           {T.back}
         </Button>
-        {ask ? <Button onClick={save}>{T.confirm}</Button> : null}
+        {ask ? (
+          <Button onClick={save} loading={saving}>
+            {T.confirm}
+          </Button>
+        ) : null}
       </div>
     </div>
   );

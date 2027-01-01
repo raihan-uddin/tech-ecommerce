@@ -1,3 +1,4 @@
+import { storedRules } from "../rbac/product-write";
 import { pricesToSave, readShopPrice } from "../shop-price";
 
 // As a graph query answers a variant's prices (VARIANT_PRICE_FIELDS).
@@ -34,7 +35,8 @@ describe("reading and saving the shop price of a variant (issues 2303, 2311, 230
   it("changes Price BDT by its id and sends every other own price back as it is", () => {
     expect(pricesToSave([shop, region, usd, tier], 5200, false)).toEqual([
       { id: "price_shop", amount: 5200, currency_code: "bdt" },
-      { id: "price_region", amount: 4500, currency_code: "bdt", rules: { region_id: "reg_bd" } },
+      // Without its rules: Medusa keeps them, with their operator.
+      { id: "price_region", amount: 4500, currency_code: "bdt" },
       { id: "price_usd", amount: 40, currency_code: "usd" },
       { id: "t", amount: 4000, currency_code: "bdt", min_quantity: 10 },
     ]);
@@ -45,6 +47,47 @@ describe("reading and saving the shop price of a variant (issues 2303, 2311, 230
     expect(pricesToSave([shop, region, deal], 5200, true)).toEqual([
       { id: "price_shop", amount: 5200, currency_code: "bdt" },
     ]);
+  });
+
+  it("a group's price in the region is not Price Bangladesh, and stays (issue 2444)", () => {
+    const group = { attribute: "customer.groups.id", value: "cusgroup_1" };
+    const ours = { ...region, id: "g", amount: 500, price_rules: [...region.price_rules, group] };
+    expect(readShopPrice([ours, shop])).toEqual({ shop: 5000, region: null, paid: 5000 });
+    expect(readShopPrice([ours, region, shop]).region).toBe(4500);
+    expect(pricesToSave([ours, region, shop], 5200, true)).toEqual([
+      { id: "g", amount: 500, currency_code: "bdt" },
+      { id: "price_shop", amount: 5200, currency_code: "bdt" },
+    ]);
+  });
+
+  it("a price's rules are read with their operator, as Medusa takes them (issue 2444)", () => {
+    const total = (operator: string, value: string) => ({
+      attribute: "item_total",
+      operator,
+      value,
+    });
+    expect(
+      storedRules({
+        price_rules: [
+          { attribute: "region_id", operator: "eq", value: "reg_bd" },
+          total("gte", "5000"),
+          total("lt", "9000"),
+        ],
+      }),
+    ).toEqual({
+      region_id: "reg_bd",
+      item_total: [
+        { operator: "gte", value: 5000 },
+        { operator: "lt", value: 9000 },
+      ],
+    });
+    const both = [
+      { operator: "eq", value: 5000 },
+      { operator: "gte", value: 4000 },
+    ];
+    const rules = [total("eq", "5000"), total("gte", "4000")];
+    expect(storedRules({ price_rules: rules })).toEqual({ item_total: both });
+    expect(storedRules({ price_rules: rules.reverse() })).toEqual({ item_total: both.reverse() });
   });
 
   it("adds Price BDT when the variant has none; keeps one when it had two", () => {

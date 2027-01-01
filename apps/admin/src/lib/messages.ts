@@ -510,12 +510,22 @@ export const SALE = {
   nowOpenEnded: (amount: string, was: string) => `${amount} now, was ${was}`,
   upcoming: (amount: string, from: string, until: string | null) =>
     until ? `${amount} from ${from} until ${until}` : `${amount} from ${from}`,
-  soldOutNow: (amount: string, paid: string, until: string | null) =>
+  campaignLower: (line: string, own: string) =>
+    `${line}. A campaign is cheaper than this sale (${own}).`,
+  soldOutNow: (amount: string, pay: string, until: string | null) =>
     until
-      ? `Flash deal at ${amount} is sold out: customers pay ${paid}. It runs until ${until}.`
-      : `Flash deal at ${amount} is sold out: customers pay ${paid}.`,
-  notBelow: (amount: string, paid: string, advice: "change" | "end" | null) =>
-    `The sale price ${amount} is not below the price now (${paid}), so customers pay ${paid}.${
+      ? `Flash deal at ${amount} is sold out: customers pay ${pay}. It runs until ${until}.`
+      : `Flash deal at ${amount} is sold out: customers pay ${pay}.`,
+  /** `campaign`: what a cheaper campaign gives, else null. */
+  notBelow: (
+    amount: string,
+    paid: string,
+    campaign: string | null,
+    advice: "change" | "end" | null,
+  ) =>
+    `The sale price ${amount} is not below the price now (${paid})${
+      campaign ? `. A campaign gives ${campaign}.` : `, so customers pay ${paid}.`
+    }${
       advice === "change"
         ? " Change the sale or end it."
         : advice === "end"
@@ -563,7 +573,7 @@ export const SALE = {
   refused400:
     "The shop did not take this sale. The card now shows the normal price: check the sale price and the dates, then save again.",
   listChanged:
-    "This sale was changed in the old admin (other products or customer groups were added). Change it there.",
+    "This sale was changed in the old admin: it now has other products, or a price for one customer group or one region only. It cannot be changed here. End or cancel it here, then start a new sale. If that does not work: open the sale’s price list in the old admin, press “Edit”, set “Status” to “Draft” and press “Save”. This stops the sale for every product in that list.",
   busy: "Another price save of this product is still running. Try again in a moment.",
   changed:
     "The sale changed while you were editing. Load it again: what you typed here is replaced.",
@@ -1687,11 +1697,12 @@ export const PROMOTIONS = {
 // --- Product screen: activity card (issue 2364) ---
 export const ACTIVITY = {
   title: "Activity",
-  help: "The last 20 changes recorded for this product.",
+  help: "The last 20 changes recorded for this product, its prices and its stock.",
   empty: "No changes recorded yet.",
   forbidden: "Your role cannot see the activity log.",
   system: "System",
   supportAccess: "Support access",
+  allLocations: "All locations",
   all: "All",
   filter: "Show changes of one kind",
   showChanges: (n: number) => (n === 1 ? "Show 1 change" : `Show ${n} changes`),
@@ -1720,6 +1731,27 @@ export const ACTIVITY = {
     "product.stock_threshold.update": "Changed the low-stock level",
     "product.check.flag": "Flagged for a data check",
     "product.check.resolve": "Marked as checked",
+    "variant.update": "Changed the variant",
+    "variant.sale_unit.update": "Changed how it is sold",
+    "price.update": "Changed the price",
+    "price.batch": "Changed variants or prices",
+    "price.bulk.update": "Changed the quantity prices",
+    "price.sale.update": "Changed the sale",
+    "price.sale.end": "Ended the sale",
+    "cost.update": "Changed the cost",
+    "stock.adjust": "Changed the stock",
+    "stock.batch": "Changed the stock",
+    "stock.count": "Stock count",
+    "stock.transfer": "Moved stock between locations",
+    "stock.hold_released": "Released held stock",
+    "expected_restock.create": "Added an expected delivery",
+    "expected_restock.update": "Changed the expected delivery",
+    "expected_restock.cancel": "Cancelled the expected delivery",
+    "expected_restock.receive": "Delivery received",
+    "reorder_point.set": "Changed the reorder level",
+    "reorder_point.clear": "Removed the reorder level",
+    "inventory-items.update": "Changed the stock item",
+    "inventory-items.location-levels": "Started the stock at a location",
   } as Record<string, string>,
 } as const;
 
@@ -1936,4 +1968,6 @@ export const QUANTITY_PRICES = {
   staleBody: "The price of one piece and the rows may be old. What you typed stays. Try again.",
   retry: "Retry",
   readOnly: "Your role can see quantity prices but not change them.",
+  restricted:
+    "At least one of these prices is for one customer group or one region only, so they cannot be changed here. To keep that price, or if you are not sure which one it is, remove nothing and ask the Owner or our support. To remove it, in the old admin: open “Bulk pricing” under Price Lists and press “Edit prices” in the Products box. Press the small icon in the price cell of the variant, remove the row with its X and press “Save”, then save the page too. After that you can change the prices here again. Prices in this card are for every customer: do not type the price of one group here.",
 } as const;

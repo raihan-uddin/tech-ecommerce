@@ -82,8 +82,14 @@ SEED_LOG=$(mktemp)
 pnpm --filter @technova/backend seed 2>&1 | tee "$SEED_LOG" | grep -E "Seeded|Publishable|Roles|Owner" || true
 PK=$(grep -o 'pk_[0-9a-f]*' "$SEED_LOG" | head -1 || true)
 if [[ -z "$PK" ]]; then
-  # The seed is idempotent and prints the key only when it creates it: read it from the DB.
-  PK=$(docker exec "$PG" psql -U technova -d "$DB" -tAc "SELECT token FROM api_key WHERE type='publishable' AND deleted_at IS NULL LIMIT 1")
+  # The seed is idempotent and prints the key only when it creates it: read it from the DB. Only
+  # the key of the seed's web channel: with Medusa's own default channel every cart fails.
+  PK=$(docker exec "$PG" psql -U technova -d "$DB" -tAc "SELECT k.token FROM api_key k
+    JOIN publishable_api_key_sales_channel l ON l.publishable_key_id = k.id AND l.deleted_at IS NULL
+    JOIN sales_channel c ON c.id = l.sales_channel_id AND c.deleted_at IS NULL
+    WHERE k.type = 'publishable' AND k.revoked_at IS NULL AND k.deleted_at IS NULL
+      AND c.metadata->>'seed_key' = 'web' ORDER BY k.created_at LIMIT 1")
+  [[ -n "$PK" ]] || { echo "No publishable key for the web sales channel in $DB."; exit 1; }
 fi
 
 echo "== catalogue import"

@@ -14,7 +14,13 @@ import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-gu
 import { apiGet, apiPost, errorText, isBelowMargin, isMarginRefusal } from "../lib/sdk";
 
 type Tier = { min_quantity: number; amount: number };
-type QuantityPrices = { enabled: boolean; amount: number | null; tiers: Tier[] };
+type QuantityPrices = {
+  enabled: boolean;
+  amount: number | null;
+  tiers: Tier[];
+  /** One is for a customer group or region only: shown, not changed here. */
+  restricted?: boolean;
+};
 type Row = { quantity: string; amount: string };
 /** The parts of GET /admin/variants/:id/pricing the margin guard needs (`cost.view` only). */
 type Guard = { cost_amount?: number | null; min_margin_pct?: number };
@@ -109,7 +115,7 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
   };
 
   if (!can("prices.view") || (saved && !saved.enabled)) return null;
-  const canEdit = can("prices.edit");
+  const canEdit = can("prices.edit") && !saved?.restricted;
   const changed =
     saved &&
     JSON.stringify(tiers) !==
@@ -131,6 +137,14 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
           <Text size="small" className="text-ui-fg-subtle">
             {t({ en: "Normal price (1 unit)", bn: "সাধারণ দাম (1টি)" })}: {formatTaka(saved.amount)}
           </Text>
+          {saved.restricted && (
+            <Text size="small">
+              {t({
+                en: "At least one of these prices is for one customer group or one region only, so they cannot be changed here. To keep that price, or if you are not sure which one it is, remove nothing and ask the Owner or our support. To remove it: open “Bulk pricing” under Price Lists and press “Edit prices” in the Products box. Press the small icon in the price cell of the variant, remove the row with its X and press “Save”, then save the page too. After that you can change the prices here again. Prices in this card are for every customer: do not type the price of one group here.",
+                bn: "এই দামগুলোর অন্তত একটি শুধু একটি কাস্টমার গ্রুপ বা একটি রিজিয়নের জন্য, তাই এখানে বদলানো যায় না। সেই দামটি রাখতে চাইলে, বা কোনটি সেই দাম তা নিশ্চিত না হলে, কিছু মুছবেন না: মালিক বা আমাদের সাপোর্টকে বলুন। মুছতে চাইলে Price Lists থেকে “Bulk pricing” খুলুন, তারপর Products বক্সে “Edit prices” চাপুন। ভ্যারিয়েন্টের দামের ঘরে ছোট আইকনটি চাপুন, সারিটির X চেপে সেটি মুছে “Save” চাপুন, তারপর পেজটিও সেভ করুন। এরপর এখানে আবার দাম বদলানো যাবে। এই কার্ডের দাম সব গ্রাহকের জন্য: একটি গ্রুপের দাম এখানে লিখবেন না।",
+              })}
+            </Text>
+          )}
           {rows.map((r, i) => (
             <div key={i} className="flex items-end gap-x-3">
               <div className="flex flex-1 flex-col gap-y-1">

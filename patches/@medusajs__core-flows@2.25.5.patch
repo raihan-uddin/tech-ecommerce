@@ -51,3 +51,37 @@ index 482a46b87db21b81654f719c34aa2fba64da0cf1..7f694f387e79a057e052f66d749b7e22
                  fulfillmentSetIds.add(fulfillmentSet.id);
              });
          });
+diff --git a/dist/price-list/workflows/batch-price-list-prices.js b/dist/price-list/workflows/batch-price-list-prices.js
+index 33e92b747b2383c308dd0ced3cc506aa85eac559..28db9f5e0e278c76c6090a49c46f80df1d49701a 100644
+--- a/dist/price-list/workflows/batch-price-list-prices.js
++++ b/dist/price-list/workflows/batch-price-list-prices.js
+@@ -50,19 +50,22 @@ exports.batchPriceListPricesWorkflow = (0, workflows_sdk_1.createWorkflow)(expor
+     const updateInput = (0, workflows_sdk_1.transform)({ input: input.data }, (data) => [
+         { id: data.input.id, prices: data.input.update },
+     ]);
+-    const [created, updated, deleted] = (0, workflows_sdk_1.parallelize)(create_price_list_prices_1.createPriceListPricesWorkflow.runAsStep({
+-        input: {
+-            data: createInput,
+-        },
+-    }), update_price_list_prices_1.updatePriceListPricesWorkflow.runAsStep({
++    // One after another: a created price is compared with the prices that are left.
++    const updated = update_price_list_prices_1.updatePriceListPricesWorkflow.runAsStep({
+         input: {
+             data: updateInput,
+         },
+-    }), remove_price_list_prices_1.removePriceListPricesWorkflow.runAsStep({
++    });
++    const deleted = remove_price_list_prices_1.removePriceListPricesWorkflow.runAsStep({
+         input: {
+             ids: input.data.delete,
+         },
+-    }));
++    });
++    const created = create_price_list_prices_1.createPriceListPricesWorkflow.runAsStep({
++        input: {
++            data: createInput,
++        },
++    });
+     return new workflows_sdk_1.WorkflowResponse((0, workflows_sdk_1.transform)({ created, updated, deleted }, (data) => data));
+ });
+ //# sourceMappingURL=batch-price-list-prices.js.map

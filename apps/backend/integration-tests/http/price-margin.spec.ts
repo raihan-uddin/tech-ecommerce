@@ -1,7 +1,14 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
-import { PRICE_NOT_HERE, TOO_MANY_PRICES } from "../../src/lib/price-margin-text";
+import {
+  NEEDS_COST_VIEW,
+  PRICE_NOT_HERE,
+  PRICE_TWICE,
+  RULED_PRICE,
+  TOO_MANY_PRICES,
+} from "../../src/lib/price-margin-text";
+import { SPECIAL_PRICE_STAYS } from "../../src/lib/special-prices";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -13,6 +20,7 @@ import type ShopSettingsModuleService from "../../src/modules/shop-settings/serv
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { loadAllClients } from "../helpers/clients";
+import { endWaitingImports } from "../helpers/imports";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -313,6 +321,192 @@ medusaIntegrationTestRunner({
         expect(answer(await post(box, { amount: 960 }, manager))).toEqual(BELOW);
       });
 
+      it("a group's price in the region and one from an order total stay out of it (issue 2444)", async () => {
+        const box = `/admin/variants/${camera}/shop-price`;
+        const bdt = (amount: number, rules?: object) => ({ currency_code: "bdt", amount, rules });
+        const { data } = await getContainer()
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({
+            entity: "product_variant",
+            fields: ["price_set.id"],
+            filters: { id: camera },
+          });
+        await getContainer()
+          .resolve(Modules.PRICING)
+          .addPrices({
+            priceSetId: (data[0] as unknown as { price_set: { id: string } }).price_set.id,
+            prices: [
+              bdt(950, { region_id: regionId }),
+              // Both below the margin already; no save here touches them.
+              bdt(700, { region_id: regionId, "customer.groups.id": "cusgroup_dealers" }),
+              bdt(900, { item_total: [{ operator: "gte", value: 5000 }] }),
+            ] as never,
+          });
+        // Lower for everyone than the region's price: refused. Higher: a raise.
+        expect(answer(await post(box, { amount: 940, remove_region: true }, manager))).toEqual(
+          BELOW,
+        );
+        expect(answer(await post(box, { amount: 960, remove_region: true }, manager))).toEqual(
+          SAVED,
+        );
+        expect((await amounts()).sort()).toEqual([700, 900, 960]);
+        expect(answer(await post(box, { amount: 970 }, pricer))).toEqual(SAVED);
+        expect(answer(await post(box, { amount: 965 }, manager))).toEqual(BELOW);
+      });
+
+      it("the region's row named twice, over a low Price BDT: refused (issue 2444)", async () => {
+        const product = `/admin/products/${productId}`;
+        const bdt = (amount: number, more: object = {}) => ({
+          currency_code: "bdt",
+          amount,
+          ...more,
+        });
+        const region = { rules: { region_id: regionId } };
+        const first = { prices: [bdt(1500), bdt(1400, region)] };
+        expect(answer(await post(`${product}/variants/${camera}`, first, manager))).toEqual(SAVED);
+        const before = await prices();
+        const row = (amount: number) => before.find((p) => p.amount === amount)!.id;
+        // Medusa saves the region's row as the group's: everyone in the region would pay 500.
+        const sent = [
+          bdt(500, { id: row(1500) }),
+          bdt(1400, { id: row(1400) }),
+          bdt(1400, { id: row(1400), rules: { "customer.groups.id": "cusgroup_dealers" } }),
+        ];
+        const variants = [{ id: camera, prices: sent }, { id: other }];
+        for (const [path, body] of [
+          [`${product}/variants/${camera}`, { prices: sent }],
+          [`${product}/variants/batch`, { update: [variants[0]] }],
+          [product, { variants }],
+          ["/admin/products/batch", { update: [{ id: productId, variants }] }],
+        ] as [string, object][]) {
+          const res = await post(path, body, manager);
+          expect([res.status, res.data.message]).toEqual([400, PRICE_TWICE]);
+          expect(await prices()).toEqual(before);
+        }
+      });
+
+      it("a save through Medusa's routes keeps every special price, or is refused (issue 2444)", async () => {
+        const [query, pricing] = [
+          getContainer().resolve(ContainerRegistrationKeys.QUERY),
+          getContainer().resolve(Modules.PRICING),
+        ];
+        const { data } = await query.graph({
+          entity: "product_variant",
+          fields: ["price_set.id"],
+          filters: { id: camera },
+        });
+        const setId = (data[0] as unknown as { price_set: { id: string } }).price_set.id;
+        const bdt = (amount: number, more: { id?: string; [key: string]: unknown } = {}) => ({
+          currency_code: "bdt",
+          amount,
+          ...more,
+        });
+        await pricing.addPrices({
+          priceSetId: setId,
+          prices: [
+            bdt(1400, { rules: { "customer.groups.id": "cusgroup_dealers" } }),
+            bdt(1300, { rules: { item_total: [{ operator: "gte", value: 5000 }] } }),
+            bdt(1200, { min_quantity: 10 }),
+          ] as never,
+        });
+        const stored = async () => {
+          const rows = await pricing.listPrices(
+            { price_set_id: [setId] },
+            { relations: ["price_rules"], take: null },
+          );
+          return rows
+            .map((row) => {
+              const p = row as unknown as {
+                id: string;
+                amount: unknown;
+                min_quantity: unknown;
+                price_rules: { attribute: string; operator: string; value: string }[];
+              };
+              const rules = p.price_rules.map((r) => `${r.attribute} ${r.operator} ${r.value}`);
+              return {
+                id: p.id,
+                price: [Number(p.amount), Number(p.min_quantity ?? 0), ...rules].join(" | "),
+              };
+            })
+            .sort((a, b) => a.price.localeCompare(b.price));
+        };
+        const before = await stored();
+        expect(before).toHaveLength(4);
+        const normal = before.find((p) => p.price.startsWith("1500"))!;
+
+        const product = `/admin/products/${productId}`;
+        const routes = (prices: object[]): [string, object][] => [
+          [`${product}/variants/${camera}`, { prices }],
+          [`${product}/variants/batch`, { update: [{ id: camera, prices }] }],
+          [product, { variants: [{ id: camera, prices }, { id: other }] }],
+          [
+            "/admin/products/batch",
+            { update: [{ id: productId, variants: [{ id: camera, prices }, { id: other }] }] },
+          ],
+        ];
+        // What Medusa's "Edit prices" sends when nothing was changed: one price per currency.
+        for (const [path, body] of routes([{ ...bdt(1400), id: normal.id }])) {
+          for (const [by, extra] of [
+            [manager, {}],
+            [owner, { below_margin_reason: REASON }],
+          ] as [Headers, object][]) {
+            const res = await post(path, { ...body, ...extra }, by);
+            expect([res.status, res.data]).toEqual([
+              409,
+              { type: "not_allowed", code: "special_price", message: SPECIAL_PRICE_STAYS },
+            ]);
+          }
+          expect(await stored()).toEqual(before);
+        }
+        // One row named twice: Medusa saves only the last line.
+        const dealer = before.find((p) => p.price.includes("customer.groups.id"))!;
+        const rest = before.filter((p) => p !== dealer);
+        const group = { rules: { "customer.groups.id": "cusgroup_dealers" } };
+        const back = rest.map((p) => bdt(Number(p.price.split(" | ")[0]), { id: p.id }));
+        const line = (amount: number, more: object = {}) => bdt(amount, { id: dealer.id, ...more });
+        for (const twice of [
+          // The dealer's price, then the same one for everyone; and the other way round.
+          [...back, line(1400), line(1400, { rules: {} })],
+          [...back, line(1400, { rules: {} }), line(1400)],
+          // Below the margin.
+          [...back, line(1400), line(500, group)],
+        ]) {
+          for (const [path, body] of routes(twice)) {
+            const res = await post(path, body, manager);
+            expect([res.status, res.data.message]).toEqual([400, PRICE_TWICE]);
+            expect(await stored()).toEqual(before);
+          }
+        }
+        // Everything sent back, with a new normal price; and a save without prices.
+        const amounts = before.map((p) => bdt(Number(p.price.split(" | ")[0]), { id: p.id }));
+        for (const [i, [path]] of routes([]).entries()) {
+          const all = amounts.map((p) => (p.id === normal.id ? { ...p, amount: 1510 + i } : p));
+          expect(answer(await post(path, routes(all)[i]![1], manager))).toEqual(SAVED);
+          expect(await stored()).toEqual([
+            ...before.filter((p) => p !== normal),
+            { id: normal.id, price: `${1510 + i} | 0` },
+          ]);
+        }
+        expect(answer(await post(product, { title: "Dome camera 2" }, manager))).toEqual(SAVED);
+        expect(
+          answer(await post(`${product}/variants/${camera}`, { title: "A" }, manager)),
+        ).toEqual(SAVED);
+        expect(await stored()).toHaveLength(4);
+
+        // On purpose, as the staff guide says: call for price on and off, then the normal price.
+        const info = (call_for_price: boolean, card_amount: number | null = null) =>
+          post(`/admin/variants/${camera}/pricing`, { card_amount, call_for_price }, manager);
+        expect(answer(await info(false, 1600))).toEqual(SAVED);
+        expect((await info(true, 1600)).status).toBe(400); // the card price goes first
+        expect(await stored()).toHaveLength(4);
+        expect(answer(await info(true))).toEqual(SAVED);
+        expect(await stored()).toEqual([]);
+        expect(answer(await info(false))).toEqual(SAVED);
+        const box = `/admin/variants/${camera}/shop-price`;
+        expect(answer(await post(box, { amount: 1500 }, manager))).toEqual(SAVED);
+        expect((await stored()).map((p) => p.price)).toEqual(["1500 | 0"]);
+      });
+
       it("a new product or variant has no cost price yet: free", async () => {
         const variant = {
           title: "C",
@@ -477,6 +671,234 @@ medusaIntegrationTestRunner({
         expect((await amounts()).sort()).toEqual([1500, 900]);
       });
 
+      it.each([
+        ["sale", "active", {}],
+        ["sale", "draft", {}],
+        ["bulk", "active", { metadata: { bulk_pricing: true } }],
+      ])(
+        "a %s list (%s): a price for one group or region is not changed, an ordinary one is, and each can be deleted",
+        async (_kind, status, over) => {
+          const from5 = { currency_code: "bdt", min_quantity: 5, max_quantity: null };
+          const line = (amount: number, rules?: object) => ({
+            ...{ ...from5, variant_id: camera, amount },
+            ...(rules ? { rules } : {}),
+          });
+          const pricing = getContainer().resolve(Modules.PRICING);
+          const made = await post(
+            "/admin/price-lists",
+            {
+              ...{ title: "List", description: "List", type: "sale", status },
+              prices: [
+                line(1450),
+                line(1100, { "customer.groups.id": "cusgroup_1" }),
+                line(1200, { region_id: regionId }),
+              ],
+              ...over,
+            },
+            manager,
+          );
+          const list = made.data.price_list.id as string;
+          const batch = `/admin/price-lists/${list}/prices/batch`;
+          const rows = async () =>
+            (
+              (await pricing.listPrices(
+                { price_list_id: [list] },
+                { relations: ["price_rules"] },
+              )) as unknown as {
+                id: string;
+                amount: number;
+                price_rules: { attribute: string }[];
+              }[]
+            )
+              .map((p) => ({
+                id: p.id,
+                amount: Number(p.amount),
+                rules: p.price_rules.map((r) => r.attribute),
+              }))
+              .sort((a, b) => b.amount - a.amount);
+          const before = await rows();
+          const [everyone, region, group] = before;
+          expect(before.map((r) => r.rules)).toEqual([[], ["region_id"], ["customer.groups.id"]]);
+
+          // As Medusa's page sends them: only what was changed, a group's price without its rule.
+          for (const update of [
+            [
+              { ...line(1400), id: everyone!.id },
+              { ...line(1300), id: group!.id },
+            ],
+            [{ ...line(1300), id: group!.id }],
+            [{ ...line(1300, { region_id: regionId }), id: region!.id }],
+          ]) {
+            for (const who of [manager, owner]) {
+              const res = await post(batch, { update }, who);
+              expect([res.status, res.data.message]).toEqual([400, RULED_PRICE]);
+            }
+          }
+          expect(await rows()).toEqual(before);
+
+          const change = { update: [{ ...line(1400), id: everyone!.id }] };
+          expect(answer(await post(batch, change, manager))).toEqual(SAVED);
+          expect(await rows()).toEqual([{ ...everyone, amount: 1400 }, region, group]);
+          const gone = { delete: [group!.id, region!.id] };
+          expect(answer(await post(batch, gone, manager))).toEqual(SAVED);
+          expect(await rows()).toEqual([{ ...everyone, amount: 1400 }]);
+        },
+      );
+
+      describe("removed, changed and added in one save of a price list", () => {
+        type Line = {
+          amount: number;
+          rules?: Record<string, string>;
+          min_quantity?: number | null;
+        };
+        const all = { min_quantity: null, max_quantity: null };
+        const tier = { min_quantity: 5, max_quantity: 9 };
+        const line = (over: Line) => ({
+          variant_id: camera,
+          currency_code: "bdt",
+          ...all,
+          ...over,
+        });
+        const pricing = () => getContainer().resolve(Modules.PRICING);
+        const region = () => ({ region_id: regionId });
+
+        /** A running price list with these prices, whatever they are. */
+        async function listOf(...prices: Line[]) {
+          const body = { title: "List", description: "List", type: "sale", status: "active" };
+          const made = await post("/admin/price-lists", body, manager);
+          const id = made.data.price_list.id as string;
+          const { data } = await getContainer()
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({
+              entity: "product_variant",
+              fields: ["price_set.id"],
+              filters: { id: camera },
+            });
+          const price_set_id = (data[0] as unknown as { price_set: { id: string } }).price_set.id;
+          await pricing().addPriceListPrices([
+            {
+              price_list_id: id,
+              prices: prices.map((p) => ({ price_set_id, currency_code: "bdt", ...all, ...p })),
+            },
+          ]);
+          const rows = async () =>
+            (
+              (await pricing().listPrices(
+                { price_list_id: [id] },
+                { relations: ["price_rules"] },
+              )) as unknown as {
+                id: string;
+                amount: number;
+                min_quantity: number | null;
+                rules_count: number;
+                price_rules: { attribute: string; value: string }[];
+              }[]
+            )
+              .map((p) => ({
+                id: p.id,
+                amount: Number(p.amount),
+                from: Number(p.min_quantity ?? 1),
+                rules: p.price_rules.map((r) => `${r.attribute} ${r.value}`).sort(),
+                count: p.rules_count,
+              }))
+              .sort((x, y) => x.amount - y.amount);
+          const pays = async () =>
+            Number(
+              (
+                await pricing().calculatePrices(
+                  { id: [price_set_id] },
+                  { context: { currency_code: "bdt", region_id: regionId } },
+                )
+              )[0]!.calculated_amount,
+            );
+          const save = (body: object, who = manager) =>
+            post(`/admin/price-lists/${id}/prices/batch`, body, who);
+          return { rows, pays, save };
+        }
+
+        it.each([
+          ["a quantity price, the same", tier, false, 1300],
+          ["a quantity price, raised", tier, false, 1350],
+          ["a quantity price of a region", tier, true, 1350],
+          ["a region's price", all, true, 1350],
+        ])("%s: it is there afterwards", async (_name, range, ruled, amount) => {
+          const over = { ...range, ...(ruled ? { rules: region() } : {}) };
+          const { rows, save } = await listOf({ amount: 1400 }, { amount: 1300, ...over });
+          const old = (await rows())[0]!;
+          const body = { create: [line({ amount, ...over })], delete: [old.id] };
+          expect(answer(await save(body))).toEqual(SAVED);
+          const now = await rows();
+          expect(now.map((r) => ({ ...r, id: "" }))).toEqual([
+            { ...old, id: "", amount },
+            { id: "", amount: 1400, from: 1, rules: [], count: 0 },
+          ]);
+          expect(now[0]!.id).not.toBe(old.id);
+        });
+
+        it("a region's price over a low one stays what its customers pay; taken away it is refused", async () => {
+          const { rows, pays, save } = await listOf(
+            { amount: 500 },
+            { amount: 1300, rules: region() },
+            { amount: 1450, ...tier },
+          );
+          const [, high, spare] = await rows();
+          expect(await pays()).toBe(1300);
+          expect(answer(await save({ delete: [high!.id] }))).toEqual(BELOW);
+          // One price named twice: only one of the two lines would be saved.
+          const before = await rows();
+          const other = { id: spare!.id, ...line({ amount: 1300, rules: region() }) };
+          const back = { id: spare!.id, ...line({ amount: 1450, rules: {} }) };
+          for (const body of [
+            { update: [other], delete: [high!.id, spare!.id] },
+            { update: [other, back], delete: [high!.id] },
+            { update: [back, other] },
+            { update: [back], delete: [spare!.id] },
+          ]) {
+            const res = await save(body);
+            expect([res.status, res.data.message]).toEqual([400, PRICE_TWICE]);
+          }
+          expect(await rows()).toEqual(before);
+          expect(await pays()).toBe(1300);
+
+          const again = { create: [line({ amount: 1300, rules: region() })], delete: [high!.id] };
+          expect(answer(await save(again))).toEqual(SAVED);
+          expect(await pays()).toBe(1300);
+        });
+
+        it("a save that fails leaves every price as it was", async () => {
+          const { rows, save } = await listOf({ amount: 1400 }, { amount: 1300, ...tier });
+          const before = await rows();
+          const [low, high] = before;
+          const res = await save({
+            update: [{ id: high!.id, ...line({ amount: 1450 }) }],
+            delete: [low!.id],
+            create: [
+              line({ amount: 1350, ...tier }),
+              { ...line({ amount: 1 }), variant_id: "none" },
+            ],
+          });
+          expect(res.status).toBe(400);
+          expect(await rows()).toEqual(before);
+        });
+
+        it("a price is another one's only with the same rules, in any order", async () => {
+          const both = { "customer.groups.id": "vip", ...region() };
+          const { rows, save } = await listOf({ amount: 1200, rules: both });
+          const [old] = await rows();
+          const like = { "customer.groups.id": `vip,region_id=${regionId}` };
+          expect(answer(await save({ create: [line({ amount: 1300, rules: like })] }))).toEqual(
+            SAVED,
+          );
+          expect(await rows()).toEqual([old, expect.objectContaining({ amount: 1300, count: 1 })]);
+          const turned = { ...region(), "customer.groups.id": "vip" };
+          expect(answer(await save({ create: [line({ amount: 1250, rules: turned })] }))).toEqual(
+            SAVED,
+          );
+          expect((await rows())[0]).toEqual({ ...old, amount: 1250 });
+          expect(await rows()).toHaveLength(2);
+        });
+      });
+
       it("more prices than one variant can have: 400 at once", async () => {
         const path = `/admin/products/${productId}/variants/${camera}`;
         const many = (n: number) =>
@@ -563,40 +985,48 @@ medusaIntegrationTestRunner({
         expect([on.status, priced.status].sort()).toEqual([200, 409]);
       });
 
+      /** Uploads a product file; gives the path that starts the import. */
+      async function uploadCsv(route: string, rows: string[], headers: Headers) {
+        const csv = [
+          "Product Id,Product Handle,Product Title,Variant Id,Variant Title,Variant Sku,Variant Price BDT",
+          ...rows,
+        ].join("\n");
+        let body: object;
+        if (route.endsWith("import")) {
+          body = new FormData();
+          (body as FormData).append("file", new Blob([csv], { type: "text/csv" }), "p.csv");
+        } else {
+          const file = await getContainer().resolve(Modules.FILE).createFiles({
+            filename: "p.csv",
+            mimeType: "text/csv",
+            content: csv,
+            access: "private",
+          });
+          body = {
+            file_key: file.id,
+            originalname: "p.csv",
+            extension: "csv",
+            size: csv.length,
+            mime_type: "text/csv",
+          };
+        }
+        const res = await post(route, body, headers);
+        expect(res.status).toBe(202);
+        return `${route}/${res.data.transaction_id}/confirm`;
+      }
+
       it.each(["/admin/products/import", "/admin/products/imports"])(
         "the confirm of %s",
         async (route) => {
-          const csvOf = (amount: number) =>
-            [
-              "Product Id,Product Handle,Product Title,Variant Id,Variant Title,Variant Sku,Variant Price BDT",
-              `${productId},dome,Dome camera,${camera},A,CAM-A,${amount}`,
-              `${productId},dome,Dome camera,${other},B,CAM-B,1500`,
-            ].join("\n");
-          const upload = async (amount: number) => {
-            const csv = csvOf(amount);
-            let body: object;
-            if (route.endsWith("import")) {
-              body = new FormData();
-              (body as FormData).append("file", new Blob([csv], { type: "text/csv" }), "p.csv");
-            } else {
-              const file = await getContainer().resolve(Modules.FILE).createFiles({
-                filename: "p.csv",
-                mimeType: "text/csv",
-                content: csv,
-                access: "private",
-              });
-              body = {
-                file_key: file.id,
-                originalname: "p.csv",
-                extension: "csv",
-                size: csv.length,
-                mime_type: "text/csv",
-              };
-            }
-            const res = await post(route, body, manager);
-            expect(res.status).toBe(202);
-            return `${route}/${res.data.transaction_id}/confirm`;
-          };
+          const upload = (amount: number) =>
+            uploadCsv(
+              route,
+              [
+                `${productId},dome,Dome camera,${camera},A,CAM-A,${amount}`,
+                `${productId},dome,Dome camera,${other},B,CAM-B,1500`,
+              ],
+              manager,
+            );
           const written = async (amount: number) => {
             for (let i = 0; i < 100 && !(await amounts()).includes(amount); i++) {
               await new Promise((r) => setTimeout(r, 100));
@@ -617,6 +1047,78 @@ medusaIntegrationTestRunner({
           // The same file again, now that the price is there.
           const again = await upload(900);
           expect((await post(again, {}, manager)).status).toBe(202);
+        },
+      );
+
+      it.each(["/admin/products/import", "/admin/products/imports"])(
+        "%s lists every product below the margin, and tells a role without costs nothing (issue 2439)",
+        async (route) => {
+          // More than one page of Medusa's lists.
+          const sizes = Array.from({ length: 30 }, (_, i) => String(i + 1));
+          const { result } = await createProductsWorkflow(getContainer()).run({
+            input: {
+              products: [
+                {
+                  title: "Cable",
+                  handle: "cable",
+                  options: [{ title: "Size", values: sizes }],
+                  variants: sizes.map((size) => ({
+                    title: size,
+                    // The last one has no SKU: its name is given.
+                    sku: size === "30" ? undefined : `CAB-${size}`,
+                    options: { Size: size },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 1500 }],
+                  })),
+                },
+              ],
+            },
+          });
+          const cable = result[0]!;
+          const variants = sizes.map((size) => cable.variants.find((v) => v.title === size)!);
+          await getContainer()
+            .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+            .createVariantCosts(
+              variants.map((v) => ({
+                variant_id: v.id,
+                cost_amount: 800,
+                source: "manual" as const,
+              })),
+            );
+          /** Number 2 gets its own price. */
+          const upload = (amount: number, second = amount) =>
+            uploadCsv(
+              route,
+              variants.map(
+                (v, i) =>
+                  `${cable.id},cable,Cable,${v.id},${v.title},${v.sku ?? ""},${i === 1 ? second : amount}`,
+              ),
+              manager,
+            );
+          const some = await upload(900, 1200);
+          const refused = await post(some, {}, manager);
+          expect(answer(refused)).toEqual(BELOW);
+          expect(refused.data).toMatchObject({
+            problems: sizes
+              .filter((size) => size !== "2")
+              .map((size) => ({
+                kind: "margin",
+                product: "Cable",
+                variant: size,
+                ...(size === "30" ? {} : { sku: `CAB-${size}` }),
+              })),
+            more: 0,
+          });
+          // The same answer whether most, all or none of the new prices are below the margin.
+          const hidden = { type: "not_allowed", code: "needs_cost_view", message: NEEDS_COST_VIEW };
+          for (const file of [some, await upload(900)]) {
+            expect((await post(file, {}, pricer)).data).toEqual(hidden);
+          }
+          const none = await upload(1200);
+          const res = await post(none, {}, pricer);
+          expect([res.status, res.data]).toEqual([409, hidden]);
+          expect((await post(none, {}, manager)).status).toBe(202);
+          await endWaitingImports(getContainer());
         },
       );
     });

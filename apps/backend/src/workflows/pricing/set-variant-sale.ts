@@ -87,10 +87,9 @@ const auditView = (s: Snapshot | null, productId: string) =>
     flash: flashOf({ id: s.price_list_id, metadata: s.metadata }, productId),
   };
 
-/** Puts a list back as `before` was: its fields, its flash keys and the variant's prices. */
-async function restore(container: MedusaContainer, before: Snapshot, priceSetId: string) {
-  const pricing = pricingOf(container);
-  await pricing.updatePriceLists([
+/** Puts a list's own fields back as `before` was, with its flash keys. */
+const restoreList = (container: MedusaContainer, before: Snapshot) =>
+  pricingOf(container).updatePriceLists([
     {
       id: before.price_list_id,
       status: before.status,
@@ -99,6 +98,11 @@ async function restore(container: MedusaContainer, before: Snapshot, priceSetId:
       metadata: before.metadata,
     },
   ]);
+
+/** Puts a list back as `before` was: its fields, its flash keys and the variant's prices. */
+async function restore(container: MedusaContainer, before: Snapshot, priceSetId: string) {
+  const pricing = pricingOf(container);
+  await restoreList(container, before);
   const now = await pricing.listPrices(
     { price_list_id: [before.price_list_id], price_set_id: [priceSetId] },
     { select: ["id"], take: null },
@@ -274,11 +278,12 @@ const endSaleStep = createStep(
         after: { ...before, ...fields } as Snapshot,
         product_id: base.product_id,
       },
-      { before, price_set_id: base.price_set_id },
+      before,
     );
   },
-  async (undo, { container }) => {
-    if (undo) await restore(container, undo.before, undo.price_set_id);
+  // The prices were not touched: they stay, with their rules.
+  async (before, { container }) => {
+    if (before) await restoreList(container, before);
   },
 );
 

@@ -9,7 +9,14 @@ export default defineConfig({
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,
-  use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${port}` },
+  use: {
+    ...devices["Desktop Chrome"],
+    baseURL: `http://127.0.0.1:${port}`,
+    // The browser finds no host but this machine, so a test never reaches a live shop.
+    launchOptions: {
+      args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"],
+    },
+  },
   webServer: [
     {
       command: "node e2e/fake-medusa.mjs",
