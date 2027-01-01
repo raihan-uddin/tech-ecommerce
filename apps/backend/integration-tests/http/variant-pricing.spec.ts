@@ -1,16 +1,32 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ProductStatus } from "@medusajs/framework/utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { createPriceListsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { catalogueVersion } from "../../src/lib/builder/catalogue-version";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { DEMAND_MODULE } from "../../src/modules/demand";
+import type DemandModuleService from "../../src/modules/demand/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { loadAllClients } from "../helpers/clients";
+import { configureEmail, mockBrevo } from "../helpers/email";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
 
 const ok = { validateStatus: () => true };
+const [client] = loadAllClients();
+
+/** Polls `read` until it returns `expected` (subscribers run after the response). */
+async function waitFor<T>(read: () => Promise<T>, expected: T) {
+  for (let i = 0; i < 100; i++) {
+    if (JSON.stringify(await read()) === JSON.stringify(expected)) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  expect(await read()).toEqual(expected);
+}
 
 medusaIntegrationTestRunner({
   env: {},
@@ -148,6 +164,317 @@ medusaIntegrationTestRunner({
           card_amount: null,
           call_for_price: true,
         });
+      });
+    });
+    describe("the shop price of a variant: one server rule (issues 2311, 2307)", () => {
+      let productId: string;
+      let variantId: string;
+      let plainId: string;
+      let plainProductId: string;
+      let regionId: string;
+      let listId: string;
+
+      afterEach(() => jest.restoreAllMocks());
+
+      beforeEach(async () => {
+        const container = getContainer();
+        await seedRoles(container);
+        const seeded = await seedStore(container, client!);
+        regionId = seeded.regionId;
+        const product = (
+          title: string,
+          prices: {
+            currency_code: string;
+            amount: number;
+            min_quantity?: number;
+            rules?: Record<string, string>;
+          }[],
+        ) => ({
+          title,
+          status: ProductStatus.PUBLISHED,
+          sales_channels: [{ id: seeded.salesChannelId }],
+          options: [{ title: "Default", values: ["Default"] }],
+          variants: [
+            { title: "Default", options: { Default: "Default" }, manage_inventory: false, prices },
+          ],
+        });
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              product("DVR 16ch", [
+                { currency_code: "bdt", amount: 5000 }, // Price BDT
+                { currency_code: "bdt", amount: 4500, rules: { region_id: regionId } }, // Price Bangladesh
+                { currency_code: "bdt", amount: 4000, min_quantity: 10 }, // a quantity price
+                { currency_code: "usd", amount: 40 },
+              ]),
+              product("Camera 2MP", [{ currency_code: "bdt", amount: 4500 }]),
+            ],
+          },
+        });
+        productId = result[0]!.id;
+        variantId = result[0]!.variants[0]!.id;
+        plainId = result[1]!.variants[0]!.id;
+        plainProductId = result[1]!.id;
+        // A price-list price (a deal above the price, so it never wins) must stay as it is.
+        const lists = await createPriceListsWorkflow(container).run({
+          input: {
+            price_lists_data: [
+              {
+                title: "Deal",
+                description: "Deal",
+                type: "sale",
+                status: "active",
+                prices: [{ variant_id: variantId, currency_code: "bdt", amount: 6000 }],
+              } as never,
+            ],
+          },
+        });
+        listId = lists.result[0]!.id;
+        await container
+          .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+          .createVariantCosts({ variant_id: variantId, cost_amount: 3000, source: "manual" });
+      });
+
+      const read = (id: string, h: object) =>
+        api.get(`/admin/variants/${id}/pricing`, { headers: h, ...ok });
+      const save = (body: object, h: object, id = variantId) =>
+        api.post(`/admin/variants/${id}/shop-price`, body, { headers: h, ...ok });
+      /** The variant's own prices and its price-list prices, in a comparable shape. */
+      const stored = async () => {
+        const pricing = getContainer().resolve("pricing") as unknown as {
+          listPrices(
+            f: object,
+            c: object,
+          ): Promise<
+            {
+              amount: number;
+              currency_code: string;
+              min_quantity: number | null;
+              price_list_id: string | null;
+              price_rules?: { attribute: string; value: string }[];
+            }[]
+          >;
+        };
+        const { data } = await getContainer()
+          .resolve("query")
+          .graph({
+            entity: "product_variant",
+            fields: ["price_set.id"],
+            filters: { id: variantId },
+          });
+        const setId = (data[0] as { price_set: { id: string } }).price_set.id;
+        const rows = await pricing.listPrices(
+          { price_set_id: setId },
+          { relations: ["price_rules"], take: null },
+        );
+        return rows
+          .map((p) => ({
+            amount: Number(p.amount),
+            currency: p.currency_code,
+            min_quantity: p.min_quantity === null ? null : Number(p.min_quantity),
+            list: p.price_list_id === listId,
+            region: (p.price_rules ?? []).some((r) => r.attribute === "region_id"),
+          }))
+          .sort((a, b) => a.amount - b.amount);
+      };
+
+      it("reads Price BDT, Price Bangladesh and what customers pay; the card check uses the latter", async () => {
+        const manager = await staffUser(getContainer(), "manager");
+        const plain = await read(plainId, manager.headers);
+        expect(plain.status).toBe(200);
+        expect(plain.data.pricing).toMatchObject({
+          amount: 4500,
+          shop_amount: 4500,
+          region_amount: null,
+        });
+
+        // Not the quantity price, not the deal: the shop price and the region's, which customers pay.
+        const both = await read(variantId, manager.headers);
+        expect(both.data.pricing).toMatchObject({
+          amount: 4500,
+          shop_amount: 5000,
+          region_amount: 4500,
+          cost_amount: 3000,
+          margin_pct: 33.3, // of what customers pay
+        });
+
+        // #2307: the card price lies between what customers pay (4500) and 1.5 × it.
+        const card = (card_amount: number) =>
+          api.post(
+            `/admin/variants/${variantId}/pricing`,
+            { card_amount, call_for_price: false },
+            { headers: manager.headers, ...ok },
+          );
+        expect((await card(4600)).status).toBe(200);
+        expect((await card(6751)).status).toBe(400);
+      });
+
+      it("saves only the shop price; removes the region price when asked; audit, history, alerts, search", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager"); // catalogue.edit + prices.edit
+        const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+        const brevo = mockBrevo();
+        await configureEmail(container);
+        await demand.createPriceAlerts({
+          variant_id: variantId,
+          product_id: productId,
+          email: "alert@example.com",
+          target_amount: 4400,
+        });
+        const points = async () =>
+          (
+            await container
+              .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+              .listVariantPricePoints({ variant_id: variantId }, { order: { recorded_at: "ASC" } })
+          ).map((p) => p.amount);
+        await waitFor(points, [4500]); // product.created: customers pay the region price
+
+        const first = await save({ amount: 5200 }, manager.headers);
+        expect(first.status).toBe(200);
+        expect(first.data.pricing).toMatchObject({
+          amount: 4500,
+          shop_amount: 5200,
+          region_amount: 4500,
+          cost_amount: 3000, // the manager sees cost
+        });
+        expect(await stored()).toEqual([
+          { amount: 40, currency: "usd", min_quantity: null, list: false, region: false },
+          { amount: 4000, currency: "bdt", min_quantity: 10, list: false, region: false },
+          { amount: 4500, currency: "bdt", min_quantity: null, list: false, region: true },
+          { amount: 5200, currency: "bdt", min_quantity: null, list: false, region: false },
+          { amount: 6000, currency: "bdt", min_quantity: null, list: true, region: false },
+        ]);
+
+        const version = await catalogueVersion();
+        const second = await save({ amount: 4300, remove_region: true }, manager.headers);
+        expect(second.status).toBe(200);
+        expect(second.data.pricing).toMatchObject({
+          amount: 4300,
+          shop_amount: 4300,
+          region_amount: null,
+        });
+        expect(await stored()).toEqual([
+          { amount: 40, currency: "usd", min_quantity: null, list: false, region: false },
+          { amount: 4000, currency: "bdt", min_quantity: 10, list: false, region: false },
+          { amount: 4300, currency: "bdt", min_quantity: null, list: false, region: false },
+          { amount: 6000, currency: "bdt", min_quantity: null, list: true, region: false },
+        ]);
+        expect(await catalogueVersion()).not.toBe(version); // the builder's catalogue, search sync
+
+        // Price history and the price alert follow from Medusa's product-variant.updated.
+        await waitFor(points, [4500, 4300]);
+        await waitFor(
+          async () =>
+            (await demand.listPriceAlerts({ variant_id: variantId })).map((a) => a.status),
+          ["notified"],
+        );
+        expect(brevo.sent.map((m) => m.to)).toEqual(["alert@example.com"]);
+
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries(
+          { entity_id: variantId, action: "price.update" },
+          { order: { created_at: "ASC" } },
+        );
+        expect(entries).toHaveLength(2); // ours only, not also the generic core-write entry
+        const amounts = (v: unknown) =>
+          ((v as { prices: { amount: number }[] }).prices ?? []).map((p) => p.amount).sort();
+        expect(entries[1]).toMatchObject({
+          actor_user_id: manager.user.id,
+          entity_type: "product_variant",
+          before: { id: variantId },
+          after: { id: variantId },
+        });
+        expect(amounts(entries[1]!.before)).toEqual([40, 4000, 4500, 5200].sort());
+        expect(amounts(entries[1]!.after)).toEqual([40, 4000, 4300].sort());
+      });
+
+      it("refuses what is not a whole taka above 0, and a call-for-price variant", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const before = await stored();
+        for (const body of [
+          {},
+          { amount: 0 },
+          { amount: -5 },
+          { amount: 4999.5 },
+          { amount: 100_000_001 }, // above the typo guard
+          { amount: "5000" },
+          { amount: 5000, remove_region: "yes" },
+          { amount: 5000, card_amount: 1 },
+        ]) {
+          const res = await save(body, owner.headers);
+          expect(res.status).toBe(400);
+        }
+        expect((await save({ amount: 0 }, owner.headers)).data.message).toMatch(
+          /whole number of taka above 0/,
+        );
+        expect((await save({ amount: 5000 }, owner.headers, "variant_missing")).status).toBe(404);
+
+        const cfp = await api.post(
+          `/admin/variants/${variantId}/pricing`,
+          { card_amount: null, call_for_price: true },
+          { headers: owner.headers, ...ok },
+        );
+        expect(cfp.status).toBe(200);
+        const refused = await save({ amount: 5000 }, owner.headers);
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toMatch(/Call for price is on.*Switch it off first/);
+        expect((await stored()).filter((p) => p.list)).toEqual(before.filter((p) => p.list));
+        expect((await stored()).filter((p) => !p.list)).toEqual([]); // call for price removed them
+      });
+
+      it("call for price clears a variant that has only quantity prices (review of #2326)", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const only = await api.post(
+          `/admin/products/${plainProductId}/variants/${plainId}`,
+          { prices: [{ currency_code: "bdt", amount: 4000, min_quantity: 10 }] },
+          { headers: owner.headers, ...ok },
+        );
+        expect(only.status).toBe(200);
+        expect((await read(plainId, owner.headers)).data.pricing.amount).toBeNull();
+        const cfp = await api.post(
+          `/admin/variants/${plainId}/pricing`,
+          { card_amount: null, call_for_price: true },
+          { headers: owner.headers, ...ok },
+        );
+        expect(cfp.status).toBe(200);
+        const { data } = await getContainer()
+          .resolve("query")
+          .graph({ entity: "product_variant", fields: ["prices.id"], filters: { id: plainId } });
+        expect((data[0] as { prices?: unknown[] }).prices ?? []).toEqual([]);
+        // The highest shop price is accepted; the call-for-price refusal comes after the limit.
+        expect((await save({ amount: 100_000_000 }, owner.headers, plainId)).data.message).toMatch(
+          /Call for price is on/,
+        );
+      });
+
+      it("without the rights: 403 with the keys; reading needs prices.view; no cost without cost.view", async () => {
+        const container = getContainer();
+        const orders = await staffUser(container, "order_manager"); // prices.view, catalogue.view
+        const denied = await save({ amount: 5100 }, orders.headers);
+        expect(denied.status).toBe(403);
+        expect(denied.data.required).toEqual(
+          expect.arrayContaining(["catalogue.edit", "prices.edit"]),
+        );
+        const seen = await read(variantId, orders.headers);
+        expect(seen.status).toBe(200);
+        expect(seen.data.pricing).toMatchObject({
+          amount: 4500,
+          shop_amount: 5000,
+          region_amount: 4500,
+        });
+        expect(seen.data.pricing).not.toHaveProperty("cost_amount");
+        expect(seen.data.pricing).not.toHaveProperty("margin_pct");
+
+        const writer = await staffUser(container, "writer"); // no prices.view
+        const hidden = await read(variantId, writer.headers);
+        expect(hidden.status).toBe(403);
+        expect(hidden.data.required).toEqual(["prices.view"]);
+        expect((await save({ amount: 5100 }, writer.headers)).status).toBe(403);
+        expect(
+          (await stored()).find(
+            (p) => !p.list && !p.region && p.min_quantity === null && p.currency === "bdt",
+          )?.amount,
+        ).toBe(5000);
       });
     });
   },

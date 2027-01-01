@@ -1,5 +1,5 @@
 diff --git a/dist/app.js b/dist/app.js
-index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e83febc690 100644
+index 9018c7ccc9289c4bb7b6c5173389100547d6a077..32e1f99ab9e287ba16d5468b6a15efd524941780 100644
 --- a/dist/app.js
 +++ b/dist/app.js
 @@ -162933,12 +162933,7 @@ var init_hooks = __esm({
@@ -16,7 +16,41 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
        };
        const globalShortcuts = [
          // "Jump to" entries come from the search entity registry, so apps and
-@@ -167018,12 +167013,7 @@ var init_user_menu = __esm({
+@@ -163978,6 +163973,24 @@ function getCoreEntryKey(element) {
+   }
+   return getElementName(element);
+ }
++// TechNova patch: Medusa 2.25's LayoutComposer ignores the legacy `.before` zone
++// suffix, so every `.before` widget was appended at the bottom of its section.
++// A `.before` widget goes under the section's general (title) card, after any
++// earlier `.before` widgets, or at the top of a section without a general card.
++function placeWidgetEntry(entries, placement, entry) {
++  if (placement !== "before") {
++    entries.push(entry);
++    return;
++  }
++  let at = -1;
++  for (let i = 0; i < entries.length; i++) {
++    const e = entries[i];
++    if (e.naturalSection !== entry.naturalSection) continue;
++    if (at < 0) at = i;
++    if (/GeneralSection$/.test(e.widgetId) || e.placement === "before") at = i + 1;
++  }
++  entries.splice(at < 0 ? entries.length : at, 0, { ...entry, placement });
++}
+ function buildCoreEntries(elementsBySection) {
+   const entries = [];
+   const seen = /* @__PURE__ */ new Map();
+@@ -164701,7 +164714,7 @@ var init_layout_composer = __esm({
+         for (const [naturalSection, widgets] of Object.entries(naturalWidgets)) {
+           for (const w of widgets) {
+             const WidgetComponent = w.Component;
+-            rawEntries.push({
++            placeWidgetEntry(rawEntries, w.placement, {
+               widgetId: w.widgetId,
+               render: (data2) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(WidgetComponent, { data: data2 }),
+               naturalSection
+@@ -167018,12 +167031,7 @@ var init_user_menu = __esm({
        const navigate = (0, import_react_router_dom14.useNavigate)();
        const { mutateAsync: logoutMutation } = useLogout();
        const handleLogout = async () => {
@@ -30,7 +64,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
        };
        return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(import_ui22.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "flex items-center gap-x-2", children: [
          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(import_icons15.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
-@@ -167184,12 +167174,7 @@ var init_main_layout = __esm({
+@@ -167184,12 +167192,7 @@ var init_main_layout = __esm({
        const navigate = (0, import_react_router_dom15.useNavigate)();
        const { mutateAsync: logoutMutation } = useLogout();
        const handleLogout = async () => {
@@ -44,7 +78,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
        };
        return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_ui23.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "flex items-center gap-x-2", children: [
          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_icons16.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
-@@ -208063,7 +208048,8 @@ var init_order_summary_section = __esm({
+@@ -208063,7 +208066,8 @@ var init_order_summary_section = __esm({
              }
            )),
            showAllocateButton && /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(import_ui207.Button, { asChild: true, variant: "secondary", size: "small", children: /* @__PURE__ */ (0, import_jsx_runtime308.jsx)(import_react_router_dom93.Link, { to: "allocate-items", children: t5("orders.allocateItems.action") }) }),
@@ -54,7 +88,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
              CopyPaymentLink,
              {
                paymentCollection: unpaidPaymentCollection,
-@@ -209248,7 +209234,7 @@ function OrderCreateFulfillmentForm({
+@@ -209248,7 +209252,7 @@ function OrderCreateFulfillmentForm({
          },
          {}
        ),
@@ -63,7 +97,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
      },
      resolver: (0, import_zod32.zodResolver)(CreateFulfillmentSchema)
    });
-@@ -209475,7 +209461,7 @@ function OrderCreateFulfillmentForm({
+@@ -209475,7 +209479,7 @@ function OrderCreateFulfillmentForm({
                }
              )
            ] }),
@@ -72,7 +106,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
              Form.Field,
              {
                control: form.control,
-@@ -209814,6 +209800,8 @@ function OrderReceiveReturnForm({
+@@ -209814,6 +209818,8 @@ function OrderReceiveReturnForm({
    const handleSubmit = form.handleSubmit(async (data) => {
      try {
        await confirmReturnReceive({ no_notification: !data.send_notification });
@@ -81,7 +115,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
        handleSuccess(`/orders/${order.id}`);
        import_ui211.toast.success(t5("general.success"), {
          description: t5("orders.returns.receive.toast.success")
-@@ -209866,8 +209854,12 @@ function OrderReceiveReturnForm({
+@@ -209866,8 +209872,12 @@ function OrderReceiveReturnForm({
      }
    };
    const onFormClose = async (isSubmitSuccessful) => {
@@ -94,7 +128,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
          await cancelReceiveReturn();
        }
      } catch (e) {
-@@ -209982,7 +209974,7 @@ function OrderReceiveReturnForm({
+@@ -209982,7 +209992,7 @@ function OrderReceiveReturnForm({
              ] })
            ] }),
            /* @__PURE__ */ (0, import_jsx_runtime314.jsx)(import_ui211.Alert, { className: "rounded-xl", variant: "warning", children: t5("orders.returns.receive.inventoryWarning") }),
@@ -103,7 +137,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
              Form.Field,
              {
                control: form.control,
-@@ -210069,10 +210061,13 @@ function OrderReceiveReturn() {
+@@ -210069,10 +210079,13 @@ function OrderReceiveReturn() {
      return_id ?? "",
      id2 ?? ""
    );
@@ -118,7 +152,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
          return;
        }
        if (preview.order_change) {
-@@ -210115,7 +210110,7 @@ function OrderReceiveReturn() {
+@@ -210115,7 +210128,7 @@ function OrderReceiveReturn() {
      )
    ] });
  }
@@ -127,7 +161,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
  var init_order_receive_return = __esm({
    "src/routes/orders/order-receive-return/order-receive-return.tsx"() {
      "use strict";
-@@ -211938,6 +211933,8 @@ var init_return_create_form = __esm({
+@@ -211938,6 +211951,8 @@ var init_return_create_form = __esm({
              return;
            }
            await confirmReturnRequest({ no_notification: !data.send_notification });
@@ -136,7 +170,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
            handleSuccess();
          } catch (e) {
            import_ui218.toast.error(t5("general.error"), {
-@@ -212038,6 +212035,8 @@ var init_return_create_form = __esm({
+@@ -212038,6 +212053,8 @@ var init_return_create_form = __esm({
        (0, import_react222.useEffect)(() => {
          return () => {
            if (shouldCancelOnUnmount.current) {
@@ -145,7 +179,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
              cancelReturnRequest();
            }
          };
-@@ -212307,7 +212306,7 @@ var init_return_create_form = __esm({
+@@ -212307,7 +212324,7 @@ var init_return_create_form = __esm({
                    /* @__PURE__ */ (0, import_jsx_runtime325.jsx)("span", { className: "txt-small font-medium", children: getStylizedAmount(estimatedDifference, order.currency_code) })
                  ] })
                ] }),
@@ -154,7 +188,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
                  Form.Field,
                  {
                    control: form.control,
-@@ -212367,7 +212366,7 @@ var init_return_create_form2 = __esm({
+@@ -212367,7 +212384,7 @@ var init_return_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-return/return-create.tsx
@@ -163,7 +197,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
  var init_return_create = __esm({
    "src/routes/orders/order-create-return/return-create.tsx"() {
      "use strict";
-@@ -212395,9 +212394,12 @@ var init_return_create = __esm({
+@@ -212395,9 +212412,12 @@ var init_return_create = __esm({
        const { return: activeReturn } = useReturn(activeReturnId ?? "", void 0, {
          enabled: !!activeReturnId
        });
@@ -177,7 +211,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
              return;
            }
            if (preview.order_change) {
-@@ -214071,6 +214073,8 @@ var init_claim_create_form = __esm({
+@@ -214071,6 +214091,8 @@ var init_claim_create_form = __esm({
            {
              onSuccess: () => {
                import_ui225.toast.success(t5("orders.claims.toast.confirmedSuccessfully"));
@@ -186,7 +220,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
                handleSuccess();
              },
              onError: (error) => {
-@@ -214612,7 +214616,7 @@ var init_claim_create_form = __esm({
+@@ -214612,7 +214634,7 @@ var init_claim_create_form = __esm({
                }
              }
            ) }),
@@ -195,7 +229,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
              Form.Field,
              {
                control: form.control,
-@@ -214679,7 +214683,7 @@ var init_claim_create_form2 = __esm({
+@@ -214679,7 +214701,7 @@ var init_claim_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-claim/claim-create.tsx
@@ -204,7 +238,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
  var init_claim_create = __esm({
    "src/routes/orders/order-create-claim/claim-create.tsx"() {
      "use strict";
-@@ -214711,9 +214715,12 @@ var init_claim_create = __esm({
+@@ -214711,9 +214733,12 @@ var init_claim_create = __esm({
        const { return: orderReturn } = useReturn(claim?.return_id, void 0, {
          enabled: !!claim?.return_id
        });
@@ -218,7 +252,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
              return;
            }
            if (preview.order_change) {
-@@ -216543,6 +216550,8 @@ var init_exchange_create_form = __esm({
+@@ -216543,6 +216568,8 @@ var init_exchange_create_form = __esm({
              return;
            }
            await confirmExchangeRequest({ no_notification: !data.send_notification });
@@ -227,7 +261,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
            handleSuccess();
          } catch (e) {
            import_ui233.toast.error(t5("general.error"), {
-@@ -216812,7 +216821,7 @@ var init_exchange_create_form = __esm({
+@@ -216812,7 +216839,7 @@ var init_exchange_create_form = __esm({
                }
              }
            ) }),
@@ -236,7 +270,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
              Form.Field,
              {
                control: form.control,
-@@ -216879,7 +216888,7 @@ var init_exchange_create_form2 = __esm({
+@@ -216879,7 +216906,7 @@ var init_exchange_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-exchange/exchange-create.tsx
@@ -245,7 +279,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
  var init_exchange_create = __esm({
    "src/routes/orders/order-create-exchange/exchange-create.tsx"() {
      "use strict";
-@@ -216911,9 +216920,12 @@ var init_exchange_create = __esm({
+@@ -216911,9 +216938,12 @@ var init_exchange_create = __esm({
        const { return: orderReturn } = useReturn(exchange?.return_id, void 0, {
          enabled: !!exchange?.return_id
        });
@@ -259,7 +293,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
              return;
            }
            if (preview.order_change) {
-@@ -217570,6 +217582,8 @@ var init_order_edit_create_form = __esm({
+@@ -217570,6 +217600,8 @@ var init_order_edit_create_form = __esm({
              await updateOrderChange({ internal_note: data.note });
            }
            await requestOrderEdit({ no_notification: !data.send_notification });
@@ -268,7 +302,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
            import_ui238.toast.success(t5("orders.edits.createSuccessToast"));
            handleSuccess();
          } catch (e) {
-@@ -217583,7 +217597,11 @@ var init_order_edit_create_form = __esm({
+@@ -217583,7 +217615,11 @@ var init_order_edit_create_form = __esm({
          {
            form,
            onClose: (isSubmitSuccessful) => {
@@ -280,7 +314,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
                cancelOrderEditRequest(void 0, {
                  onSuccess: () => {
                    import_ui238.toast.success(t5("orders.edits.cancelSuccessToast"));
-@@ -217693,7 +217711,7 @@ var init_order_edit_create_form2 = __esm({
+@@ -217693,7 +217729,7 @@ var init_order_edit_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-edit/order-edit-create.tsx
@@ -289,7 +323,7 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
  var init_order_edit_create = __esm({
    "src/routes/orders/order-create-edit/order-edit-create.tsx"() {
      "use strict";
-@@ -217717,9 +217735,12 @@ var init_order_edit_create = __esm({
+@@ -217717,9 +217753,12 @@ var init_order_edit_create = __esm({
        });
        const { order: preview } = useOrderPreview(id2);
        const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "");
@@ -303,8 +337,64 @@ index 9018c7ccc9289c4bb7b6c5173389100547d6a077..0042f8b1aaf2158f5fb1e6136fcc73e8
              return;
            }
            if (preview.order_change) {
+@@ -284234,6 +284273,7 @@ var init_dashboard_app = __esm({
+             continue;
+           }
+           const suffix = zone.slice(route.length + 1).replace(/\.?(before|after)$/, "");
++          const placement = /(^|\.)before$/.test(zone.slice(route.length + 1)) ? "before" : "after";
+           const mainSection = sections.includes("main") ? "main" : sections[0];
+           const section = suffix || mainSection;
+           if (!result[section]) {
+@@ -284246,7 +284286,8 @@ var init_dashboard_app = __esm({
+               // The id intentionally omits the section so a widget keeps its
+               // identity (and saved preference) when its zone moves to a different
+               // section of the same route.
+-              widgetId: `widget:${sourceId}`
++              widgetId: `widget:${sourceId}`,
++              placement
+             });
+           });
+         }
+diff --git a/dist/chunk-JCUTJ2WQ.mjs b/dist/chunk-JCUTJ2WQ.mjs
+index 5a83a0f87d65d2645bfcd84f0cbdb9fefbb97ccc..1041af0e4ef63659a19ef568285d93d27fde65ab 100644
+--- a/dist/chunk-JCUTJ2WQ.mjs
++++ b/dist/chunk-JCUTJ2WQ.mjs
+@@ -101,6 +101,24 @@ function getCoreEntryKey(element) {
+   }
+   return getElementName(element);
+ }
++// TechNova patch: Medusa 2.25's LayoutComposer ignores the legacy `.before` zone
++// suffix, so every `.before` widget was appended at the bottom of its section.
++// A `.before` widget goes under the section's general (title) card, after any
++// earlier `.before` widgets, or at the top of a section without a general card.
++function placeWidgetEntry(entries, placement, entry) {
++  if (placement !== "before") {
++    entries.push(entry);
++    return;
++  }
++  let at = -1;
++  for (let i = 0; i < entries.length; i++) {
++    const e = entries[i];
++    if (e.naturalSection !== entry.naturalSection) continue;
++    if (at < 0) at = i;
++    if (/GeneralSection$/.test(e.widgetId) || e.placement === "before") at = i + 1;
++  }
++  entries.splice(at < 0 ? entries.length : at, 0, { ...entry, placement });
++}
+ function buildCoreEntries(elementsBySection) {
+   const entries = [];
+   const seen = /* @__PURE__ */ new Map();
+@@ -748,7 +766,7 @@ var LayoutComposerRoot = ({
+     for (const [naturalSection, widgets] of Object.entries(naturalWidgets)) {
+       for (const w of widgets) {
+         const WidgetComponent = w.Component;
+-        rawEntries.push({
++        placeWidgetEntry(rawEntries, w.placement, {
+           widgetId: w.widgetId,
+           render: (data2) => /* @__PURE__ */ jsx4(WidgetComponent, { data: data2 }),
+           naturalSection
 diff --git a/dist/chunk-Z7I64UFZ.mjs b/dist/chunk-Z7I64UFZ.mjs
-index f23f761e338a90da0d9de83bb3f39cbbcdec3289..eb521f52b79f03fdfcf6a613ee407fe1bc6cdf9c 100644
+index f23f761e338a90da0d9de83bb3f39cbbcdec3289..c936b4bf06915bd1822091e738170f18b93b96c5 100644
 --- a/dist/chunk-Z7I64UFZ.mjs
 +++ b/dist/chunk-Z7I64UFZ.mjs
 @@ -17302,11 +17302,11 @@ var en_default = {
@@ -415,6 +505,62 @@ index f23f761e338a90da0d9de83bb3f39cbbcdec3289..eb521f52b79f03fdfcf6a613ee407fe1
    };
    return /* @__PURE__ */ jsx16(DropdownMenu3.Item, { onClick: handleLogout, children: /* @__PURE__ */ jsxs9("div", { className: "flex items-center gap-x-2", children: [
      /* @__PURE__ */ jsx16(OpenRectArrowOut2, { className: "text-ui-fg-subtle" }),
+@@ -162798,6 +162783,7 @@ var DashboardApp = class {
+         continue;
+       }
+       const suffix = zone.slice(route.length + 1).replace(/\.?(before|after)$/, "");
++      const placement = /(^|\.)before$/.test(zone.slice(route.length + 1)) ? "before" : "after";
+       const mainSection = sections.includes("main") ? "main" : sections[0];
+       const section = suffix || mainSection;
+       if (!result[section]) {
+@@ -162810,7 +162796,8 @@ var DashboardApp = class {
+           // The id intentionally omits the section so a widget keeps its
+           // identity (and saved preference) when its zone moves to a different
+           // section of the same route.
+-          widgetId: `widget:${sourceId}`
++          widgetId: `widget:${sourceId}`,
++          placement
+         });
+       });
+     }
+diff --git a/dist/components.js b/dist/components.js
+index 9aac6772599ca0bac1cb93da6170957979d215f8..003037f737d7a8475693224ce05f006c9bca2a48 100644
+--- a/dist/components.js
++++ b/dist/components.js
+@@ -231,6 +231,24 @@ function getCoreEntryKey(element) {
+   }
+   return getElementName(element);
+ }
++// TechNova patch: Medusa 2.25's LayoutComposer ignores the legacy `.before` zone
++// suffix, so every `.before` widget was appended at the bottom of its section.
++// A `.before` widget goes under the section's general (title) card, after any
++// earlier `.before` widgets, or at the top of a section without a general card.
++function placeWidgetEntry(entries, placement, entry) {
++  if (placement !== "before") {
++    entries.push(entry);
++    return;
++  }
++  let at = -1;
++  for (let i = 0; i < entries.length; i++) {
++    const e = entries[i];
++    if (e.naturalSection !== entry.naturalSection) continue;
++    if (at < 0) at = i;
++    if (/GeneralSection$/.test(e.widgetId) || e.placement === "before") at = i + 1;
++  }
++  entries.splice(at < 0 ? entries.length : at, 0, { ...entry, placement });
++}
+ function buildCoreEntries(elementsBySection) {
+   const entries = [];
+   const seen = /* @__PURE__ */ new Map();
+@@ -912,7 +930,7 @@ var LayoutComposerRoot = ({
+     for (const [naturalSection, widgets] of Object.entries(naturalWidgets)) {
+       for (const w of widgets) {
+         const WidgetComponent = w.Component;
+-        rawEntries.push({
++        placeWidgetEntry(rawEntries, w.placement, {
+           widgetId: w.widgetId,
+           render: (data2) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(WidgetComponent, { data: data2 }),
+           naturalSection
 diff --git a/dist/invite-NGWJV3KW.mjs b/dist/invite-NGWJV3KW.mjs
 index af1bcc85767016f5ddf723c9ffd289989765683d..a75bbacd97a60f01338294990e46a294f14490c2 100644
 --- a/dist/invite-NGWJV3KW.mjs

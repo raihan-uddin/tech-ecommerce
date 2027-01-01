@@ -395,17 +395,73 @@ test("bKash cannot say at first, then says paid: the order is placed without pre
   expect(await orders()).toBe(1);
 });
 
-test("the shopper can leave while the page is still asking (issue 2268)", async ({
+test("the shopper leaves while the page is still asking: it asks no more (issues 2268, 2270)", async ({
   page,
   isMobile,
 }) => {
   test.setTimeout(60_000);
-  const { gateway } = await toGateway(page, isMobile, "bkash");
+  const { gateway } = await toGateway(page, isMobile);
+  await gateway("failed");
+  await page.getByText("Fail", { exact: true }).click();
+  const card = await failedCard(page);
+  // Paid again elsewhere, and the shop is on it: Place Order leads to the return page without a
+  // new document, so that Back leaves it without one too. A page load would stop any page.
+  await page.evaluate(() => void ((window as { stays?: true }).stays = true));
+  await gateway("busy");
+  await card.getByRole("button", { name: "Retry Payment" }).click();
+  await expect(page).toHaveURL(/\/checkout\/payment\/return$/);
+  await gateway("silent");
+  await expect(page.getByText(/We are still confirming your payment/)).toBeVisible();
+  // Counted in the page: the requests its own scripts send from now on.
+  await page.evaluate(() => {
+    const w = window as { asked?: number };
+    w.asked = 0;
+    const send = window.fetch;
+    window.fetch = (input, init) => {
+      if (init?.method === "POST") w.asked = (w.asked ?? 0) + 1;
+      return send(input, init);
+    };
+  });
+  await page.goBack();
+  await expect(page).toHaveURL(/\/checkout$/);
+  // At once, not when the next question (5 seconds apart) is through.
+  await expect(page.getByText(/confirming your payment/)).toHaveCount(0, { timeout: 2_500 });
+  expect(await page.evaluate(() => (window as { stays?: true }).stays)).toBe(true);
+  await page.waitForTimeout(7000);
+  expect(await page.evaluate(() => (window as { asked?: number }).asked)).toBe(0);
+  await expect(page).toHaveURL(/\/checkout$/);
+});
+
+test("a newer payment was started in another tab: this page stops and leaves it alone (issue 2270)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile, "bkash");
   await gateway("silent");
   await page.getByText("Pay", { exact: true }).click();
-  await expect(page.getByText(/Please do not pay again/)).toBeVisible();
-  await page.locator("header a").first().click();
-  await expect(page).not.toHaveURL(/payment\/return/, { timeout: 4000 });
+  await expect(page.getByText(/We are still confirming your payment/)).toBeVisible();
+  // The other tab cancels the first payment and starts a new one.
+  const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  await gateway("failed");
+  const { cart } = (await (await page.request.get(`${MOCK}/store/carts/${id}`)).json()) as {
+    cart: { payment_collection: { id: string } };
+  };
+  const started = await page.request.post(
+    `${MOCK}/store/payment-collections/${cart.payment_collection.id}/payment-sessions`,
+    { data: { provider_id: "pp_bkash_default" } },
+  );
+  expect(started.status()).toBe(200);
+  // Even when the newer one is paid, this page does not settle it.
+  await gateway("paid");
+  // The next question comes after 5 seconds.
+  await expect(page.getByText(/A newer payment was started for this cart/)).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText(/If money was taken, do not pay again\./)).toBeVisible();
+  await expect(page.getByRole("link", { name: "View Cart" })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  expect(await orders()).toBe(0);
 });
 
 test("failed, then paid after all: checkout shows the order, and does not offer to pay again (issue 2101)", async ({
