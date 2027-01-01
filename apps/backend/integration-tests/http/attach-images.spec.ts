@@ -97,17 +97,30 @@ medusaIntegrationTestRunner({
           () => attachManifestImages(getContainer(), manifest(), BASE),
           () => products.updateProducts(ids["erp-2"]!, { images: [{ url: mine }] }),
         );
-        expect(counts).toEqual({ attached: 1, unchanged: 0, kept: 1, missing: 1 });
+        expect(counts).toEqual({ attached: 1, unchanged: 0, kept: 1, missing: 1, busy: 0 });
         expect((await read(ids["erp-2"]!)).images.map((i) => i.url)).toEqual([mine]);
+      });
+
+      it("goes on after a product whose photos are busy, and reports it (issue 2480)", async () => {
+        await getContainer()
+          .resolve(Modules.LOCKING)
+          .execute(`product-photos:${ids["erp-1"]}`, async () => {
+            const { counts, rows } = await attachManifestImages(getContainer(), manifest(), BASE);
+            expect(counts).toEqual({ attached: 0, unchanged: 0, kept: 1, missing: 1, busy: 1 });
+            expect(rows.find((r) => r.action === "busy")?.product_id).toBe(ids["erp-1"]);
+          });
+        expect((await read(ids["erp-1"]!)).images).toHaveLength(0);
+        const again = await attachManifestImages(getContainer(), manifest(), BASE);
+        expect(again.counts).toMatchObject({ attached: 1, busy: 0 });
       });
 
       it("attaches images + thumbnail, keeps staff photos, reports missing; re-run is a no-op", async () => {
         const dry = await attachManifestImages(getContainer(), manifest(), BASE, { dryRun: true });
-        expect(dry.counts).toEqual({ attached: 1, unchanged: 0, kept: 1, missing: 1 });
+        expect(dry.counts).toEqual({ attached: 1, unchanged: 0, kept: 1, missing: 1, busy: 0 });
         expect((await read(ids["erp-1"]!)).images).toHaveLength(0);
 
         const first = await attachManifestImages(getContainer(), manifest(), `${BASE}/`);
-        expect(first.counts).toEqual({ attached: 1, unchanged: 0, kept: 1, missing: 1 });
+        expect(first.counts).toEqual({ attached: 1, unchanged: 0, kept: 1, missing: 1, busy: 0 });
         const p1 = await read(ids["erp-1"]!);
         expect(p1.images.map((i) => [i.url, i.metadata])).toEqual([
           [`${BASE}/products/cam-1-1-aaaa1111-1200.jpg`, { alt: "Uniview IPC3612LB IP camera" }],
@@ -120,7 +133,7 @@ medusaIntegrationTestRunner({
         expect(p2.thumbnail).toBe(`${BASE}/staff-photo-01J.jpg`);
 
         const again = await attachManifestImages(getContainer(), manifest(), BASE);
-        expect(again.counts).toEqual({ attached: 0, unchanged: 1, kept: 1, missing: 1 });
+        expect(again.counts).toEqual({ attached: 0, unchanged: 1, kept: 1, missing: 1, busy: 0 });
         expect((await read(ids["erp-1"]!)).images).toHaveLength(1);
       });
 
@@ -182,7 +195,7 @@ medusaIntegrationTestRunner({
         expect(await meta(id["erp-4"]!)).toMatchObject({ seo_noindex: true });
         // re-run → unchanged
         const again = await attachManifestImages(getContainer(), both, BASE);
-        expect(again.counts).toEqual({ attached: 0, unchanged: 3, kept: 0, missing: 0 });
+        expect(again.counts).toEqual({ attached: 0, unchanged: 3, kept: 0, missing: 0, busy: 0 });
       });
 
       it("a staff save of seo_noindex deletes seo_noindex_auto (staff own the flag)", async () => {

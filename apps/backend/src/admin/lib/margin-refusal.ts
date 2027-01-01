@@ -26,7 +26,7 @@ export function useMarginRefusal() {
       const lang = me ? readLang(me.user.id) : DEFAULT_LANG;
       // One id: a second try replaces the notice.
       toast.warning((photos ?? errorText(error))[lang], {
-        id: photos ? "photos-refusal" : "margin-refusal",
+        id: "margin-refusal",
         duration: 30_000,
       });
     });

@@ -1,6 +1,6 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { EventEmitter } from "events";
-import { PRODUCT_CHANGED_MESSAGE } from "../product-photo-text";
+import { PRODUCT_CHANGED_MESSAGE } from "../price-margin-text";
 import { checkProductStaleWrite } from "../product-stale-write";
 
 const NOW = new Date("2026-12-31T10:00:00.123Z");

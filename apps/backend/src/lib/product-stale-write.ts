@@ -1,6 +1,6 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { PRODUCT_CHANGED_MESSAGE } from "./product-photo-text";
+import { PRODUCT_CHANGED_MESSAGE } from "./price-margin-text";
 
 type Pg = { raw: (sql: string, bindings?: readonly unknown[]) => Promise<{ rows: Row[] }> };
 type Row = { updated_at: Date };

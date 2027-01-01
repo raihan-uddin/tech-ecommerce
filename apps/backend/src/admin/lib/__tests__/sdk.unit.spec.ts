@@ -9,13 +9,14 @@ import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-s
 import {
   belowMarginMessage,
   NEEDS_COST_VIEW,
+  PHOTOS_BUSY_MESSAGE,
   PRICE_LIST_CHANGED_MESSAGE,
   PRICE_TWICE,
+  PRODUCT_CHANGED_MESSAGE,
   PROMOTION_BUSY_MESSAGE,
   PROMOTION_CHANGED_MESSAGE,
   RULED_PRICE,
 } from "../../../lib/price-margin-text";
-import { PHOTOS_BUSY_MESSAGE, PRODUCT_CHANGED_MESSAGE } from "../../../lib/product-photo-text";
 import { specialPriceMessage } from "../../../lib/special-prices";
 import { errorText, isBelowMargin, isMarginRefusal, photosNotSaved } from "../sdk";
 
@@ -73,8 +74,12 @@ describe("prices below the minimum margin (issue 2435)", () => {
     const changed = photosNotSaved(sent(PRODUCT_CHANGED_MESSAGE));
     expect(changed?.en).toMatch(/Load the page again.*They disappear when you load the page again/);
     expect(changed?.bn).toMatch(/^[\u0980-\u09ff]/);
-    expect(photosNotSaved(sent(PHOTOS_BUSY_MESSAGE))).toEqual(errorText(sent(PHOTOS_BUSY_MESSAGE)));
     expect(errorText(sent(PRODUCT_CHANGED_MESSAGE)).bn).toMatch(/^[\u0980-\u09ff]/);
+  });
+
+  it("says in both languages that the product's photos are being changed (issue 2480)", () => {
+    expect(isMarginRefusal(sent(PHOTOS_BUSY_MESSAGE))).toBe(true);
+    expect(errorText(sent(PHOTOS_BUSY_MESSAGE)).bn).toMatch(/^কিছু সেভ হয়নি: .*আবার লোড করুন/);
   });
 
   it("leaves other refusals alone", () => {
