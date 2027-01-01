@@ -259,9 +259,9 @@ export const DETAILS = {
   specsHelp:
     "A name and its value, for example Resolution and 4MP. These rows come after the ones in the Specifications card; a row with the same name as one there is not shown twice.",
   rows: {
-    name: (n: number) => `Row ${n} name`,
-    value: (n: number) => `Row ${n} value`,
-    remove: (n: number) => `Remove row ${n}`,
+    name: (n: number) => `Spec row ${n} name`,
+    value: (n: number) => `Spec row ${n} value`,
+    remove: (n: number) => `Remove spec row ${n}`,
     namePlaceholder: "Name",
     valuePlaceholder: "Value",
     add: "Add row",

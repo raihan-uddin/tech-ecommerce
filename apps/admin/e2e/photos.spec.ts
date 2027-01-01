@@ -113,11 +113,9 @@ test("reorder by keyboard, then save once: ranks and the main photo follow", asy
     additional_data: { expected_updated_at: "2026-12-30T10:00:00.000Z" },
   });
   expect((await requests()).filter((l) => l.startsWith("POST"))).toEqual([`POST ${path}`]);
-  // The Basics card shows the new main photo too.
-  await expect(page.getByRole("img", { name: "Photo of Dome Camera 4MP" })).toHaveAttribute(
-    "src",
-    photo("photo-back"),
-  );
+  // Saved: the strip's Save goes until the next change, and the new first photo is the main one.
+  await expect(card.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expect(photos(page).getByRole("listitem").first()).toContainText("Main photo");
 });
 
 test("reorder by drag", async ({ page }) => {

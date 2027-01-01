@@ -452,8 +452,7 @@ export function DetailsCard() {
     );
     if (first === "features" || first === "key_specs") {
       lists[first].current?.querySelector<HTMLInputElement>("input")?.focus();
-    }
-    else if (first) document.getElementById(`details-${first}`)?.focus();
+    } else if (first) document.getElementById(`details-${first}`)?.focus();
     if (first) return;
     if (patch) mutation.mutate();
   }

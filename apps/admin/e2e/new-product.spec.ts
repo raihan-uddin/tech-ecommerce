@@ -95,7 +95,7 @@ test("Add product leads to a short form; Create as draft makes a ready draft and
 
   await expect(page).toHaveURL(`/catalogue/products/${MADE}?new=1`);
   await expect(page.getByRole("heading", { level: 1, name: "Dome Camera 4MP IR" })).toBeVisible();
-  await expect(page.getByText("Draft · SKU: DC-4MP-02")).toBeVisible();
+  await expect(page.locator("main header h1 + p")).toHaveText(/^Draft\s*SKU: DC-4MP-02$/);
   expect(await sent("/admin/products")).toEqual({
     title: "Dome Camera 4MP IR",
     description: "A 4 MP dome camera.",

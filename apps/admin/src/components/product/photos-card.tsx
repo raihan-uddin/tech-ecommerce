@@ -1,12 +1,7 @@
 "use client";
 
 import { Alert, Button, Checkbox, cx, Input, Modal } from "@technova/ui";
-import {
-  IconCamera,
-  IconChevronLeft,
-  IconChevronRight,
-  IconTrash,
-} from "@technova/ui/icons";
+import { IconCamera, IconChevronLeft, IconChevronRight, IconTrash } from "@technova/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useDeferredValue,

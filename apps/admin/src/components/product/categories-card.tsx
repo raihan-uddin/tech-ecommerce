@@ -77,7 +77,7 @@ export function CategoriesCard() {
               recentKey="product-categories"
               suggested={suggested}
               noMatch={T.noMatch}
-              helper={`${T.help} ${T.chosen(chosen.length)}`}
+              helper={T.help}
             />
           )}
         </QueryView>

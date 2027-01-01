@@ -380,12 +380,7 @@ function Tile({
   buttonRef: (button: HTMLButtonElement | null) => void;
 }) {
   return (
-    <StatTile
-      label={label}
-      value={value}
-      tone={unset ? "muted" : "normal"}
-      className={className}
-    >
+    <StatTile label={label} value={value} tone={unset ? "muted" : "normal"} className={className}>
       {change ? (
         <button
           ref={buttonRef}
