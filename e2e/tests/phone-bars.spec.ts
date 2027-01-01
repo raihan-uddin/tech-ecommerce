@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { addFromProductPage, newCustomer, signIn } from "./helpers.ts";
+import { addFromProductPage, expectRoomForBar, newCustomer, signIn } from "./helpers.ts";
 
 // The bars fixed at the bottom of a phone page never hide what gets the focus (issue 2507).
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
@@ -140,17 +140,7 @@ for (const [language, prefix, addToCart] of LANGUAGES) {
   });
 
   test(`the room kept for a bar is the bar's height (${language})`, async ({ page }) => {
-    /** Not less than the bar, and no more than a line of text over it. */
-    const roomFor = async (bar: Locator) => {
-      await expect(bar).toBeVisible();
-      const { y } = (await bar.boundingBox())!;
-      const height = page.viewportSize()!.height - y;
-      const room = await page.evaluate(() =>
-        parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
-      );
-      expect(room).toBeGreaterThanOrEqual(Math.floor(height));
-      expect(room).toBeLessThanOrEqual(height + 12);
-    };
+    const roomFor = (bar: Locator) => expectRoomForBar(page, bar);
     const size = (width: number) => page.setViewportSize({ width, height: 844 });
     await addFromProductPage(page, `${prefix}${PRODUCT}`, true, addToCart);
     await page.goto(`${prefix}${PRODUCT}`);

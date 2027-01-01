@@ -27,11 +27,18 @@
 }
 
 /* A bar fixed at the bottom covers that part of the page: nothing that is scrolled to, or gets the
-   focus, stops behind it (issue 2507). The heights are those of the bars; phone-bars.spec.ts
-   compares them. The bottom menu is hidden where one of the others is, so it comes first. */
+   focus, stops behind it (issue 2507). The heights are those of the bars; the browser tests
+   compare them (expectRoomForBar). The bottom menu comes first: the others replace its room. */
 @media (width < 48rem) {
   html:has([data-bottom-nav]) {
     scroll-padding-bottom: --spacing(16.25);
+  }
+  /* These two are above the menu: the room is for both. */
+  html:has([data-order-actions]) {
+    scroll-padding-bottom: --spacing(31.25);
+  }
+  html:has([data-builder-phone-bar]) {
+    scroll-padding-bottom: --spacing(32.25);
   }
   html:has([data-checkout-sticky]) {
     scroll-padding-bottom: --spacing(21);
