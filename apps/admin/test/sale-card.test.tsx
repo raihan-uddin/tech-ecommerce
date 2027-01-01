@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "./dom-setup.ts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductContext, type Rights } from "../src/components/product/context.ts";
@@ -248,7 +248,17 @@ describe("Sale card (review of PR 2412)", () => {
   it("the sale is not below the price now: the campaign's price is named", async () => {
     await withCampaign(4200, {}, 4400);
     expect(
-      screen.getByText(/not below the price now \(৳4,400\), so customers pay ৳4,200\./),
+      screen.getByText(/not below the price now \(৳4,400\)\. A campaign gives ৳4,200\./),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/so customers pay/)).toBeNull();
+  });
+
+  it("no Flash deal badge beside the campaign's price, only beside the sale's own", async () => {
+    const flash = { quantity: 3, sold_out: false };
+    await withCampaign(4200, { flash });
+    expect(screen.queryByText(/^Flash deal/)).toBeNull();
+    cleanup();
+    await withCampaign(4700, { flash });
+    expect(screen.getByText(/^Flash deal/)).toBeInTheDocument();
   });
 });

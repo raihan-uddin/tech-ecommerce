@@ -544,20 +544,22 @@ function Status({ sale: s, advice }: { sale: Sale; advice: "change" | "end" | nu
   // What customers pay now: this sale, or a campaign that is cheaper (issue 2437).
   const live = saleNow(s);
   const pay = live ? formatPrice(live.amount!) : paid;
+  // The line names the campaign's price: the own sale's badge beside it would be wrong.
+  const campaign = open.state === "current" && !!live && live.price_list_id !== open.price_list_id;
   const text =
     open.state === "upcoming"
       ? SALE.upcoming(amount, open.starts_at ? formatWhen(open.starts_at) : "", until)
       : open.flash?.sold_out
         ? SALE.soldOutNow(amount, pay, until)
         : !applies(open, s.paid_amount)
-          ? SALE.notBelow(amount, paid, pay, advice)
-          : live?.price_list_id === open.price_list_id
-            ? saleLine(s)
-            : SALE.campaignLower(saleLine(s)!, amount);
+          ? SALE.notBelow(amount, paid, live ? pay : null, advice)
+          : campaign
+            ? SALE.campaignLower(saleLine(s)!, amount)
+            : saleLine(s);
   return (
     <p className="flex flex-wrap items-center gap-2 text-body font-semibold text-fg-primary">
       {text}
-      {open.flash ? (
+      {open.flash && !campaign ? (
         <span className="rounded-full bg-status-warning-soft px-2 py-0.5 text-caption text-status-warning-text">
           {SALE.flashBadge}
           {open.flash.quantity ? ` · ${open.flash.quantity}` : ""}

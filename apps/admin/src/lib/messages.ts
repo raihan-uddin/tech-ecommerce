@@ -516,8 +516,16 @@ export const SALE = {
     until
       ? `Flash deal at ${amount} is sold out: customers pay ${pay}. It runs until ${until}.`
       : `Flash deal at ${amount} is sold out: customers pay ${pay}.`,
-  notBelow: (amount: string, paid: string, pay: string, advice: "change" | "end" | null) =>
-    `The sale price ${amount} is not below the price now (${paid}), so customers pay ${pay}.${
+  /** `campaign`: what a cheaper campaign gives, else null. */
+  notBelow: (
+    amount: string,
+    paid: string,
+    campaign: string | null,
+    advice: "change" | "end" | null,
+  ) =>
+    `The sale price ${amount} is not below the price now (${paid})${
+      campaign ? `. A campaign gives ${campaign}.` : `, so customers pay ${paid}.`
+    }${
       advice === "change"
         ? " Change the sale or end it."
         : advice === "end"
