@@ -22,6 +22,10 @@ class PhotosBusyError extends Error {
  *
  * Medusa's locking module (Redis), not a Postgres lock: that one keeps a database connection while
  * `job` needs others of the same pool. Redis away: no lock, and the change is refused.
+ *
+ * Always the last lock: a save of photos and prices has the variants' price lock first
+ * (`productMarginGuard`), and nothing in here takes another one. So two saves never wait for each
+ * other.
  */
 export const withPhotoLock = <T>(
   container: MedusaContainer,

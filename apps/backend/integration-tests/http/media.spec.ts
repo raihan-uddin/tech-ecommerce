@@ -9,6 +9,7 @@ import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { priceLockKey } from "../../src/lib/variant-price-lock";
 import { PHOTOS_BUSY_MESSAGE } from "../../src/lib/product-photo-lock";
 import { afterPhotoRead } from "../helpers/after-photo-read";
 import { staffUser } from "../helpers/staff";
@@ -597,6 +598,83 @@ medusaIntegrationTestRunner({
           expect(plain.status).toBe(200);
           expect((await beforeSave()).status).toBe(409);
           expect((await productImages(id)).urls).toEqual([A, d.url]);
+        });
+
+        describe("a product save that sends photos and prices takes both locks", () => {
+          let variant: string;
+          let owner: Record<string, string>;
+          const locking = () => getContainer().resolve(Modules.LOCKING);
+          const photoKey = () => `product-photos:${id}`;
+          /** Nobody holds them: each can be taken at once. */
+          const free = async (...keys: string[]) => {
+            for (const key of keys) await locking().execute(key, async () => {}, { timeout: 1 });
+          };
+          const save = (body: object): Promise<Answer> =>
+            api.post(
+              `/admin/products/${id}`,
+              {
+                variants: [{ id: variant, prices: [{ currency_code: "bdt", amount: 900 }] }],
+                ...body,
+              },
+              { headers: owner, ...ok },
+            );
+
+          beforeEach(async () => {
+            owner = (await staffUser(getContainer(), "owner")).headers;
+            const { data } = await api.get(`/admin/products/${id}?fields=variants.id`, {
+              headers: owner,
+            });
+            variant = data.product.variants[0].id;
+          });
+
+          it("a save that fails, or is refused for its version, gives both back", async () => {
+            const images = [{ url: C }];
+            const failed = await save({ images, additional_data: { brand_id: "brand_missing" } });
+            expect(failed.status).toBe(400);
+            await free(priceLockKey(variant), photoKey());
+            const expected_updated_at = "2020-01-01T00:00:00.000Z";
+            const old = await save({ images, additional_data: { expected_updated_at } });
+            expect([old.status, old.data.code]).toEqual([409, "product_changed"]);
+            await free(priceLockKey(variant), photoKey());
+            expect((await productImages(id)).urls).toEqual([A]);
+          });
+
+          it("the photos busy: refused, nothing saved, and the prices are free again", async () => {
+            await locking().execute(photoKey(), async () => {
+              const busy = await save({ title: "Renamed", images: [{ url: C }] });
+              expect([busy.status, busy.data.message]).toEqual([409, PHOTOS_BUSY_MESSAGE]);
+              await free(priceLockKey(variant));
+            });
+            const { data } = await api.get(`/admin/products/${id}?fields=title`, {
+              headers: owner,
+            });
+            expect(data.product.title).toBe("Busy Camera");
+          });
+
+          it("saves of photos, of prices and of both at once all come to an end", async () => {
+            const both = { images: [{ url: A }, { url: C }] };
+            const answers = await Promise.all([
+              save(both),
+              attach(b.id),
+              save({}),
+              api.post(
+                "/admin/products/batch",
+                {
+                  update: [
+                    {
+                      id,
+                      ...both,
+                      variants: [{ id: variant, prices: [{ currency_code: "bdt", amount: 800 }] }],
+                    },
+                  ],
+                },
+                { headers: owner, ...ok },
+              ),
+              attach(d.id),
+            ]);
+            expect(answers.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+            await free(priceLockKey(variant), photoKey());
+          });
         });
 
         it("another photo write that takes too long: 409 with the reason, nothing added", async () => {
