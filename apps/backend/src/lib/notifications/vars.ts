@@ -1,5 +1,5 @@
 import { formatPrice } from "../email/format";
-import { personName, withoutAddress } from "../email/typed-text";
+import { personName, unlinked, withoutAddress } from "../email/typed-text";
 import type {
   BackInStockData,
   OrderEmailData,
@@ -7,10 +7,11 @@ import type {
   ReviewRequestData,
 } from "../email/templates";
 
-// A name or number with a web address in it is left out of a message: these words stand for it.
+// For a name that the shop does not know, and for a name, courier or number with a web address in
+// it, which is left out of a message.
 const WORDS = {
-  en: { customer: "customer", product: "the product", courier: "the courier", number: "-" },
-  bn: { customer: "গ্রাহক", product: "পণ্যটি", courier: "কুরিয়ার", number: "-" },
+  en: { customer: "customer", courier: "the courier", number: "-" },
+  bn: { customer: "গ্রাহক", courier: "কুরিয়ার", number: "-" },
 };
 const wordsOf = (locale: string) => WORDS[locale === "bn" ? "bn" : "en"];
 
@@ -40,8 +41,8 @@ export function varsForOrder(data: OrderEmailData): Record<string, string> {
 
 export function varsForBackInStock(data: BackInStockData): Record<string, string> {
   return {
-    customer_name: "",
-    product_name: withoutAddress(data.product.title) ?? wordsOf(data.locale).product,
+    customer_name: wordsOf(data.locale).customer,
+    product_name: unlinked(data.product.title),
     product_url: data.product.url,
     price: data.product.price == null ? "" : formatPrice(data.product.price),
     store_name: data.store.name,
@@ -50,8 +51,8 @@ export function varsForBackInStock(data: BackInStockData): Record<string, string
 
 export function varsForPriceDrop(data: PriceDropData): Record<string, string> {
   return {
-    customer_name: "",
-    product_name: withoutAddress(data.product.title) ?? wordsOf(data.locale).product,
+    customer_name: wordsOf(data.locale).customer,
+    product_name: unlinked(data.product.title),
     product_url: data.product.url,
     price: formatPrice(data.product.price),
     alert_price: formatPrice(data.product.target),
@@ -64,7 +65,7 @@ export function varsForReviewRequest(data: ReviewRequestData): Record<string, st
   return {
     customer_name: personName(data.order.customer_name) ?? wordsOf(data.locale).customer,
     order_no: String(data.order.display_id),
-    product_name: withoutAddress(data.products[0]?.title) ?? wordsOf(data.locale).product,
+    product_name: unlinked(data.products[0]?.title ?? ""),
     review_url: data.products[0]?.url ?? "",
     store_name: data.store.name,
   };

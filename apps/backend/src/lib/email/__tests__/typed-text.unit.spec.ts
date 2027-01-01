@@ -61,7 +61,10 @@ describe("text typed elsewhere, in an email", () => {
       tracking_number: "",
     });
     const product = { title: "other.com", price: 1, url: "https://shop.test/p" };
-    expect(varsForBackInStock({ locale: "en", store, product }).product_name).toBe("the product");
+    expect(varsForBackInStock({ locale: "en", store, product })).toMatchObject({
+      customer_name: "customer",
+      product_name: "other. com",
+    });
     expect(
       varsForReviewRequest({
         locale: "bn",
@@ -69,7 +72,7 @@ describe("text typed elsewhere, in an email", () => {
         order: { display_id: 7, customer_name: "Asha" },
         products: [product],
       }),
-    ).toMatchObject({ customer_name: "Asha", product_name: "পণ্যটি" });
+    ).toMatchObject({ customer_name: "Asha", product_name: "other. com" });
   });
 
   it("the built-in emails make no link of it", () => {

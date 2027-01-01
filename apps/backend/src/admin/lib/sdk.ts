@@ -239,7 +239,7 @@ const KNOWN_BN: Record<string, string> = {
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
   // lib/parcel-link-text.ts
   [PARCEL_LINK_REFUSED]:
-    "কিছু সেভ হয়নি: এই ট্র্যাকিং লিংকটি এমন কোনো কুরিয়ারের ওয়েবসাইটের নয়, যার লিংক Settings → Business & legal → কুরিয়ার ট্যাবে সেভ করা আছে। লিংকের ঘরটি ফাঁকা রাখুন, অথবা মালিককে সেখানে কুরিয়ারের লিংক যোগ করতে বলুন।",
+    "কিছু সেভ হয়নি: এই ট্র্যাকিং লিংকটি https:// দিয়ে শুরু হয়নি, অথবা এটি এমন কোনো কুরিয়ারের ওয়েবসাইটের নয়, যার লিংক Settings → Business & legal → কুরিয়ার ট্যাবে সেভ করা আছে। লিংকটি ঠিক করুন, অথবা ঘরটি ফাঁকা রাখুন। কুরিয়ারের লিংক কি সেখানে এখনো সেভ করা নেই? মালিককে যোগ করতে বলুন।",
   [PARCEL_NUMBER_ADDRESS]:
     "কিছু সেভ হয়নি: ট্র্যাকিং নম্বরের ঘরে ওয়েব ঠিকানা দেওয়া যাবে না। শুধু নম্বরটি লিখুন।",
   [COURIER_NAME_ADDRESS]:
@@ -457,6 +457,10 @@ export function photosNotSaved(err: unknown): Text | null {
 export const isTaxRefusal = (err: unknown) =>
   [TAX_OWNER_ONLY, TAX_BUSY, CURRENCY_LIST_REFUSED].includes(errorMessage(err));
 
+/** The shop's name was refused (lib/shop-text-guard.ts); Settings → Store is Medusa's own form too. */
+export const isShopTextRefusal = (err: unknown) =>
+  /^Nothing was saved: “.+” .*The shop's name and showroom address/.test(errorMessage(err));
+
 /** The names as `namesOf` (src/lib/price-margin-guard.ts) lists them, "and 4 more" in বাংলা. */
 const namesBn = (names: string) => names.replace(/ and (\d+) more$/, " এবং আরও $1টি");
 
@@ -471,9 +475,9 @@ const taka = (amount: string) =>
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   // shopTextRefused in lib/notifications/gate.ts
   [
-    /^Nothing was saved: “(.+)” is not on the shop's own website\. The shop's name and address are in every email to customers, so a web address in them can only be the shop's own\. If you did not mean to write a web address, put a space after the full stop\.$/,
+    /^Nothing was saved: “(.+)” is not on the shop's own website\. The shop's name and showroom address are in every email to customers, so a web address in them can only be the shop's own\. If you did not mean to write a web address, put a space after the full stop\.$/,
     (address) =>
-      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। শপের নাম ও ঠিকানা গ্রাহকের প্রতিটি ইমেইলে যায়, তাই সেখানে শুধু শপের নিজের ওয়েব ঠিকানা দেওয়া যায়। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন।`,
+      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। শপের নাম ও শোরুমের ঠিকানা গ্রাহকের প্রতিটি ইমেইলে যায়, তাই সেখানে শুধু শপের নিজের ওয়েব ঠিকানা দেওয়া যায়। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন।`,
   ],
   // addressRefused in lib/notifications/gate.ts
   [
