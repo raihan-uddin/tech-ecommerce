@@ -165,7 +165,7 @@ describe("smoke_panel (deploy.sh)", () => {
       new URL("../../../infra/compose.prod.yaml", import.meta.url).pathname,
       "utf8",
     );
-    const admin = /\n  admin:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? "";
+    const admin = /\n {2}admin:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? "";
     expect(admin).toContain("profiles: [admin]");
     // Passed through unchanged, never a value of its own: the profiles stay the owner's switch.
     expect(admin).toMatch(/\n {6}COMPOSE_PROFILES: \$\{COMPOSE_PROFILES:-\}\n/);
