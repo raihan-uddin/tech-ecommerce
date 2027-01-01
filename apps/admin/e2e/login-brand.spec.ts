@@ -87,5 +87,5 @@ test("the API does not answer: the page works without the shop", async ({ page }
   await page.getByLabel("Email").fill("staff@example.com");
   await page.getByLabel("Password").fill("right-password");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
 });
