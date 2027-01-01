@@ -22,6 +22,8 @@ export const reviewRequestDays = templates.reviewRequestDays;
 export const reviewRequestSince = templates.reviewRequestSince;
 export const nextReviewRequestSince = templates.nextReviewRequestSince;
 export const otherAddresses = templates.otherAddresses;
+export const eventLabels: Record<string, { en: string; bn: string } | undefined> =
+  templates.EVENT_LABELS;
 export const otherAddressesIn = templates.otherAddressesIn;
 type Locale = import("@technova/clients/notifications", {
   with: { "resolution-mode": "import" },

@@ -7,6 +7,7 @@ import { renderContactEmail } from "../contact-message";
 import { placedAt, realOrderNumber } from "../order-number";
 import { adminAppUrl } from "../staff/admin-url";
 import {
+  orderAlertRecipients,
   storeInfo,
   type PaymentChecksRef,
   type StaffEntryRef,
@@ -15,15 +16,20 @@ import {
 import { shownReference } from "../payments/check-payments";
 import { GATEWAYS } from "../payments/gateways";
 import { stillOpen } from "../payments/payment-checks";
+import { settingsChange } from "../settings-notice";
 import { unfinishedBetween } from "../unfinished-orders";
 import {
+  renderAlertsStopped,
   renderPaymentChecks,
   renderProductRequests,
+  renderSettingsChanged,
   renderUnfinishedOrders,
+  STAFF_ALERTS_STOPPED,
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
   STAFF_PAYMENT_CHECKS,
   STAFF_PRODUCT_REQUESTS,
+  STAFF_SETTINGS_CHANGED,
   STAFF_UNFINISHED_ORDERS,
 } from "./templates";
 
@@ -127,13 +133,37 @@ async function paymentChecks(container: MedusaContainer, { check_ids }: Data): P
   });
 }
 
+async function settingsChanged(container: MedusaContainer, data: Data): Promise<Message> {
+  if (!data.since || !data.until) throw new Error("Email has no time window");
+  const change = await settingsChange(container, new Date(data.since), new Date(data.until));
+  if (!change) throw new NothingToTell();
+  const when = (l: "en" | "bn") =>
+    [...new Set([placedAt(change.first, l), placedAt(change.last, l)])].join(" – ");
+  return renderSettingsChanged({
+    store: await storeInfo(container, "en"),
+    who: change.who,
+    when: { en: when("en"), bn: when("bn") },
+    parts: change.parts,
+    url: adminAppUrl(process.env, "/settings/activity-log"),
+  });
+}
+
+/** Read again at each try: an address that is back on the list is not told. */
+async function alertsStopped(container: MedusaContainer, _: Data, to: string): Promise<Message> {
+  const list = await orderAlertRecipients(container);
+  if (list.some((e) => e.toLowerCase() === to.toLowerCase())) throw new NothingToTell();
+  return renderAlertsStopped({ store: await storeInfo(container, "en") });
+}
+
 export const STAFF_REQUEST_EMAILS: Record<
   string,
-  (container: MedusaContainer, data: Data) => Promise<Message>
+  (container: MedusaContainer, data: Data, to: string) => Promise<Message>
 > = {
   [STAFF_CONTACT_MESSAGE]: contactMessage,
   [STAFF_BUILDER_LEAD]: builderLead,
   [STAFF_PRODUCT_REQUESTS]: productRequests,
   [STAFF_UNFINISHED_ORDERS]: unfinishedOrders,
   [STAFF_PAYMENT_CHECKS]: paymentChecks,
+  [STAFF_SETTINGS_CHANGED]: settingsChanged,
+  [STAFF_ALERTS_STOPPED]: alertsStopped,
 };

@@ -1,0 +1,164 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
+import { sendSettingsNotices } from "../../src/jobs/settings-notice";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedStore } from "../../src/lib/seed-store";
+import { seedSettings } from "../../src/lib/settings/seed-settings";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
+import { loadAllClients } from "../helpers/clients";
+import { configureEmail, mockBrevo } from "../helpers/email";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+const [client] = loadAllClients();
+const later = (min: number) => new Date(Date.now() + min * 60_000);
+
+medusaIntegrationTestRunner({
+  env: { STOREFRONT_URL: "https://www.shop.example.test" }, // the admin link is built from it
+  testSuite: ({ api, getContainer }) => {
+    describe("the Owners hear about changed settings", () => {
+      let brevo: ReturnType<typeof mockBrevo>;
+      let settings: ShopSettingsModuleService;
+      let headers: Record<string, string>;
+      let OWNERS: string[];
+
+      const save = async (key: string, value: object) => {
+        const res = await api.post(
+          `/admin/settings/${key}`,
+          { value },
+          { headers, validateStatus: () => true },
+        );
+        expect([key, res.status, res.data.message]).toEqual([key, 200, undefined]);
+      };
+      const business = async (change: object) =>
+        save("business", { ...((await settings.getSetting("business")) as object), ...change });
+      /** `min` minutes go by: what happened so far is that much older. */
+      const pass = async (min: number) => {
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          transaction(
+            fn: (trx: { raw(sql: string): Promise<unknown> }) => Promise<void>,
+          ): Promise<void>;
+        };
+        await pg.transaction(async (trx) => {
+          const ago = `- interval '${min} minutes'`;
+          await trx.raw("set local session_replication_role = replica"); // the log is append-only
+          await trx.raw(`update audit_entry set created_at = created_at ${ago}`);
+          await trx.raw(
+            `update notification set created_at = created_at ${ago},
+               idempotency_key = idempotency_key || '-', -- it has the time in it
+               data = case when jsonb_exists(data, 'until') then jsonb_set(data, '{until}',
+                 to_jsonb(to_char(((data->>'until')::timestamptz ${ago}) at time zone 'UTC',
+                                  'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))) else data end`,
+          );
+        });
+      };
+      const run = async (min: number) => {
+        await pass(min);
+        return sendSettingsNotices(getContainer());
+      };
+      const to = () => brevo.sent.map((m) => m.to).sort();
+
+      beforeEach(async () => {
+        brevo = mockBrevo();
+        const container = getContainer();
+        await seedRoles(container);
+        await seedStore(container, client!);
+        await seedSettings(container, client!);
+        settings = container.resolve(SHOP_SETTINGS_MODULE);
+        await configureEmail(container);
+        const owners = [await staffUser(container, "owner"), await staffUser(container, "owner")];
+        OWNERS = owners.map((o) => o.user.email).sort();
+        headers = owners.find((o) => o.user.email === OWNERS[0])!.headers;
+        await staffUser(container, "manager");
+        await save("order_alerts", { emails: ["alerts@example.test", "kept@example.test"] });
+        await run(6); // told already
+        await pass(31);
+        brevo.sent.length = 0;
+      });
+      afterEach(() => jest.restoreAllMocks());
+
+      it("one email to each Owner about several saves, in both languages", async () => {
+        const old = (await settings.getSetting("business")) as { hotline: string };
+        await business({ hotline: "01711111111" });
+        await business({ hotline: "01722222222", whatsapp: "01733333333" });
+        await save("couriers", {
+          tracking_url_templates: { pathao: "https://pathao.example.test/{tracking_number}" },
+        });
+        const body = { en: "Secret words {order_no}", bn: "" };
+        await save("notifications", {
+          templates: { order_placed: { sms: { enabled: false, body } } },
+        });
+        // A save that is not about these parts is not told.
+        await business({ holiday_note: { en: "Closed on Friday", bn: "" } });
+
+        expect(await run(6)).toBe(2);
+        expect(to()).toEqual(OWNERS);
+        const { subject, text, html } = brevo.sent[0]!;
+        expect(subject).toBe("Shop settings were changed · শপের সেটিংস বদলানো হয়েছে");
+        for (const part of [
+          `Changed by: ${OWNERS[0]}`,
+          `Hotline: ${old.hotline} → 01722222222`,
+          `হটলাইন: ${old.hotline} → 01722222222`,
+          "Tracking link of Pathao: empty → https://pathao.example.test/{tracking_number}",
+          "Messages to customers and staff: Order placed",
+          "গ্রাহক ও স্টাফদের মেসেজ: অর্ডার গ্রহণ",
+          "https://admin.shop.example.test/app/settings/activity-log",
+        ]) {
+          expect(text).toContain(part);
+        }
+        expect(text).not.toMatch(/Secret words|01711111111|Closed on Friday/);
+        expect(html).not.toContain("<script");
+        expect(await run(1)).toBe(0);
+        expect(await run(60)).toBe(0);
+      });
+
+      it("waits for a pause, at most 15 minutes, and 30 minutes after the last one", async () => {
+        await business({ hotline: "01711111111" });
+        expect(await run(4)).toBe(0);
+        await business({ hotline: "01722222222" });
+        expect(await run(4)).toBe(0); // 8 minutes after the first save, 4 after the last
+        await business({ hotline: "01733333333" });
+        expect(await run(4)).toBe(0);
+        await business({ hotline: "01744444444" });
+        expect(await run(4)).toBe(2);
+        expect(brevo.sent[0]!.text).toContain("→ 01744444444");
+        await business({ hotline: "01755555555" });
+        expect(await run(20)).toBe(0);
+        expect(await run(11)).toBe(2);
+        expect(brevo.sent[2]!.text).toContain("Hotline: 01744444444 → 01755555555");
+      });
+
+      it("the order alert list: how many to the Owners; a removed address only hears that it ends", async () => {
+        await save("order_alerts", { emails: ["KEPT@example.test", "new@example.test"] });
+        expect(await run(4)).toBe(0);
+        expect(await run(2)).toBe(3);
+        expect(to()).toEqual(["alerts@example.test", ...OWNERS]);
+        const owner = brevo.sent.find((m) => m.to === OWNERS[0])!;
+        expect(owner.text).toContain("Order alert addresses: 1 added, 1 removed");
+        expect(owner.text).not.toMatch(/alerts@|kept@|new@/i);
+        const removed = brevo.sent.find((m) => m.to === "alerts@example.test")!;
+        expect(removed.text).toContain("taken off the list");
+        expect(removed.text).not.toMatch(/kept@|new@|-owner@|admin\./i);
+        // Once a day at most.
+        await save("order_alerts", { emails: ["kept@example.test", "alerts@example.test"] });
+        await save("order_alerts", { emails: ["kept@example.test"] });
+        expect(await run(31)).toBe(3); // the Owners, and new@example.test
+        expect(to().filter((a) => a === "alerts@example.test")).toHaveLength(1);
+      });
+
+      it("with the email service down the save is done; the email goes out later, if still true", async () => {
+        brevo.down = true;
+        await save("order_alerts", { emails: ["kept@example.test"] });
+        await run(6);
+        expect(brevo.sent).toEqual([]);
+        await save("order_alerts", { emails: ["kept@example.test", "alerts@example.test"] });
+        brevo.down = false;
+        await retryFailedEmails(getContainer(), later(11));
+        expect(to()).toEqual(OWNERS); // the removed address is back on the list
+      });
+    });
+  },
+});

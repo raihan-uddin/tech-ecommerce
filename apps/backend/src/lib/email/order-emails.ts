@@ -43,7 +43,9 @@ import type {
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
   STAFF_PRODUCT_REQUESTS,
+  STAFF_ALERTS_STOPPED,
   STAFF_PAYMENT_CHECKS,
+  STAFF_SETTINGS_CHANGED,
   STAFF_UNFINISHED_ORDERS,
   TemplateId,
 } from "./templates";
@@ -381,9 +383,16 @@ export type QueuedEmail = {
   | { template: TemplateId | typeof REVIEW_REQUEST; ref: EmailRef }
   | { template: typeof BACK_IN_STOCK; ref: StockAlertRef }
   | { template: typeof PRICE_DROP; ref: PriceAlertRef }
-  | { template: typeof STAFF_CONTACT_MESSAGE | typeof STAFF_BUILDER_LEAD; ref: StaffEntryRef }
   | {
-      template: typeof STAFF_PRODUCT_REQUESTS | typeof STAFF_UNFINISHED_ORDERS;
+      template:
+        typeof STAFF_CONTACT_MESSAGE | typeof STAFF_BUILDER_LEAD | typeof STAFF_ALERTS_STOPPED;
+      ref: StaffEntryRef;
+    }
+  | {
+      template:
+        | typeof STAFF_PRODUCT_REQUESTS
+        | typeof STAFF_UNFINISHED_ORDERS
+        | typeof STAFF_SETTINGS_CHANGED;
       ref: TimeWindowRef;
     }
   | { template: typeof STAFF_PAYMENT_CHECKS; ref: PaymentChecksRef }

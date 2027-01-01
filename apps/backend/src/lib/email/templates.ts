@@ -1278,6 +1278,81 @@ export function renderPaymentChecks(data: {
   );
 }
 
+/** To every active Owner: a setting that leads customers or the shop's order emails was changed. */
+export const STAFF_SETTINGS_CHANGED = "staff-settings-changed";
+/** To an address that was taken off the order alert list. */
+export const STAFF_ALERTS_STOPPED = "staff-order-alerts-stopped";
+
+type Pair = Record<Locale, string>;
+
+/** In both languages: nobody's language is saved for a staff account. */
+export function renderSettingsChanged(data: {
+  store: OrderEmailData["store"];
+  /** Sign-in emails; none = the shop's own software. */
+  who: string[];
+  when: Pair;
+  parts: { label: Pair; value: Pair }[];
+  url: string | null;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const words = {
+    en: {
+      heading: "Shop settings were changed",
+      body: "Did you not expect this? Then put the settings right, and change the password of the account below.",
+      who: "Changed by",
+      when: "Time",
+      link: "Open the activity log",
+      nobody: "The system",
+    },
+    bn: {
+      heading: "শপের সেটিংস বদলানো হয়েছে",
+      body: "এই পরিবর্তনের কথা আপনার জানা না থাকলে সেটিংসগুলো ঠিক করে দিন, আর নিচের অ্যাকাউন্টটির পাসওয়ার্ড বদলান।",
+      who: "কে বদলেছেন",
+      when: "সময়",
+      link: "অ্যাক্টিভিটি লগ খুলুন",
+      nobody: "সিস্টেম",
+    },
+  };
+  return render(
+    "en",
+    `${words.en.heading} · ${words.bn.heading}`,
+    (["en", "bn"] as const).flatMap((l): Block[] => [
+      { h: words[l].heading },
+      { p: words[l].body },
+      {
+        rows: [
+          [words[l].who, data.who.join(", ") || words[l].nobody],
+          [words[l].when, data.when[l]],
+          ...data.parts.map((p): [string, string] => [p.label[l], p.value[l]]),
+        ],
+      },
+      ...(data.url ? [{ link: { label: words[l].link, href: data.url } }] : []),
+    ]),
+    data.store,
+  );
+}
+
+/** Says only that the emails stop: not who gets them now, and nothing about an order. */
+export function renderAlertsStopped(data: {
+  store: OrderEmailData["store"];
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { name } = data.store;
+  return render(
+    "en",
+    `${name}: no more order emails to this address · এই ঠিকানায় আর অর্ডারের ইমেইল যাবে না`,
+    [
+      { h: "You no longer get the shop's order emails" },
+      {
+        p: `This email address was taken off the list of ${name} that gets an email about new orders and customer requests. If this is not right, ask the shop's Owner.`,
+      },
+      { h: "আপনি আর শপের অর্ডারের ইমেইল পাবেন না" },
+      {
+        p: `${name}-এর নতুন অর্ডার ও গ্রাহকের অনুরোধের ইমেইল যে তালিকার ঠিকানাগুলোতে যায়, সেখান থেকে এই ইমেইল ঠিকানাটি বাদ দেওয়া হয়েছে। এটি ঠিক না হলে শপের মালিককে জানান।`,
+      },
+    ],
+    data.store,
+  );
+}
+
 /** The queued back-in-stock email of a "notify me" sign-up (#496). Not an order template. */
 export const BACK_IN_STOCK = "back-in-stock";
 
@@ -1386,6 +1461,8 @@ export const RETRIED: readonly (readonly string[])[] = [
     STAFF_PRODUCT_REQUESTS,
     STAFF_UNFINISHED_ORDERS,
     STAFF_PAYMENT_CHECKS,
+    STAFF_SETTINGS_CHANGED,
+    STAFF_ALERTS_STOPPED,
   ],
   [BACK_IN_STOCK, PRICE_DROP],
   [REVIEW_REQUEST],

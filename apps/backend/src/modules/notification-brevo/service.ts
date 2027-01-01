@@ -199,7 +199,7 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
       : review
         ? renderReviewRequest(await reviewRequestData(appContainer, n.data as Partial<EmailRef>))
         : staff
-          ? await staff(appContainer, n.data ?? {})
+          ? await staff(appContainer, n.data ?? {}, n.to)
           : renderEmail(
               n.template as TemplateId,
               await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template),

@@ -128,6 +128,10 @@ function storable(v: unknown): Record<string, unknown> | null {
       _truncated: true,
       _size: json.length,
       head: json.slice(0, MAX_STORED_JSON).toWellFormed(),
+      // Names only; the email about a changed setting needs them (lib/settings-notice.ts).
+      ...(Array.isArray((masked as { _changed?: unknown })._changed) && {
+        _changed: (masked as { _changed: unknown })._changed,
+      }),
     };
   }
   return (typeof masked === "object" ? masked : { value: masked }) as Record<string, unknown>;
