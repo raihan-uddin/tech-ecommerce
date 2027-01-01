@@ -326,7 +326,8 @@ const products = [
     price_varies: false,
     call_for_price: false,
     stock_state: "in",
-    stock_total: 42,
+    // Selling locations only (the real overview): Agargaon 8 + WH 31; Repair does not sell.
+    stock_total: 39,
     stock_by_location: [
       at("sloc_a", "Agargaon", 8),
       at("sloc_w", "WH", 31),
@@ -422,6 +423,7 @@ const TABS = [
   "all",
   "published",
   "draft",
+  "in_stock",
   "low_stock",
   "out_of_stock",
   "stock_not_counted",
@@ -429,9 +431,13 @@ const TABS = [
   "missing_seo",
   "unique_content",
 ];
+// Only for roles with stock.view, as in the real route. "In stock" also lists products whose
+// stock is not counted, as the shop does (issue 2353, lead decision).
+const STOCK_TABS = ["in_stock", "low_stock", "out_of_stock"];
 const inTab = (p, tab) =>
   tab === "all" ||
   (tab === "published" || tab === "draft" ? p.status === tab : false) ||
+  (tab === "in_stock" && p.stock_state === "in") ||
   (tab === "low_stock" && p.stock_state === "low") ||
   (tab === "out_of_stock" && p.stock_state === "out") ||
   (tab === "unique_content" && p.content_status === "unique") ||
@@ -442,7 +448,7 @@ function overview(params) {
   const prices = me.permissions.includes("prices.view");
   const tab = params.get("tab") ?? "all";
   const also = (params.get("also") ?? "").split(",").filter(Boolean);
-  if (!stock && [tab, ...also].some((t) => t === "low_stock" || t === "out_of_stock")) {
+  if (!stock && [tab, ...also].some((t) => STOCK_TABS.includes(t))) {
     return [403, { message: "Your role does not allow this." }];
   }
   const q = (params.get("q") ?? "").trim().toLowerCase();
@@ -469,7 +475,7 @@ function overview(params) {
     if (!stock) for (const f of ["stock_state", "stock_total", "stock_by_location"]) delete row[f];
     return row;
   };
-  const tabs = TABS.filter((t) => stock || (t !== "low_stock" && t !== "out_of_stock"));
+  const tabs = TABS.filter((t) => stock || !STOCK_TABS.includes(t));
   return [
     200,
     {
