@@ -2,6 +2,8 @@
 
 [এই পেজটি বাংলায় পড়ুন](bn/02-stock.md)
 
+Do you take part in the trial of the new admin? The stock of one product is in [chapter 13](13-new-admin.md#stock). Everything else on this page stays in the old admin.
+
 The shop shows three stock states: **In stock**, **Low stock** and **Out of stock**. Customers can press **Notify me** on an out of stock product, and **Request this product** if you do not carry it. If you know when a sold out product comes back, the shop can show the date (see "Goods on the way" below).
 
 ## Weekly (or after any delivery of goods): the stock count

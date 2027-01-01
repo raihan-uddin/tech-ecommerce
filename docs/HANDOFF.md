@@ -83,7 +83,7 @@ Nothing here is released: `main` is ahead of v0.39.0 by PRs 2262 (builder, 27 De
 - **CMS:** the rest of #2028, #292 and a trial on staging with the real bucket; an own `CMS_REVALIDATE_SECRET` per installation.
 - **Security builder:** its storefront pages, the owner's answers about doors and #1988; then `docs/runbooks/security-builder.md`.
 - **A VAT rate:** enter none until the lead confirms it. VAT on top of prices stays refused while a rate is set.
-- **New admin (`apps/admin`, #375, #376):** the shell exists, it is not deployed; hosting is not designed yet.
+- **New admin (`apps/admin`, #375, #376):** its hosting exists (#2308, `panel.<domain>`, Compose profile `admin`) and stays off until the trial starts (#384). Trial steps and the check before everyone moves: `docs/runbooks/new-admin.md`; staff guide: `docs/staff-guide/13-new-admin.md`.
 - **Before TMEBD opens:** the server; the `age` step in the runbooks checked with the version installed there; the bucket's CORS tried; the default promises confirmed by the owner; then the catalogue load and **once** `import-page-content`.
 - **Product import on a live shop:** still not allowed, until the owner and the lead lift it together.
 - **Unchanged:** review request emails (#1760), `EDGE_STALE_PAGES` (`docs/runbooks/cache-purge.md`), the Google product feed (after the stock count).

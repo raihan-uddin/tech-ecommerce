@@ -2,6 +2,8 @@
 
 [এই পেজটি বাংলায় পড়ুন](bn/03-products.md)
 
+Do you take part in the trial of the new admin? [Chapter 13](13-new-admin.md) shows how to find, add and change products and prices there. This page is about the old admin.
+
 Where: **Products**. Open a product to see its page with several cards (boxes). Each of our cards has its own save button. Save one card before you go on to the next.
 
 Who can do what:

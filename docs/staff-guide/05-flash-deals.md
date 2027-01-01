@@ -28,7 +28,7 @@ A flash deal is a short sale with a start and an end. It shows on the home page 
 
 ## From the product screen (one product)
 
-In the new admin, open the product. The card **Sale** puts this one product on sale. A product with several variants has one **Sale** card for each variant. Owner and Manager can use it. A role that may change prices but not see the cost can only end or cancel a sale; other roles that may see prices can only look.
+In the new admin ([chapter 13](13-new-admin.md)), open the product. The card **Sale** puts this one product on sale. A product with several variants has one **Sale** card for each variant. Owner and Manager can use it. A role that may change prices but not see the cost can only end or cancel a sale; other roles that may see prices can only look.
 
 1. Choose **Price (৳)** or **% off** and type the sale price or the percentage (a whole number, 1 to 90). The card shows the other number as you type. The sale price is saved as shown.
 2. Fill in **Starts** and **Ends** (Bangladesh time).
