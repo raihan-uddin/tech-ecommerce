@@ -940,7 +940,7 @@ medusaIntegrationTestRunner({
           items: [expect.objectContaining({ quantity: 2, unit_price: 5000, total: 10000 })],
           subtotal: 10000,
           discount: 1000,
-          coupon: "SAVE10",
+          discounts: [{ code: "SAVE10", amount: 1000 }],
           shipping: deliveryFee,
           total: 9000 + deliveryFee,
         });
@@ -950,7 +950,7 @@ medusaIntegrationTestRunner({
           ["Delivery charge", deliveryFee, false],
           ["Total", 9000 + deliveryFee, true],
         ]);
-        expect(plainInvoice).toMatchObject({ subtotal: 10000, discount: 0, coupon: null });
+        expect(plainInvoice).toMatchObject({ subtotal: 10000, discount: 0, discounts: [] });
         expect(invoiceTotals(plainInvoice!, "en").map(([label]) => label)).toEqual([
           "Subtotal",
           "Delivery charge",
@@ -961,14 +961,71 @@ medusaIntegrationTestRunner({
         expect(email?.order).toMatchObject({
           items: [expect.objectContaining({ quantity: 2, total: 10000 })],
           subtotal: 10000,
-          discount: 1000,
-          coupon: "SAVE10",
+          discounts: [{ code: "SAVE10", amount: 1000 }],
           total: 9000 + deliveryFee,
         });
         expect(renderEmail("order-placed", email!).text).toContain("কুপন (SAVE10): − ৳1,000");
         const plainEmail = await buildOrderEmailData(container, plain.id, "en");
-        expect(plainEmail?.order).toMatchObject({ subtotal: 10000, discount: 0, coupon: null });
+        expect(plainEmail?.order).toMatchObject({ subtotal: 10000, discounts: [] });
         expect(renderEmail("order-placed", plainEmail!).text).not.toMatch(/Coupon|Discount/);
+      });
+
+      it("an automatic discount and a coupon have their own lines on invoice and email (issue 2045)", async () => {
+        await createCoupon("AUTO10", { is_automatic: true });
+        await createCoupon("SAVE500", { application_method: { type: "fixed", value: 500 } });
+        const papers = async (id: string) => {
+          const [invoice] = await buildInvoices(getContainer(), [id], "en");
+          const email = (await buildOrderEmailData(getContainer(), id, "en"))!;
+          return {
+            lines: invoiceTotals(invoice!, "en"),
+            text: renderEmail("order-placed", email).text,
+          };
+        };
+        const order = async (code?: string) => {
+          const cartId = await cartOf(5000);
+          if (code) expect((await apply(cartId, code)).status).toBe(200);
+          await chooseDelivery(cartId);
+          return papers((await placeCod(cartId)).id);
+        };
+
+        const both = await order("SAVE500");
+        const delivery = both.lines.find(([label]) => label === "Delivery charge")![1];
+        // Medusa takes the larger number first: ৳500, then 10 % of what is left.
+        expect(both.lines).toEqual([
+          ["Subtotal", 5000, false],
+          ["Discount", -450, false],
+          ["Coupon (SAVE500)", -500, false],
+          ["Delivery charge", delivery, false],
+          ["Total", 4050 + delivery, true],
+        ]);
+        expect(both.text).toMatch(/\nDiscount: − ৳450\nCoupon \(SAVE500\): − ৳500\n/);
+
+        const automatic = await order();
+        expect(automatic.lines.slice(0, 2)).toEqual([
+          ["Subtotal", 5000, false],
+          ["Discount", -500, false],
+        ]);
+        expect(automatic.text).not.toContain("Coupon");
+
+        // With a VAT rate the same amounts, and the VAT line. The coupon is kept with its VAT.
+        await createCoupon("VAT500", {
+          is_tax_inclusive: true,
+          application_method: { type: "fixed", value: 500 },
+        });
+        const tax = await api.post(
+          "/admin/settings/tax",
+          { value: { vat_rate_pct: 7.5, prices_include_tax: true } },
+          { headers: owner.headers, ...ok },
+        );
+        expect(tax.status).toBe(200);
+        expect((await order("VAT500")).lines).toEqual([
+          ["Subtotal", 5000, false],
+          ["Discount", -450, false],
+          ["Coupon (VAT500)", -500, false],
+          ["Delivery charge", delivery, false],
+          ["Total", expect.closeTo(4050 + delivery, 6), true],
+          ["VAT (7.5%, included in prices)", expect.any(Number), false],
+        ]);
       });
 
       it("free delivery is decided on the items after the coupon", async () => {

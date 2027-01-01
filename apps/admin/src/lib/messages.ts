@@ -41,6 +41,12 @@ export const SCREEN_STATES = {
 
 export type SignInError = keyof typeof SIGN_IN_ERRORS;
 
+/** The sign-in page (issue 2369). */
+export const LOGIN = {
+  title: "Sign in",
+  help: "Use the email your staff invite was sent to. Forgot your password? Ask the shop owner.",
+} as const;
+
 const KNOWN = new Set<string>(Object.values(SIGN_IN_ERRORS));
 
 export function signInError(code: string | undefined): string | null {
@@ -103,6 +109,7 @@ export const PRODUCT = {
       no_price: "No price",
       no_category: "No category",
       stock_not_counted: "Stock not counted (Managed inventory is off)",
+      needs_photo: "No photo, or the photo is marked for replacing",
     },
   },
   brand: {
@@ -125,6 +132,73 @@ export const PRODUCT = {
 export const NO_PERMISSIONS = {
   title: "No permissions yet",
   description: "Your role has no rights in this app yet. Ask the Owner.",
+} as const;
+
+// --- Add a new product (issue 2318) ---
+export const NEW_PRODUCT = {
+  pageTitle: "New product",
+  add: "Add product",
+  back: "Back to products",
+  intro:
+    "It is saved as a draft: customers do not see it until you publish it. Photos and specifications come next.",
+  details: "Product details",
+  name: "Name",
+  nameHelp: "As customers will see it, with the model, for example “Dome Camera 4MP IR”.",
+  nameRequired: "Enter a name.",
+  sku: "SKU",
+  skuHelp: "Your own code for this product. One product only: never use an old SKU again.",
+  skuRequired: "Enter the SKU.",
+  skuTaken: "Another product already has this SKU. Use a different one.",
+  brand: "Brand",
+  noBrand: "No brand",
+  category: "Category",
+  categoryHelp: "Where customers find it in the shop. You can add more categories later.",
+  categoryRequired: "Choose a category.",
+  choose: "Choose…",
+  priceTitle: "Price",
+  priceKind: "How customers see the price",
+  withPrice: "Price",
+  withPriceHelp: "Customers see this price and can order.",
+  callForPrice: "Call for price",
+  callForPriceHelp: "No price is shown; customers call or ask for a quote.",
+  price: "Cash price (Tk)",
+  priceHelp: "Whole taka, no decimals.",
+  priceRequired: "Enter the price.",
+  priceNotWhole: "Enter a whole number of taka above 0, without commas.",
+  priceTooHigh: (max: string) => `The price can be at most ${max} taka.`,
+  description: "Description (optional)",
+  create: "Create as draft",
+  creating: "Creating…",
+  cancel: "Cancel",
+  noCategories: "There are no categories yet. Make them in the current admin first.",
+  noChannel: {
+    title: "The shop has no sales channel",
+    body: "The product was not created. Tell our support.",
+  },
+  refused: {
+    title: "The shop did not accept this product",
+    body: "Nothing was created. The page address made from the name, or the brand, may not be accepted: check them and try again.",
+  },
+  unfinished: {
+    title: "Finish this product",
+    body: "The draft was created, but call for price is not switched on yet.",
+    noVariant:
+      "The draft was created, but call for price could not be switched on here. Open the product to finish it.",
+    retry: "Try again",
+    open: "Open the product",
+  },
+  already: {
+    title: "Already in the shop?",
+    help: "These products have a similar name or SKU. Open one to check it is not the same product.",
+    newTab: "(opens in a new tab)",
+  },
+  nextSteps: {
+    title: "Next steps",
+    intro: "The draft is saved. To put it on sale:",
+    photos: "Add photos",
+    publish: "Check and publish",
+    publishHelp: "Publishing names anything still missing before it goes live.",
+  },
 } as const;
 
 /** The product's specifications and its model, warranty and key specs (issue 2316). */
@@ -244,6 +318,18 @@ export const PRICES = {
   cardNeedsCash: "A card price needs a cash price first.",
   cardInvalid: (min: string, max: string) =>
     `Enter whole taka between ${min} and ${max}, or leave it empty.`,
+  // The card price saved with a new cash price (issue 2355, owner 1 Jan 2027).
+  cardFix: {
+    note: (card: string, min: string, max: string) =>
+      `The card price ${card} does not fit the new price: a card price lies between ${min} and ${max}. Change it here, and both are saved together.`,
+    label: "New card price (whole taka)",
+    invalid: (min: string, max: string) =>
+      `Enter whole taka between ${min} and ${max}, or remove the card price.`,
+    remove: "Remove the card price instead",
+    removed: "Removed when you save",
+    refused:
+      "The shop refused the card price with this price. Load the prices again, check both, and save.",
+  },
   costField: "Cost (whole taka)",
   costHelp: "What the shop paid for one. Only roles that may see costs see it.",
   costInvalid: "Enter a whole number of taka, 0 or more.",
@@ -365,7 +451,12 @@ export const PRODUCTS = {
     subcats: "Include sub-categories",
     stock: "Stock",
     stockAll: "Any stock",
-    stockOptions: { low: "Low stock", out: "Out of stock", not_counted: "Not counted" },
+    stockOptions: {
+      in: "In stock",
+      low: "Low stock",
+      out: "Out of stock",
+      not_counted: "Not counted",
+    },
     noPrice: "No price only",
     clear: "Clear filters",
   },
@@ -412,4 +503,133 @@ export const PRODUCTS = {
     page: "Page",
     showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
   },
+} as const;
+
+// --- Catalogue → Prices (issue 2319) ---
+
+/** Catalogue → Prices: the prices of many products on one screen (issue 2319). */
+export const PRICE_TABLE = {
+  title: "Prices",
+  intro:
+    "Change the prices of many products, then save them together. The price is what customers pay.",
+  readOnly: "Your role can see prices but not change them.",
+  filters: {
+    label: "Filter products",
+    search: "Search",
+    searchHelp: "Name, SKU or web address",
+    brand: "Brand",
+    brandAll: "All brands",
+    category: "Category",
+    categoryAll: "All categories",
+    subcats: "Include sub-categories",
+    noPrice: "No price only",
+    clear: "Clear filters",
+  },
+  columns: {
+    product: "Product",
+    sku: "SKU",
+    price: "Price (whole taka)",
+    callForPrice: "Call for price",
+    result: "Check",
+  },
+  priceLabel: (name: string) => `Price of ${name}`,
+  callForPriceLabel: (name: string) => `Call for price for ${name}`,
+  noPrice: "No price",
+  noSku: "—",
+  callForPriceOn: "Customers call for the price",
+  regionNote: "Customers pay “Price Bangladesh”. Saving a price removes it.",
+  openProduct: "Open the product page",
+  cardFix: {
+    note: (card: string, min: string, max: string) =>
+      `The card price ${card} does not fit this price: a card price lies between ${min} and ${max}. The new card price is saved with it.`,
+    label: "New card price",
+    labelFor: (name: string) => `New card price of ${name}`,
+    remove: "Remove the card price instead",
+    removeFor: (name: string) => `Remove the card price of ${name} instead`,
+    removed: "Removed when you save",
+  },
+  cfpOnWarning: "Switching it on deletes the cash price when you save.",
+  rowErrors: {
+    required: "Type a price, or switch call for price on.",
+    whole: "Whole taka above 0 only.",
+    too_high: (max: string) => `Too high: at most ${max}.`,
+    card: (min: string, max: string) =>
+      `Card price: whole taka from ${min} to ${max}, or remove it.`,
+  },
+  margin: (lowest: string) =>
+    `Below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
+  changed: "Changed",
+  saved: "Saved",
+  saving: "Saving…",
+  failed: {
+    forbidden: "Not saved: your role does not allow this.",
+    unavailable: "Not saved: the shop's server did not answer. Save again.",
+    invalid: "Not saved: the shop did not accept it. Check the price and call for price.",
+    error: "Not saved. Save again; if it keeps happening, tell our support.",
+    conflict: "Changed by someone else meanwhile: check the new price and save again.",
+    card: "Not saved: the shop refused the card price with this price. Check both on the product page.",
+  },
+  bar: {
+    label: "Unsaved changes",
+    count: (n: number) => (n === 1 ? "1 change" : `${n} changes`),
+    save: "Save",
+    discard: "Discard",
+    fix: (n: number) => (n === 1 ? "1 row needs a fix" : `${n} rows need a fix`),
+    limit: (max: number) => `The first ${max} are saved now; save again for the rest.`,
+    result: (saved: number, failed: number, skipped = 0, later = 0) =>
+      [
+        !saved && !failed
+          ? "Nothing saved."
+          : failed
+            ? `${saved} saved, ${failed} not saved.`
+            : `${saved} saved.`,
+        skipped ? `${skipped} skipped: ${skipped === 1 ? "it needs" : "they need"} a fix.` : "",
+        later ? `${later} left for the next save.` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+  },
+  confirm: {
+    title: "Save below the minimum margin?",
+    body: "These prices are below cost plus your shop's minimum margin:",
+    line: (name: string, price: string, lowest: string) =>
+      `${name}: ${price} (lowest that keeps it: ${lowest})`,
+    save: "Save anyway",
+    back: "Go back",
+  },
+  leave: "You have unsaved price changes. Leave without saving them?",
+  empty: {
+    title: "No products yet",
+    description: "Products appear here once they are added or imported.",
+  },
+  noMatch: {
+    title: "No products match these filters",
+    description: "Change the search or the filters, or clear them.",
+  },
+  paging: {
+    label: "Pages",
+    previous: "Previous page",
+    next: "Next page",
+    page: "Page",
+    showing: (from: string, to: string, total: string) => `Products ${from}–${to} of ${total}`,
+  },
+  close: "Close",
+  noPhoto: "No photo",
+} as const;
+
+// --- Product screen: Bangla version card (issue 2371) ---
+export const BANGLA = {
+  // Figma B06 "বাংলা version"; the Bangla word carries lang="bn".
+  titleBn: "বাংলা",
+  titleEn: "version",
+  help: "What customers see on the Bangla page. Brand and model names stay in English.",
+  name: "Name in Bangla",
+  description: "Description in Bangla",
+  summary: "Short summary in Bangla",
+  nameEmpty: "Empty: the Bangla page shows the English name.",
+  descriptionEmpty: "Empty: the Bangla page shows the English description.",
+  summaryHelp: "A few lines near the top of the Bangla page. Empty: no summary is shown.",
+  copyEnglish: "Copy English to start",
+  copyEnglishHelp: "Fills the empty name and description with the English text, to translate.",
+  unsaved: "Unsaved changes",
 } as const;

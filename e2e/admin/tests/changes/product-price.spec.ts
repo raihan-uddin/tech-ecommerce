@@ -116,3 +116,73 @@ test("Accounts: sees the price, cannot change it; a published product without a 
   await expect(page.getByLabel("New price (whole taka)")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save price" })).toHaveCount(0);
 });
+
+test("Owner: the card price changes with the price in one save when it no longer fits (1 Jan 2027)", async ({
+  browser,
+}) => {
+  const owner = await staffApi("owner");
+  const product = await createProduct(owner, {
+    sku: `E2E-CARD-${Date.now()}`,
+    manageInventory: false,
+  });
+  const variantId = product.variants[0]!.id;
+  const setPrices = async (amount: number, card: number) => {
+    await ok(
+      await owner.post(`/admin/products/${product.id}/variants/${variantId}`, {
+        data: { prices: [{ currency_code: "bdt", amount }] },
+      }),
+    );
+    await ok(
+      await owner.post(`/admin/variants/${variantId}/pricing`, {
+        data: { card_amount: card, call_for_price: false },
+      }),
+    );
+  };
+  const saved = async () => {
+    const { pricing } = await ok<{ pricing: { amount: number; card_amount: number | null } }>(
+      await owner.get(`/admin/variants/${variantId}/pricing`),
+    );
+    return { amount: pricing.amount, card: pricing.card_amount };
+  };
+  const page = await (await browser.newContext({ storageState: staffState("owner") })).newPage();
+  const input = page.getByLabel("New price (whole taka)");
+  const cardInput = page.getByLabel("New card price (whole taka)");
+  const save = page.getByRole("button", { name: "Save price" });
+
+  // A rise: cash 10000 → 10500 with card 10300. The card field comes up with the same 3 % markup.
+  await setPrices(10000, 10300);
+  await page.goto(`/app/products/${product.id}`, { waitUntil: "domcontentloaded" });
+  await input.fill("10500");
+  await expect(page.getByText(/The card price ৳10,300 does not fit the new price/)).toBeVisible();
+  await expect(page.getByText(/between ৳10,500 and ৳15,750/)).toBeVisible();
+  await expect(cardInput).toHaveValue("10815");
+  // Out of range: Save is off until it fits.
+  await cardInput.fill("10400");
+  await expect(page.getByText("Whole taka from ৳10,500 to ৳15,750 only")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await cardInput.fill("10815");
+  await save.click();
+  await expect(page.getByText("Price saved")).toBeVisible();
+  await expect.poll(saved).toEqual({ amount: 10500, card: 10815 });
+  await expect(cardInput).toHaveCount(0);
+
+  // A cut: cash 10000 → 5000 with card 12000: the suggestion 6000 keeps the 20 % markup.
+  await setPrices(10000, 12000);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await input.fill("5000");
+  await expect(cardInput).toHaveValue("6000");
+  await save.click();
+  await expect.poll(saved).toEqual({ amount: 5000, card: 6000 });
+
+  // A price that keeps the card price in range: no card field, the card price stays.
+  await input.fill("5500");
+  await expect(cardInput).toHaveCount(0);
+  await save.click();
+  await expect.poll(saved).toEqual({ amount: 5500, card: 6000 });
+
+  // The server refuses the price alone when the card price no longer fits.
+  const refused = await owner.post(`/admin/variants/${variantId}/shop-price`, {
+    data: { amount: 3000 },
+  });
+  expect(refused.status()).toBe(400);
+});
