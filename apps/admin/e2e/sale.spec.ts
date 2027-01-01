@@ -61,13 +61,14 @@ test("Manager puts it on sale in taka: the other value live, Save only when chan
   await expect(card(page).getByText("Not on sale.")).toBeVisible();
   await expect(card(page).getByRole("button", { name: "Save sale" })).toHaveCount(0);
   await card(page).getByLabel("Sale price (whole taka)").fill("18000");
-  await expect(card(page).getByText("Customers pay ৳18,500 now. 2.7% off")).toBeVisible();
+  await expect(card(page).getByText("Normal price ৳18,500. 2.7% off")).toBeVisible();
   await fillDates(page);
   await card(page).getByRole("button", { name: "Save sale" }).click();
   await expect(
     card(page).getByText("৳18,000 now, was ৳18,500 until 20 Jan 2099, 6:00 pm"),
   ).toBeVisible();
   await expect(card(page).getByRole("button", { name: "Save sale" })).toHaveCount(0);
+  await expect(card(page).getByText("Normal price ৳18,500.")).toBeVisible();
   // The cash tile says it too.
   await expect(page.getByRole("group", { name: "Prices" })).toContainText(
     "৳18,000 now, was ৳18,500 until 20 Jan 2099, 6:00 pm",
@@ -146,7 +147,7 @@ test("checks before sending: not below the price, dates in order", async ({ page
   await fillDates(page);
   await card(page).getByRole("button", { name: "Save sale" }).click();
   await expect(
-    card(page).getByText("The sale price must be lower than the price customers pay now."),
+    card(page).getByText("The sale price must be lower than the normal price."),
   ).toBeVisible();
   await card(page).getByLabel("Sale price (whole taka)").fill("18000");
   await card(page).getByLabel("Ends (Bangladesh time)").fill("2020-01-01T10:00");
@@ -180,16 +181,16 @@ async function saveSale(page: Page, amount: string) {
 const touch = (change: Record<string, unknown>) =>
   fetch(`${fake}/fake/sale/touch`, { method: "POST", body: JSON.stringify({ id: v1, ...change }) });
 
-test("a cash price save refreshes the card's price customers pay", async ({ page }) => {
+test("a cash price save refreshes the card's normal price", async ({ page }) => {
   await open(page, manager);
-  await expect(card(page).getByText("Customers pay ৳18,500 now.")).toBeVisible();
+  await expect(card(page).getByText("Normal price ৳18,500.")).toBeVisible();
   await page
     .getByRole("group", { name: "Prices" })
     .getByRole("button", { name: "Change cash price" })
     .click();
   await page.getByLabel("New cash price (whole taka)").fill("18,200");
   await page.keyboard.press("Enter");
-  await expect(card(page).getByText("Customers pay ৳18,200 now.")).toBeVisible();
+  await expect(card(page).getByText("Normal price ৳18,200.")).toBeVisible();
 });
 
 test("typing during a save is kept; Saved shows when nothing was typed", async ({ page }) => {

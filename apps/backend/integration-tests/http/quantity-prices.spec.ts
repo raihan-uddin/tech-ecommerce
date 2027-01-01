@@ -87,6 +87,112 @@ medusaIntegrationTestRunner({
         return res.data.cart;
       }
 
+      describe("a row saved again at the same quantities stays (issue 2436)", () => {
+        const row = (min_quantity: number, amount: number) => ({ min_quantity, amount });
+        /** Every price in the bulk list, with its upper limit. */
+        const stored = async () => {
+          const prices = await getContainer()
+            .resolve(Modules.PRICING)
+            .listPrices(
+              {},
+              { select: ["amount", "min_quantity", "max_quantity", "price_list_id"] },
+            );
+          return prices
+            .filter((p) => (p as { price_list_id?: string | null }).price_list_id)
+            .map((p) =>
+              [p.min_quantity, p.max_quantity, p.amount].map((n) =>
+                n === null ? null : Number(n),
+              ),
+            )
+            .sort((a, b) => Number(a[0]) - Number(b[0]));
+        };
+        const START = [
+          [5, 9, 2800],
+          [10, null, 2750],
+        ];
+
+        it.each([
+          ["the same rows, saved twice more", [TIERS, TIERS], START],
+          [
+            "only the amounts",
+            [[row(5, 2790), row(10, 2700)]],
+            [
+              [5, 9, 2790],
+              [10, null, 2700],
+            ],
+          ],
+          [
+            "one row of two",
+            [[row(5, 2800), row(10, 2700)]],
+            [
+              [5, 9, 2800],
+              [10, null, 2700],
+            ],
+          ],
+          ["the last row removed", [[row(5, 2800)]], [[5, null, 2800]]],
+          ["the first row removed", [[row(10, 2750)]], [[10, null, 2750]]],
+          [
+            "a row added between two",
+            [[row(5, 2800), row(8, 2770), row(10, 2750)]],
+            [
+              [5, 7, 2800],
+              [8, 9, 2770],
+              [10, null, 2750],
+            ],
+          ],
+        ])("%s", async (_, saves, expected) => {
+          const { headers } = await staffUser(getContainer(), "manager");
+          expect((await post({ tiers: TIERS }, headers)).status).toBe(200);
+          for (const tiers of saves) {
+            const res = await post({ tiers }, headers);
+            expect(res.status).toBe(200);
+            expect(res.data.quantity_prices.tiers).toEqual(tiers);
+          }
+          expect(await stored()).toEqual(expected);
+          const last = saves.at(-1)!.at(-1)!;
+          const cart = await cartWith(last.min_quantity);
+          expect(cart.items[0].unit_price).toBe(last.amount);
+        });
+
+        // One row changed, one removed, one added: every kind of write has to be undone.
+        const MIXED = { tiers: [row(5, 2600), row(20, 2500)] };
+
+        it.each([
+          ["every kind of change", MIXED],
+          ["only an amount", { tiers: [row(5, 2800), row(10, 2700)] }],
+        ])("a failed activity log entry puts the old rows back: %s", async (_, body) => {
+          const { headers } = await staffUser(getContainer(), "manager");
+          await post({ tiers: TIERS }, headers);
+          const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          const spy = jest
+            .spyOn(audit, "createAuditEntries")
+            .mockRejectedValueOnce(new Error("db down"));
+          try {
+            expect((await post(body, headers)).status).toBeGreaterThanOrEqual(500);
+          } finally {
+            spy.mockRestore();
+          }
+          expect(await stored()).toEqual(START);
+        });
+
+        it.each(["addPriceListPrices", "updatePriceListPrices", "softDeletePrices"] as const)(
+          "a failed price write (%s) keeps the old rows",
+          async (method) => {
+            const { headers } = await staffUser(getContainer(), "manager");
+            await post({ tiers: TIERS }, headers);
+            const pricing = getContainer().resolve(Modules.PRICING);
+            const spy = jest.spyOn(pricing, method).mockRejectedValueOnce(new Error("db down"));
+            try {
+              expect((await post(MIXED, headers)).status).toBeGreaterThanOrEqual(500);
+              expect(spy).toHaveBeenCalled();
+            } finally {
+              spy.mockRestore();
+            }
+            expect(await stored()).toEqual(START);
+          },
+        );
+      });
+
       it("staff set tiers; the store lists them; the cart charges them; audited", async () => {
         const container = getContainer();
         const manager = await staffUser(container, "manager");

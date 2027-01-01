@@ -521,7 +521,7 @@ function PriceTable({
   onDraft: (row: Row, next: Draft) => void;
 }) {
   return (
-    <div className={cx(CARD, "overflow-x-auto p-4")}>
+    <div className={cx(CARD, "relative overflow-x-auto p-4")}>
       <table className="w-full min-w-3xl border-separate border-spacing-0">
         <Head />
         <tbody>
@@ -749,7 +749,7 @@ function Photo({ src }: { src: string | null }) {
 
 function SkeletonTable() {
   return (
-    <div role="status" className={cx(CARD, "overflow-x-auto p-4")}>
+    <div role="status" className={cx(CARD, "relative overflow-x-auto p-4")}>
       <span className="sr-only">{SCREEN_STATES.loading}</span>
       <table aria-hidden className="w-full min-w-3xl border-separate border-spacing-0">
         <Head />

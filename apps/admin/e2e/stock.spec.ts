@@ -590,6 +590,8 @@ test("switched on, but the answer is lost: the stock is read again and shows it"
 }) => {
   await fakePost("/fake/stock", { manage_inventory: false });
   await open(page, manager);
+  // The card has read the stock before it changes below.
+  await expect(card(page).getByRole("button", { name: "Count stock" })).toBeVisible();
   // Written by the server, which then answers with an error.
   await fakePost("/fake/stock", { manage_inventory: true });
   await fakePost("/fake/answer", {
