@@ -351,7 +351,7 @@ test("a save never writes over a change made elsewhere, and sends only what staf
   expect(sent).toEqual({
     title: "Eid camera sale 2",
     description: "Eid camera sale 2",
-    expected_version: expect.stringMatching(/^[0-9a-f]{32}$/),
+    expected_version: expect.stringMatching(/^[0-9a-f]{32}\.[0-9a-f]{32}$/),
   });
   expect((await state()).lists.find((l) => l.id === EID)!.status).toBe("draft");
 });
@@ -415,6 +415,32 @@ test("two people save one campaign: the second one's save does not write over th
   await expect.poll(async () => (await now()).status).toBe("active");
   expect((await now()).metadata?.price_campaign).toMatchObject({ value: 10 });
   expect((await now()).title).toBe("Theirs again");
+});
+
+test("a colleague's prices that land while a save is refused are not written over by the retry", async ({
+  page,
+}) => {
+  const EID = "plist_01JG3Z8Q4W5E6R7T8Y9W0V0001";
+  const now = async () => (await state()).lists.find((l) => l.id === EID)!;
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page, manager, `/promotions/campaigns/${EID}`);
+  await page.getByRole("textbox", { name: "Percent off (1–90)" }).fill("10");
+  await expect(
+    page.getByRole("region", { name: "Live preview" }).getByText("1 product on sale"),
+  ).toBeVisible();
+  await page.route(`**/api/admin/price-lists/${EID}/campaign`, async (route) => {
+    await changeElsewhere(EID, { by_hand: 1 });
+    return route.fulfill({ status: 409, json: { message: "Another save is running" } });
+  });
+  const save = page.getByRole("button", { name: "Save campaign" });
+  await save.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Someone changed this campaign" }),
+  ).toContainText("switched off now");
+  await expect(save).toBeDisabled();
+  expect((await now()).status).toBe("draft");
+  expect((await now()).metadata?.price_campaign).toMatchObject({ value: 5 });
 });
 
 test("a refill that stops half way keeps the campaign Off until a save finishes", async ({
@@ -768,7 +794,7 @@ test("a coupon save that stopped part way is finished by the next one, not taken
   await changeCoupon(WELCOME, { code: "WELCOME20" });
   await save.click();
   // The minimum of this page landed before theirs: "nothing was saved" would not be true.
-  await expect(page.getByText(/Only part of your change was saved/)).toBeVisible();
+  await expect(page.getByText(/Part of it may be saved already/)).toBeVisible();
   expect((await now()).code).toBe("WELCOME20");
   await page.getByRole("button", { name: "Load it again" }).click();
   await expect(page.getByRole("textbox", { name: "Code" })).toHaveValue("WELCOME20");
@@ -857,7 +883,7 @@ test("a coupon someone else changes while it is being saved: the rest is not wri
   await page.getByRole("textbox", { name: "Minimum order (৳)" }).fill("9500");
   await theirsFirst(31);
   await save.click();
-  await expect(page.getByText(/Only part of your change was saved/)).toBeVisible();
+  await expect(page.getByText(/Part of it may be saved already/)).toBeVisible();
   expect((await now()).application_method.value).toBe(31);
   await shot(page, "coupon-changed-while-saving-1440");
 
@@ -875,7 +901,7 @@ test("a coupon write whose answer is lost counts as perhaps saved", async ({ pag
   const now = async (id = WELCOME) => (await state()).promotions.find((p) => p.id === id)!;
   const save = page.getByRole("button", { name: "Save coupon" });
   const percent = page.getByRole("textbox", { name: "Percent off (1–90)" });
-  const partly = page.getByText(/Only part of your change was saved/);
+  const partly = page.getByText(/Part of it may be saved already/);
   /** The server writes; the page gets no answer. */
   const loseAnswer = async (path: string) => {
     let lost = false;

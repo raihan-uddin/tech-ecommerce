@@ -336,8 +336,12 @@ export function promotionsRoute(req, url, body, who) {
   const { expected_version: expected, ...rest } = body ?? {};
   const owner = who.me.role === "owner";
   const sees = (k) => owner || (who.me.permissions ?? []).includes(k);
-  const version = () =>
-    versionOf(list ? { ...list, updated_at: undefined, claimed: undefined } : coupon());
+  const version = () => {
+    if (!list) return versionOf(coupon());
+    const { updated_at, claimed, products, by_hand, ...fields } = list;
+    void [updated_at, claimed];
+    return `${versionOf(fields)}.${versionOf([products, by_hand, fields.metadata?.price_campaign])}`;
+  };
   const mine = list ? sees("prices.view") && sees("cost.view") : coupon() && owner;
   if (!mine) return route(req, url, rest, who);
   if (expected && expected !== version()) return changed(list ? "price_list" : "promotion");
@@ -387,7 +391,8 @@ function route(req, url, body, { me, catalogue }) {
     if (!list) return notFound;
     if (!sub) {
       if (req.method === "POST") {
-        for (const k of ["title", "description", "status", "starts_at", "ends_at"]) {
+        // `by_hand`: prices changed in the old admin, for the e2e.
+        for (const k of ["title", "description", "status", "starts_at", "ends_at", "by_hand"]) {
           if (k in body) list[k] = body[k];
         }
         touch(list);

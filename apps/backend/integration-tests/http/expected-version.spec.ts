@@ -32,7 +32,7 @@ medusaIntegrationTestRunner({
       const from = (expected_version: string, body: object = {}) => ({ ...body, expected_version });
       const versionOf = async (path: string) => {
         const { data } = await get(path);
-        expect(data.version).toMatch(/^[0-9a-f]{32}$/);
+        expect(data.version).toMatch(/^[0-9a-f]{32}(\.[0-9a-f]{32})?$/);
         return data.version as string;
       };
       const pg = () =>
@@ -342,6 +342,18 @@ medusaIntegrationTestRunner({
           expect([late.status, late.data.code]).toEqual([409, "price_list_changed"]);
         });
 
+        it("the second part of its version is of the prices alone", async () => {
+          expect((await post(`${list}/campaign`, campaign())).status).toBe(200);
+          const [fields, prices] = (await versionOf(list)).split(".");
+          expect((await post(list, { title: "Renamed" })).status).toBe(200);
+          const renamed = (await versionOf(list)).split(".");
+          expect([renamed[0] === fields, renamed[1] === prices]).toEqual([false, true]);
+          const [row] = await rows();
+          expect((await post(`${list}/prices/batch`, { delete: [row!.id] })).status).toBe(200);
+          const fewer = (await versionOf(list)).split(".");
+          expect([fewer[0] === renamed[0], fewer[1] === prices]).toEqual([true, false]);
+        });
+
         it("a version is only compared for a role that gets one", async () => {
           const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
           const role = await rbac.createRoles({
@@ -391,7 +403,9 @@ medusaIntegrationTestRunner({
             const answer = await post(list, { title });
             expect([answer.status, Object.keys(answer.data)]).toEqual([200, ["price_list"]]);
           }
-          expect((await get(list, manager)).data.version).toMatch(/^[0-9a-f]{32}$/);
+          expect((await get(list, manager)).data.version).toMatch(
+            /^[0-9a-f]{32}(\.[0-9a-f]{32})?$/,
+          );
           const showroom = (await staffUser(container, "sales_showroom")).headers;
           const seen = await get(list, showroom);
           expect([seen.status, "version" in seen.data]).toEqual([200, false]);

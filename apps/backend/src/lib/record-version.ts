@@ -195,7 +195,9 @@ type PriceList = Record<string, unknown> & {
 
 /**
  * The list's fields, rules and prices. The prices a sold-out flash product gets back later count
- * like those in the list, so taking them out and putting them back is no change. Null: no such list.
+ * like those in the list, so taking them out and putting them back is no change. "fields.prices":
+ * after a lost answer the campaign page tells from the second part whether the prices changed
+ * (apps/admin/src/lib/versioned-write.ts). Null: no such list.
  */
 export async function priceListVersion(
   container: MedusaContainer,
@@ -233,7 +235,7 @@ export async function priceListVersion(
     p.rules ?? {},
     p.tiered === true,
   ];
-  return hash({
+  const fields = hash({
     own: [
       list.title,
       list.description,
@@ -246,8 +248,8 @@ export async function priceListVersion(
       Object.entries(list.metadata ?? {}).filter(([key]) => !NOT_EDITED.includes(key)),
     ),
     rules: unordered((list.price_list_rules ?? []).map((r) => [r?.attribute, r?.value])),
-    prices: unordered([...own, ...kept].map(line)),
   });
+  return `${fields}.${hash(unordered([...own, ...kept].map(line)))}`;
 }
 
 /** Adds `version` to a good answer. `read` runs just before the answer goes out. */

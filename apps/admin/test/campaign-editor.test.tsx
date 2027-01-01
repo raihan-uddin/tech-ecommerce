@@ -47,13 +47,20 @@ const flags = {
   marginOn: false,
   /** The next write to the list gets no answer, and is not saved (yet). */
   noAnswer: false,
+  /** The next write of this kind is refused: another save runs (409), or the role may not (403). */
+  refuse: null as { step: "list" | "fill"; status: number } | null,
+  /** The prices are saved, their answer lost. */
+  loseFill: false,
+  /** The next write's answer has no version: the server could not read it. */
+  dropVersion: false,
   /** No version in the answers: a role without cost.view, or an older server. */
   noVersion: false,
 };
 /** The prices in the list: part of its version, in no field the page reads. */
-let prices = 0;
+let prices = "at 5";
 /** As the server's (issue 2429): of what staff edit and the prices, not of `updated_at`. */
-const version = () => JSON.stringify([{ ...list, updated_at: null }, flash, prices]);
+const version = () =>
+  `${JSON.stringify([{ ...list, updated_at: null }, flash]).replaceAll(".", "_")}.${prices}`;
 /** Runs once just before the write with this number (from 1) gets to the server. */
 let before: { write: number; change: () => void } | null = null;
 let v = 0;
@@ -81,9 +88,20 @@ async function fakeFetch(path: string, init?: { method?: string; body?: unknown 
   if (expected !== undefined && expected !== version()) {
     throw new ApiError(409, null, "price_list_changed");
   }
+  if (write && one && flags.refuse?.step === (path.endsWith("/campaign") ? "fill" : "list")) {
+    const { status } = flags.refuse;
+    flags.refuse = null;
+    meanwhile?.();
+    meanwhile = null;
+    throw new ApiError(status);
+  }
   const answer = await answerOf(path, { method: init?.method ?? "GET", body });
   const read = !write && path === `/admin/price-lists/${list.id}`;
   const versioned = !flags.noVersion && one && (read || expected !== undefined);
+  if (write && one && flags.dropVersion) {
+    flags.dropVersion = false;
+    return answer;
+  }
   return versioned ? { ...answer, version: version() } : answer;
 }
 /** The version each write to the list was sent with. */
@@ -159,6 +177,11 @@ async function answerOf(
         include_below_margin: !!body.below_margin_reason,
       },
     };
+    prices = `at ${(body.campaign as { value: number }).value}`;
+    if (flags.loseFill) {
+      flags.loseFill = false;
+      throw new ApiError(504);
+    }
     return flags.fillWarn ? { warning: "x" } : {};
   }
   if (clean === `/admin/price-lists/${list.id}/flash-deal`) {
@@ -184,6 +207,8 @@ async function answerOf(
       }
       if (flags.loseAnswer) {
         flags.loseAnswer = false;
+        meanwhile?.();
+        meanwhile = null;
         throw new ApiError(503);
       }
     }
@@ -276,8 +301,11 @@ beforeEach(() => {
     marginOn: false,
     noVersion: false,
     noAnswer: false,
+    refuse: null,
+    loseFill: false,
+    dropVersion: false,
   });
-  prices = 0;
+  prices = "at 5";
   before = null;
   versions = [];
   others = [];
@@ -566,7 +594,7 @@ describe("follow-ups after the re-review (issue 2429)", () => {
 describe("two people on one campaign: the server's version check (issue 2429)", () => {
   const value = () => (list.metadata.price_campaign as { value: number }).value;
   const theirs = () => {
-    prices++; // prices changed by hand: no field of the form says so
+    prices += ", one by hand"; // prices changed by hand: no field of the form says so
     bump();
   };
 
@@ -706,5 +734,131 @@ describe("two people on one campaign: the server's version check (issue 2429)", 
     await go2();
     await screen.findByText(/Nothing was saved/);
     expect(flash).toMatchObject({ enabled: false, products: [{ quantity: 7 }] });
+  });
+
+  describe("after a save that failed", () => {
+    const held = async (text: RegExp, kept: number) => {
+      await screen.findByText(text);
+      expect(saveButton()).toBeDisabled();
+      expect(value()).toBe(kept);
+      expect(prices).toMatch(/one by hand/);
+    };
+
+    it("prices refused while theirs land: the retry does not write over them", async () => {
+      await loaded();
+      percent("10");
+      flags.refuse = { step: "fill", status: 409 };
+      meanwhile = theirs;
+      await go2();
+      await held(/while your save ran.*switched off now/, 5);
+    });
+
+    it("the first step refused while theirs land: nothing was saved", async () => {
+      await loaded();
+      percent("10");
+      flags.refuse = { step: "list", status: 409 };
+      meanwhile = theirs;
+      await go2();
+      await held(/Nothing was saved/, 5);
+      expect(list.status).toBe("active");
+    });
+
+    it("paused, the prices failed, theirs landed: not switched on over them", async () => {
+      await loaded();
+      percent("10");
+      flags.failFill = true;
+      meanwhile = theirs;
+      await go2();
+      await held(/Your save got no answer.*switched off now/, 5);
+      expect(list.status).toBe("draft");
+    });
+
+    it("a pause without an answer, and their prices: those are not this page's", async () => {
+      await loaded();
+      percent("10");
+      flags.loseAnswer = true;
+      meanwhile = theirs;
+      await go2();
+      await held(/while your save ran/, 5);
+    });
+
+    it("prices saved without an answer, switched off all along: saved", async () => {
+      list.status = "draft";
+      await loaded();
+      percent("10");
+      flags.loseFill = true;
+      await go2();
+      await screen.findByText("Campaign saved");
+      expect(value()).toBe(10);
+    });
+
+    it("prices saved without an answer, more steps to come: look before going on", async () => {
+      await loaded();
+      percent("10");
+      flags.loseFill = true;
+      await go2();
+      await screen.findByText(/Your new prices may be saved already, or someone else changed them/);
+      expect(saveButton()).toBeDisabled();
+    });
+
+    it("a new campaign's first save: theirs is seen too", async () => {
+      await newCampaign();
+      flags.refuse = { step: "fill", status: 409 };
+      meanwhile = theirs;
+      await go2();
+      await screen.findByText(/while your save ran/);
+      expect(saveButton()).toBeDisabled();
+      expect(list.metadata.price_campaign).toBeUndefined();
+    });
+
+    it("the Owner's reason is asked again", async () => {
+      flags.marginOn = true;
+      open(list.id, owner);
+      await screen.findByRole("textbox", { name: "Name" });
+      percent("10");
+      fireEvent.click(await screen.findByRole("checkbox", { name: /Include the products below/ }));
+      type("Reason", "Old stock");
+      flags.refuse = { step: "fill", status: 409 };
+      meanwhile = theirs;
+      await go2();
+      await held(/while your save ran/, 5);
+      expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("");
+    });
+
+    it.each([403, 409, 503])(
+      "a refused or lost pause (%i) is said, and it still runs",
+      async (s) => {
+        await loaded();
+        percent("10");
+        if (s === 503) flags.noAnswer = true;
+        else flags.refuse = { step: "list", status: s };
+        await go2();
+        await screen.findByText(/The campaign could not be saved/);
+        expect(screen.getByText(/· Running/)).toBeInTheDocument();
+        await go2();
+        await waitFor(() => expect([list.status, value()]).toEqual(["active", 10]));
+      },
+    );
+
+    it("a pause that landed without an answer: the page says that it is off", async () => {
+      await loaded();
+      percent("10");
+      flags.loseAnswer = true;
+      await go2();
+      await screen.findByText(/The campaign is switched off now: its new prices/);
+      expect(screen.queryByText(/could not be saved\. Nothing/)).toBeNull();
+    });
+
+    it("an answer without a version ends the save there; the retry finishes it", async () => {
+      await loaded();
+      percent("10");
+      flags.dropVersion = true;
+      await go2();
+      expect(calls).toHaveLength(1);
+      await screen.findByText(/The campaign is switched off now: its new prices/);
+      await go2();
+      await waitFor(() => expect([list.status, value()]).toEqual(["active", 10]));
+      expect(versions.every((v) => typeof v === "string")).toBe(true);
+    });
   });
 });

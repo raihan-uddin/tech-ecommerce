@@ -1669,6 +1669,9 @@ export const PROMOTIONS = {
     // Someone else changed it while this page's save was writing (issue 2429).
     staleDuring: (off: boolean) =>
       `Someone changed this campaign while your save ran, so the rest of your change was not saved. Part of it may be saved already${off ? ", and the campaign is switched off now" : ""}. Load it again, then make your change.`,
+    // The answer to this page's prices was lost: what is there may be theirs, or its own.
+    staleUnsure: (off: boolean) =>
+      `Your save got no answer, and this campaign's prices are not the ones you started from. Your new prices may be saved already, or someone else changed them${off ? ". The campaign is switched off now" : ""}. Load it again and check the prices before you save.`,
     loadAgain: "Load it again",
     savedCapCheck:
       "Saved, but the sold-out check could not run, so a sold-out product may be on sale at the deal price. The check runs again with the next order; check the flash deal on the Promotions page.",
@@ -1736,7 +1739,7 @@ export const PROMOTIONS = {
     stale:
       "Someone changed this coupon after you opened it. Nothing was saved. Load it again, then make your change.",
     stalePartly:
-      "Someone changed this coupon after you opened it. Only part of your change was saved. Load it again, check everything, then finish your change.",
+      "Someone changed this coupon after you opened it, so not all of your change was saved. Part of it may be saved already. Load it again, check everything, then finish your change.",
     belowMargin:
       "Not switched on: this coupon would sell products below cost plus your minimum margin. It was saved as it was. Make the discount smaller or the minimum order higher, or switch it on anyway with a reason.",
     anyway: "Switch on anyway",
