@@ -1052,10 +1052,10 @@ medusaIntegrationTestRunner({
         const [entry] = await container
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "settings.couriers.update" });
-        // The audit log strips query strings from URLs (#663 A1).
+        // The audit log leaves out what comes after the "?" of a URL (#663 A1), and says so.
         expect(entry).toMatchObject({
           actor_user_id: owner.user.id,
-          after: { tracking_url_templates: { pathao: "https://track.example.test/p" } },
+          after: { tracking_url_templates: { pathao: "https://track.example.test/p?…" } },
         });
       });
 
