@@ -328,8 +328,20 @@ const rightPassword = "right-password";
 // the card price within 1–1.5 × it, or bring one that fits (or null). All or nothing.
 function setShopPrice(v, body) {
   const bad = (message) => [400, { type: "invalid_data", message }];
-  const known = ["amount", "remove_region", "call_for_price", "card_amount"];
+  const known = ["amount", "remove_region", "call_for_price", "card_amount", "expected"];
   if (Object.keys(body).some((k) => !known.includes(k))) return bad("Unrecognized fields");
+  // `expected`: the prices the screen showed; changed meanwhile → 409, nothing saved (#2377).
+  if (body.expected) {
+    const now = {
+      shop_amount: v.cfp ? null : v.shop,
+      region_amount: v.cfp ? null : v.region,
+      card_amount: v.cfp ? null : v.card,
+      call_for_price: !!v.cfp,
+    };
+    if (Object.keys(now).some((k) => (body.expected[k] ?? null) !== now[k])) {
+      return [409, { type: "conflict", code: "price_changed", message: "changed meanwhile" }];
+    }
+  }
   const { amount, card_amount: sent } = body;
   if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_SHOP_PRICE) {
     return bad("The price must be a whole number of taka above 0.");

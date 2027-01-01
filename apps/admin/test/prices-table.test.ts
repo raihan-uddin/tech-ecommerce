@@ -324,8 +324,15 @@ describe("saveRow", () => {
     const out = await saveRow(cfp, { callForPrice: false, amount: 4500 }, fake);
     expect(out).toEqual({ ok: false, reason: "unavailable", pricing: cfp.pricing });
     expect(fake.calls.slice(1)).toEqual([
-      'POST /admin/variants/variant_1/shop-price {"amount":4500,"remove_region":true,"call_for_price":false}',
+      'POST /admin/variants/variant_1/shop-price {"amount":4500,"remove_region":true,"call_for_price":false,' +
+        '"expected":{"shop_amount":null,"region_amount":null,"card_amount":null,"call_for_price":true}}',
     ]);
+  });
+
+  it("sends the prices it was made from; a 409 from the server is a conflict (issue 2377)", async () => {
+    const fake = api({ post: { "shop-price": fail(409) } });
+    expect(await saveRow(row(), { amount: 5200 }, fake)).toMatchObject({ reason: "conflict" });
+    expect(fake.calls.at(-1)).toContain('"expected":{"shop_amount":');
   });
 
   it("a 400 on the price is the card rule only when the card price no longer fits", async () => {

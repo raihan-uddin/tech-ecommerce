@@ -694,6 +694,62 @@ medusaIntegrationTestRunner({
         expect(await entries()).toBe(before);
       });
 
+      it("issue 2377: a save from prices that changed meanwhile is refused with 409, nothing written", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = async () =>
+          (await audit.listAuditEntries({ entity_id: plainId, action: "price.update" })).length;
+        // Two tabs read the same prices.
+        const base = {
+          shop_amount: 4500,
+          region_amount: null,
+          card_amount: null,
+          call_for_price: false,
+        };
+        const first = await save({ amount: 5200, expected: base }, manager.headers, plainId);
+        expect(first.status).toBe(200);
+        expect(first.data.pricing).toMatchObject({ amount: 5200 });
+        const before = await entries();
+        // The second tab still has 4500 on screen.
+        const stale = await save({ amount: 4800, expected: base }, manager.headers, plainId);
+        expect(stale.status).toBe(409);
+        expect(stale.data).toMatchObject({
+          code: "price_changed",
+          message:
+            "The prices of this variant changed while you were editing. Load them again, check and save again.",
+        });
+        expect((await read(plainId, manager.headers)).data.pricing).toMatchObject({ amount: 5200 });
+        expect(await entries()).toBe(before);
+        // A card price set in between counts too.
+        const now = { ...base, shop_amount: 5200 };
+        expect(
+          (
+            await api.post(
+              `/admin/variants/${plainId}/pricing`,
+              { card_amount: 5500, call_for_price: false },
+              { headers: manager.headers, ...ok },
+            )
+          ).status,
+        ).toBe(200);
+        expect((await save({ amount: 5300, expected: now }, manager.headers, plainId)).status).toBe(
+          409,
+        );
+        // From the prices as they are: saved.
+        const fresh = await save(
+          { amount: 5300, expected: { ...now, card_amount: 5500 } },
+          manager.headers,
+          plainId,
+        );
+        expect(fresh.status).toBe(200);
+        expect(fresh.data.pricing).toMatchObject({ amount: 5300, card_amount: 5500 });
+        // Validation: the base has exactly these four fields.
+        expect(
+          (await save({ amount: 5300, expected: { shop_amount: 5300 } }, manager.headers, plainId))
+            .status,
+        ).toBe(400);
+      });
+
       it("issue 2377: /shop-price and /pricing wait for the variant's price lock", async () => {
         const container = getContainer();
         const manager = await staffUser(container, "manager");

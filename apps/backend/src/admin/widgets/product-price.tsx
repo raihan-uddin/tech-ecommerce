@@ -105,6 +105,17 @@ function VariantLine({
         amount: value,
         remove_region: removeRegionSent,
         ...(cardNeeded ? { card_amount: removeCard ? null : newCard } : {}),
+        // What this box showed: refused with 409 if another save changed it meanwhile (#2377).
+        ...(info
+          ? {
+              expected: {
+                shop_amount: shop,
+                region_amount: region,
+                card_amount: card,
+                call_for_price: info.call_for_price,
+              },
+            }
+          : {}),
       }),
     onSuccess: (res) => {
       toast.success(t({ en: "Price saved", bn: "দাম সেভ হয়েছে" }));

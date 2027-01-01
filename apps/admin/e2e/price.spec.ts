@@ -135,6 +135,7 @@ test("several variants: one row each, with title and SKU", async ({ page }) => {
   expect(await posted(`/admin/variants/${v2}/shop-price`)).toEqual({
     amount: 25000,
     remove_region: false,
+    expected: expect.objectContaining({ call_for_price: false }),
   });
   await shot(page, "variants");
 });

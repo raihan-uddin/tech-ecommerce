@@ -17,6 +17,7 @@ import {
   noPrice,
   paidAfterSave,
   parseTaka,
+  priceBase,
   pricingChanged,
   pricingPath,
   shopPricePath,
@@ -436,6 +437,7 @@ function CashForm({
               amount,
               remove_region: regionSent,
               ...cardBody(p, willPay(amount), card),
+              expected: priceBase(p),
             },
           }),
         )
@@ -642,6 +644,7 @@ function CallForPriceDialogs({
                     remove_region: false,
                     call_for_price: false,
                     ...cardBody(p, willPay(amount), card),
+                    expected: priceBase(p),
                   },
                 }),
               )
