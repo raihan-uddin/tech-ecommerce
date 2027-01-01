@@ -16,6 +16,8 @@ import {
   guardOf,
   marginFloor,
   MAX_TIERS,
+  otherListNotes,
+  ownListNote,
   parseQuantity,
   quantityPricesChanged,
   quantityPricesPath,
@@ -148,11 +150,33 @@ function VariantQuantityPrices({ variant, title }: { variant: Variant; title: st
 function ReadOnly({ title, data }: { title: string; data: QuantityPrices }) {
   return (
     <Card title={title}>
+      <ListNotes data={data} />
       <Prices base={data.amount} tiers={data.tiers} />
       <p className="text-body-sm text-fg-secondary">
         {data.restricted ? T.restricted : T.readOnly}
       </p>
     </Card>
+  );
+}
+
+/** Its own price list is off or limited; other bulk lists sell the variant too (issue 2442). */
+function ListNotes({ data }: { data: QuantityPrices }) {
+  const own = ownListNote(data);
+  const others = otherListNotes(data);
+  return (
+    <>
+      {own && !own.paid ? (
+        <Alert variant="warning" title={T.lists.offTitle}>
+          {own.text}
+        </Alert>
+      ) : null}
+      {own?.paid ? <p className="text-body-sm text-fg-primary">{own.text}</p> : null}
+      {others.map((text) => (
+        <p key={text} className="text-body-sm break-words text-fg-primary">
+          {text}
+        </p>
+      ))}
+    </>
   );
 }
 
@@ -344,6 +368,7 @@ function Editor({
       save={{ dirty, pending: mutation.isPending, onSave: () => go(false), saved, label: T.save }}
     >
       <p className="text-body-sm text-fg-secondary">{T.help}</p>
+      <ListNotes data={data} />
       {stale ? (
         <Alert
           variant="warning"

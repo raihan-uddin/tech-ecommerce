@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { MarginReason } from "../components/margin-reason";
 import { Help, PageHeader } from "../components/notices";
 import { parseTaka } from "../lib/catalogue";
+import { bulkListNotes, type BulkListInfo } from "../lib/bulk-list-notes";
 import { useLang } from "../lib/i18n";
 import { lowText } from "../lib/margin-guard-text";
 import { formatTaka } from "../lib/money";
@@ -20,6 +21,8 @@ type QuantityPrices = {
   tiers: Tier[];
   /** One is for a customer group or region only: shown, not changed here. */
   restricted?: boolean;
+  list?: BulkListInfo | null;
+  other_lists?: BulkListInfo[];
 };
 type Row = { quantity: string; amount: string };
 /** The parts of GET /admin/variants/:id/pricing the margin guard needs (`cost.view` only). */
@@ -137,6 +140,11 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
           <Text size="small" className="text-ui-fg-subtle">
             {t({ en: "Normal price (1 unit)", bn: "সাধারণ দাম (1টি)" })}: {formatTaka(saved.amount)}
           </Text>
+          {bulkListNotes(saved).map((note) => (
+            <Text key={note.en} size="small">
+              {t(note)}
+            </Text>
+          ))}
           {saved.restricted && (
             <Text size="small">
               {t({

@@ -1,4 +1,6 @@
 import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
+import { whenOf } from "./activity.ts";
+import { QUANTITY_PRICES } from "./messages.ts";
 import { parseTaka } from "./price.ts";
 
 /**
@@ -16,8 +18,49 @@ export type QuantityPrices = {
   amount: number | null;
   tiers: Tier[];
   restricted?: boolean;
+  /** The price list they are in, and other bulk lists that sell this variant too (issue 2442). */
+  list?: BulkListInfo | null;
+  other_lists?: BulkListInfo[];
+};
+export type BulkListInfo = {
+  title: string;
+  state: "on" | "off" | "ended";
+  /** Only a start that is still to come. */
+  starts_at: string | null;
+  ends_at: string | null;
+  groups: string[];
+  /** For some customers or a region only, and `groups` does not say which. */
+  limited: boolean;
 };
 export type QuantityPricesAnswer = { quantity_prices: QuantityPrices };
+
+const T = QUANTITY_PRICES.lists;
+
+/** For whom, and from or until when. */
+const termsOf = (l: BulkListInfo) =>
+  [
+    l.limited ? T.some : l.groups.length ? T.groups(l.groups) : T.everyone,
+    l.starts_at ? T.from(whenOf(l.starts_at)) : null,
+    l.ends_at ? T.until(whenOf(l.ends_at)) : T.noEnd,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+/** What the card says about its own price list: nothing when it sells to everyone without an end. */
+export function ownListNote({ list }: QuantityPrices): { paid: boolean; text: string } | null {
+  if (!list) return null;
+  if (list.state === "off") return { paid: false, text: T.off(list.title) };
+  if (list.state === "ended") {
+    return { paid: false, text: T.ended(list.title, whenOf(list.ends_at!)) };
+  }
+  return list.starts_at || list.ends_at || list.limited || list.groups.length
+    ? { paid: true, text: T.own(list.title, termsOf(list)) }
+    : null;
+}
+
+/** One line for each other bulk list with prices for this variant. */
+export const otherListNotes = (d: QuantityPrices): string[] =>
+  (d.other_lists ?? []).map((l) => T.other(l.title, termsOf(l)));
 
 export const quantityPricesPath = (variant: string) =>
   `/admin/variants/${variant}/quantity-prices` as const;

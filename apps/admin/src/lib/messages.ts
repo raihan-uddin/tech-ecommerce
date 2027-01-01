@@ -1970,6 +1970,24 @@ export const QUANTITY_PRICES = {
   staleBody: "The price of one piece and the rows may be old. What you typed stays. Try again.",
   retry: "Retry",
   readOnly: "Your role can see quantity prices but not change them.",
+  lists: {
+    offTitle: "Customers do not pay these prices",
+    off: (title: string) =>
+      `The price list of this card, “${title}”, is switched off. To switch it on, open it in the old admin under Price Lists and set its status to Active. Not sure? Ask the Owner or our support.`,
+    ended: (title: string, when: string) =>
+      `The price list of this card, “${title}”, ended on ${when}. To use the prices again, open it in the old admin under Price Lists and change its end date. Not sure? Ask the Owner or our support.`,
+    own: (title: string, terms: string) =>
+      `The prices in this card are in the price list “${title}”: ${terms}.`,
+    other: (title: string, terms: string) =>
+      `Another quantity price list has prices for this variant too: “${title}” (${terms}). They are not in this card. To see or change them, open that list in the old admin under Price Lists.`,
+    everyone: "for every customer",
+    some: "only for some customers or one region",
+    groups: (names: readonly string[]) =>
+      `only for the customer group${names.length > 1 ? "s" : ""} ${names.join(", ")}`,
+    from: (when: string) => `from ${when}`,
+    until: (when: string) => `until ${when}`,
+    noEnd: "no end date",
+  },
   restricted:
     "At least one of these prices is for one customer group or one region only, so they cannot be changed here. To keep that price, or if you are not sure which one it is, remove nothing and ask the Owner or our support. To remove it, in the old admin: open “Bulk pricing” under Price Lists and press “Edit prices” in the Products box. Press the small icon in the price cell of the variant, remove the row with its X and press “Save”, then save the page too. After that you can change the prices here again. Prices in this card are for every customer: do not type the price of one group here.",
 } as const;

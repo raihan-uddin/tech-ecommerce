@@ -11,26 +11,32 @@ import {
   quantityPricesEnabled,
   readVariantTiers,
   tierPrices,
+  variantBulkLists,
   type Tier,
 } from "../../../../../lib/quantity-prices";
-import { staffAccess } from "../../../../../lib/rbac/guard";
+import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { CURRENCY } from "../../../../../lib/seed-store";
 import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
 import { updateVariantQuantityPricesWorkflow } from "../../../../../workflows/pricing/update-variant-quantity-prices";
 
 /**
  * GET /admin/variants/:id/quantity-prices (`prices.view`, issue 905) → `{quantity_prices:
- * {enabled, amount, tiers: [{min_quantity, amount}], restricted}}`: the variant's single-unit price
+ * {enabled, amount, tiers: [{min_quantity, amount}], restricted, list, other_lists}}`: the variant's single-unit price
  * and its bulk prices in whole taka. A tier applies from its quantity up to the next tier. `enabled`
  * is the client's `features.quantityPrices`. `restricted`: one of them is for a customer group or a
- * region only (made in Medusa's own page), so they cannot be saved here.
+ * region only (made in Medusa's own page), so they cannot be saved here. `list`: the price list they
+ * are in (null before the first save), and `other_lists`: other bulk lists that sell this variant
+ * too, each `{title, state: on | off | ended, starts_at, ends_at, groups, limited}` (issue 2442);
+ * the names of customer groups need `customers.view`.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  const [enabled, { amount, tiers, restricted }] = await Promise.all([
+  const id = req.params.id!;
+  const [enabled, { amount, tiers, restricted }, lists] = await Promise.all([
     quantityPricesEnabled(),
-    readVariantTiers(req.scope, req.params.id!),
+    readVariantTiers(req.scope, id),
+    variantBulkLists(req.scope, id, can(staffAccess(req), "customers.view")),
   ]);
-  res.json({ quantity_prices: { enabled, amount, tiers, restricted } });
+  res.json({ quantity_prices: { enabled, amount, tiers, restricted, ...lists } });
 }
 
 const restricted = {

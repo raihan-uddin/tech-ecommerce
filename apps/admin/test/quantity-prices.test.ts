@@ -4,6 +4,8 @@ import {
   discountOf,
   guardOf,
   marginFloor,
+  otherListNotes,
+  ownListNote,
   parseQuantity,
   quantityPricesChanged,
   rowsOf,
@@ -99,5 +101,57 @@ describe("quantityPricesChanged: the 'changed meanwhile' check before a save", (
     expect(quantityPricesChanged(shown, [{ min_quantity: 5, amount: 18000 }])).toBe(false);
     expect(quantityPricesChanged(shown, [])).toBe(true);
     expect(quantityPricesChanged(shown, [{ min_quantity: 5, amount: 17900 }])).toBe(true);
+  });
+});
+
+describe("the card's price lists (issue 2442)", () => {
+  const list = {
+    title: "Bulk pricing",
+    state: "on" as "on" | "off" | "ended",
+    starts_at: null as string | null,
+    ends_at: null as string | null,
+    groups: [] as string[],
+    limited: false,
+  };
+  const ends_at = "2027-01-31T17:59:00.000Z";
+  const data = { enabled: true, amount: 100, tiers: [] };
+  const own = (more: Partial<typeof list>) => ownListNote({ ...data, list: { ...list, ...more } });
+
+  it("its own list: nothing when everyone pays its prices without an end", () => {
+    expect(ownListNote(data)).toBeNull();
+    expect(ownListNote({ ...data, list: null })).toBeNull();
+    expect(own({})).toBeNull();
+  });
+
+  it("its own list switched off, ended, or limited", () => {
+    expect(own({ state: "off" })).toMatchObject({
+      paid: false,
+      text: expect.stringContaining("“Bulk pricing”, is switched off"),
+    });
+    expect(own({ state: "ended", ends_at })).toMatchObject({
+      paid: false,
+      text: expect.stringContaining("ended on 31 Jan 2027, 23:59"),
+    });
+    expect(own({ groups: ["Dealers"], ends_at })).toEqual({
+      paid: true,
+      text: "The prices in this card are in the price list “Bulk pricing”: only for the customer group Dealers, until 31 Jan 2027, 23:59.",
+    });
+  });
+
+  it("the other lists: which, for whom, from and until when", () => {
+    const notes = otherListNotes({
+      ...data,
+      other_lists: [
+        { ...list, title: "Spring", starts_at: "2027-01-05T04:00:00.000Z", ends_at },
+        { ...list, title: "Trade", groups: ["Dealers", "Fitters"] },
+        { ...list, title: "Region", limited: true },
+      ],
+    });
+    expect(notes.map((n) => n.match(/“.*?\)/)![0])).toEqual([
+      "“Spring” (for every customer, from 5 Jan 2027, 10:00, until 31 Jan 2027, 23:59)",
+      "“Trade” (only for the customer groups Dealers, Fitters, no end date)",
+      "“Region” (only for some customers or one region, no end date)",
+    ]);
+    expect(otherListNotes(data)).toEqual([]);
   });
 });

@@ -163,7 +163,7 @@ const sellsAs = (l: BulkList) =>
  */
 async function bulkLists(
   container: MedusaContainer,
-): Promise<{ list: BulkList | undefined; extra: BulkList[] }> {
+): Promise<{ list: BulkList | undefined; extra: BulkList[]; others: BulkList[] }> {
   const now = Date.now();
   const all = (
     (await container.resolve(Modules.PRICING).listPriceLists(
@@ -191,12 +191,94 @@ async function bulkLists(
   const rank = (l: BulkList) =>
     l.status !== "active" ? 2 : l.starts_at || l.ends_at || l.rules_count ? 1 : 0;
   const [list, ...others] = all.sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : 1));
+  const extra = list?.rules_count
+    ? []
+    : others.filter((l) => !l.rules_count && sellsAs(l) === sellsAs(list!));
+  return { list, extra, others: others.filter((l) => !extra.includes(l)) };
+}
+
+/** A bulk price list as the card tells about it (issue 2442): whether, when and to whom it sells. */
+export type BulkListInfo = {
+  title: string;
+  state: "on" | "off" | "ended";
+  /** Only a start that is still to come. */
+  starts_at: string | null;
+  ends_at: string | null;
+  /** The customer groups it is for; empty: every customer, or see `limited`. */
+  groups: string[];
+  /** For some customers or a region only, and `groups` does not say which. */
+  limited: boolean;
+};
+
+const GROUP_RULE = "customer.groups.id";
+
+async function listInfo(
+  container: MedusaContainer,
+  list: BulkList,
+  seesGroups: boolean,
+  /** Every price it has for the variant is for one group or region. */
+  ruled = false,
+): Promise<BulkListInfo> {
+  const { data } = list.rules_count
+    ? await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+        entity: "price_list",
+        fields: ["price_list_rules.attribute", "price_list_rules.value"],
+        filters: { id: list.id },
+      })
+    : { data: [] };
+  const rules = ((data[0] as { price_list_rules?: unknown[] } | undefined)?.price_list_rules ??
+    []) as { attribute: string; value: unknown }[];
+  const ids = rules.filter((r) => r.attribute === GROUP_RULE).flatMap((r) => r.value as string[]);
+  const groups =
+    seesGroups && ids.length
+      ? await container
+          .resolve(Modules.CUSTOMER)
+          .listCustomerGroups({ id: ids }, { select: ["name"], take: null })
+      : [];
+  const iso = (d?: Date | string | null) => (d ? new Date(d).toISOString() : null);
   return {
-    list,
-    extra: list?.rules_count
-      ? []
-      : others.filter((l) => !l.rules_count && sellsAs(l) === sellsAs(list!)),
+    title: list.title ?? list.id,
+    state:
+      list.ends_at && new Date(list.ends_at).getTime() <= Date.now()
+        ? "ended"
+        : list.status === "active"
+          ? "on"
+          : "off",
+    starts_at: iso(list.starts_at),
+    ends_at: iso(list.ends_at),
+    groups: groups.map((g) => g.name).sort(),
+    limited: ruled || rules.some((r) => r.attribute !== GROUP_RULE) || groups.length < ids.length,
   };
+}
+
+/**
+ * The card's own list (null before the first save), and the other bulk lists that sell this
+ * variant, now or later. `seesGroups`: whether the reader may know the customer groups' names.
+ */
+export async function variantBulkLists(
+  container: MedusaContainer,
+  variantId: string,
+  seesGroups: boolean,
+) {
+  const [[variant], { list, others }] = await Promise.all([
+    variantPrices(container, [variantId]),
+    bulkLists(container),
+  ]);
+  const other_lists: BulkListInfo[] = [];
+  for (const l of others) {
+    const rows = (variant?.prices ?? []).filter(
+      (p) => p.price_list_id === l.id && p.currency_code === CURRENCY,
+    );
+    if (!rows.length) continue;
+    const info = await listInfo(
+      container,
+      l,
+      seesGroups,
+      rows.every((p) => p.rules_count),
+    );
+    if (info.state === "on") other_lists.push(info);
+  }
+  return { list: list ? await listInfo(container, list, seesGroups) : null, other_lists };
 }
 
 /** What staff see and edit on the variant page: the single-unit price and the saved tiers. */
