@@ -210,7 +210,27 @@ function madeRow(p) {
   };
 }
 /** Answers for made products and the SKU search; undefined lets the request go on. */
+// Brands and categories added from a New product picker (issue 2360); /log/reset drops them.
+const SEEDED = { brands: BRANDS.length, categories: CATEGORIES.length };
+
 function newProductRoute(req, url, body) {
+  if (req.method === "POST" && url.pathname === "/admin/brands") {
+    if (!me.permissions.includes("catalogue.edit")) return [403, { message: "no" }];
+    const brand = { id: madeId("brand", BRANDS.length + 1), name: body.name };
+    BRANDS.push(brand);
+    return [201, { brand }];
+  }
+  if (req.method === "POST" && url.pathname === "/admin/product-categories") {
+    if (!me.permissions.includes("catalogue.edit")) return [403, { message: "no" }];
+    const made = {
+      id: madeId("pcat", CATEGORIES.length + 1),
+      name: body.name,
+      parent_category_id: null,
+      is_active: false,
+    };
+    CATEGORIES.push(made);
+    return [200, { product_category: made }];
+  }
   if (req.method === "GET" && url.pathname === "/admin/shop-channel") {
     return [200, { sales_channel_id: SHOP_CHANNEL }];
   }
@@ -242,7 +262,7 @@ function newProductRoute(req, url, body) {
     const created = {
       id: madeId("prod", n),
       title: body.title,
-      handle: body.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      handle: body.handle ?? body.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
       status: body.status,
       description: body.description ?? null,
       thumbnail: null,
@@ -750,6 +770,8 @@ const server = createServer(async (req, res) => {
     resetPrices();
     pricesOn = false;
     priceCatalogue = freshPriceCatalogue();
+    BRANDS.length = SEEDED.brands;
+    CATEGORIES.length = SEEDED.categories;
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {

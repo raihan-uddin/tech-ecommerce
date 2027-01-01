@@ -17,6 +17,8 @@ export type NewProduct = {
   price: string;
   callForPrice: boolean;
   description: string;
+  /** The page address; empty lets the shop make one from the name. */
+  handle: string;
 };
 
 export const EMPTY: NewProduct = {
@@ -27,6 +29,7 @@ export const EMPTY: NewProduct = {
   price: "",
   callForPrice: false,
   description: "",
+  handle: "",
 };
 
 /** The overview's search finds a SKU by up to this many characters. */
@@ -116,6 +119,7 @@ export function newProductBody(form: NewProduct, salesChannelId: string) {
   const amount = form.callForPrice ? null : takaOf(form.price);
   return {
     title: form.title.trim(),
+    ...(form.handle.trim() ? { handle: form.handle.trim() } : {}),
     ...(form.description.trim() ? { description: form.description } : {}),
     status: "draft",
     sales_channels: [{ id: salesChannelId }],
@@ -166,3 +170,52 @@ export const matchPath = (q: string) =>
   `/admin/products-overview?tab=all&q=${encodeURIComponent(q)}&limit=${MATCH_LIMIT}` as const;
 
 export type Match = { id: string; title: string; status: string; skus?: string[] | null };
+
+// --- Suggestions from the name (issue 2360, slice 4) ---
+
+/** "Make from name": "Dome Camera 4MP IR" → "dome-camera-4mp-ir". Empty for a name without a-z/0-9. */
+export function handleFrom(title: string): string {
+  return title
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** A text's words, lower case, a plural "s" dropped: "Dome Cameras" → ["dome", "camera"]. */
+const words = (text: string) =>
+  (text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).map((w) =>
+    w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w,
+  );
+
+/** Whether every word of `name` is in `title`: "Acme Vision" in "Acme Vision Dome 4MP". */
+export function namedIn(name: string, title: string): boolean {
+  const have = new Set(words(title));
+  const need = words(name);
+  return need.length > 0 && need.every((w) => have.has(w));
+}
+
+/** Brands named in the product's name, longest name first ("Acme Vision" before "Acme"). */
+export function brandsNamedIn(title: string, brands: readonly { id: string; name: string }[]) {
+  return brands
+    .filter((b) => namedIn(b.name, title))
+    .sort((a, b) => b.name.length - a.name.length)
+    .slice(0, 3)
+    .map((b) => b.id);
+}
+
+/**
+ * Categories whose own name (the last part of "Security › Cameras › Dome") is in the product's
+ * name, deepest first.
+ */
+export function categoriesNamedIn(
+  title: string,
+  options: readonly { id: string; label: string }[],
+) {
+  const depth = (label: string) => label.split(" › ").length;
+  return options
+    .filter((o) => namedIn(o.label.split(" › ").at(-1) ?? "", title))
+    .sort((a, b) => depth(b.label) - depth(a.label))
+    .slice(0, 5)
+    .map((o) => o.id);
+}

@@ -29,8 +29,9 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/me/permissions" },
   // Products list and its filters (R1-6, R1-7).
   { methods: ["GET"], path: "/admin/products-overview" },
-  { methods: ["GET"], path: "/admin/brands" },
-  { methods: ["GET"], path: "/admin/product-categories" },
+  // POST: a brand or category added from a New product picker (issue 2360): `catalogue.edit`.
+  { methods: ["GET", "POST"], path: "/admin/brands" },
+  { methods: ["GET", "POST"], path: "/admin/product-categories" },
   // A new product (R1-14): the sales channel the shop sells through.
   { methods: ["GET"], path: "/admin/shop-channel" },
   // Product screen: basics, a new product, specifications (R1-8, R1-11).

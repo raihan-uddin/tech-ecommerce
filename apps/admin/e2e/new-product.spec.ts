@@ -63,14 +63,20 @@ async function shot(page: Page, name: string) {
   if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
 }
 
+/** Type into a picker (Combobox) and click the suggestion. */
+async function pick(page: Page, label: string, typed: string, option: RegExp) {
+  await page.getByRole("combobox", { name: label }).fill(typed);
+  await page.getByRole("option", { name: option }).click();
+}
+
 async function fill(
   page: Page,
   values: { name?: string; sku?: string; price?: string; description?: string } = {},
 ) {
   await page.getByLabel("Name").fill(values.name ?? "Dome Camera 4MP IR");
   await page.getByLabel("SKU").fill(values.sku ?? "DC-4MP-02");
-  await page.getByLabel("Brand").selectOption({ label: "Acme Vision" });
-  await page.getByLabel("Category").selectOption({ label: "Security › Cameras › Dome" });
+  await pick(page, "Brand", "Acme Vision", /^Acme Vision/);
+  await pick(page, "Category", "Dome", /^Security › Cameras › Dome/);
   if (values.price !== "") await page.getByLabel("Cash price (Tk)").fill(values.price ?? "4500");
   if (values.description) await page.getByLabel("Description (optional)").fill(values.description);
 }
@@ -404,5 +410,82 @@ test("already in the shop: fits at 1440 and 390", async ({ page }) => {
     );
     expect(overflow, String(width)).toBe(false);
     await shot(page, `new-product-already-${width}`);
+  }
+});
+
+// Issue 2360, slice 4: B06 card style, pickers that suggest and create, address from the name.
+test("pickers suggest the brand and category named in the name", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/catalogue/products/new");
+  await page.getByLabel("Name").fill("Bolt Networks Dome Camera 4MP");
+  await page.getByRole("combobox", { name: "Brand" }).focus();
+  await expect(page.getByRole("option").first()).toHaveText("Bolt Networks");
+  await page.getByRole("combobox", { name: "Category" }).focus();
+  await expect(page.getByRole("option").nth(0)).toHaveText("Security › Cameras › Dome");
+  await expect(page.getByRole("option").nth(1)).toHaveText("Security › Cameras");
+  await shot(page, "new-product-suggest-1440");
+});
+
+test("a missing brand and category are added from their pickers and used", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/catalogue/products/new");
+  await page.getByLabel("Name").fill("Nova Thermal 2MP");
+  await page.getByLabel("SKU").fill("NV-T2");
+  await page.getByRole("combobox", { name: "Brand" }).fill("Nova Optics");
+  await page.getByRole("option", { name: "Create “Nova Optics”" }).click();
+  await expect(page.getByText("Brand “Nova Optics” added.")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Brand" })).toHaveValue("Nova Optics");
+  expect(await sent("/admin/brands")).toEqual({ name: "Nova Optics" });
+
+  await page.getByRole("combobox", { name: "Category" }).fill("Thermal");
+  await page.getByRole("option", { name: "Create “Thermal”" }).click();
+  await expect(page.getByText(/Category “Thermal” added\. It stays hidden/)).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Category" })).toHaveValue("Thermal");
+  expect(await sent("/admin/product-categories")).toEqual({ name: "Thermal" });
+
+  await page.getByLabel("Cash price (Tk)").fill("9000");
+  await create(page);
+  await expect(page).toHaveURL(`/catalogue/products/${MADE}?new=1`);
+  expect(await sent("/admin/products")).toMatchObject({
+    categories: [{ id: "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1N05" }],
+    additional_data: { brand_id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1N04" },
+  });
+});
+
+test("Make from name fills the page address, which goes with the create", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/catalogue/products/new");
+  const address = page.getByLabel("Page address (optional)");
+  const make = page.getByRole("button", { name: "Make from name" });
+  await expect(make).toBeDisabled();
+  await fill(page);
+  await expect(address).toHaveAttribute("placeholder", "dome-camera-4mp-ir");
+  await make.click();
+  await expect(address).toHaveValue("dome-camera-4mp-ir");
+  await expect(make).toBeDisabled();
+  await address.fill("dome-4mp");
+  await create(page);
+  await expect(page).toHaveURL(`/catalogue/products/${MADE}?new=1`);
+  expect(await sent("/admin/products")).toMatchObject({ handle: "dome-4mp" });
+});
+
+test("B06 layout for both sizes: no sideways scroll at 1440, 768 and 390", async ({ page }) => {
+  await signIn(page);
+  for (const [width, height] of [
+    [1440, 960],
+    [768, 1024],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/catalogue/products/new");
+    await fill(page);
+    // The name typed last is what "Already in the shop?" searches.
+    await page.getByLabel("Name").fill("Acme Dome");
+    await expect(page.getByRole("region", { name: "Already in the shop?" })).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(overflow, String(width)).toBe(false);
+    await shot(page, `new-product-b-${width}`);
   }
 });

@@ -2,15 +2,19 @@ import { describe, expect, it } from "vitest";
 import matrix from "../../../packages/permissions/default-matrix.json" with { type: "json" };
 import { allowedRoute } from "../src/lib/admin-api.ts";
 import {
+  brandsNamedIn,
   canCreateProducts,
+  categoriesNamedIn,
   CREATE_PATH,
   createdPath,
   EMPTY,
+  handleFrom,
   MATCH_LIMIT,
   matchPath,
   matchQuery,
   newProductBody,
   newProductErrors,
+  namedIn,
   SKU_PAGES,
   skuInUse,
   skuSearchPath,
@@ -203,5 +207,46 @@ describe("already in the shop (issue 2368)", () => {
     );
     expect(MATCH_LIMIT).toBe(5);
     expect(allowedRoute("GET", path.split("?")[0]!)).not.toBeNull();
+  });
+});
+
+// Issue 2360, slice 4: suggestions from the name, and the page address.
+describe("New product suggestions", () => {
+  it("makes a page address from the name", () => {
+    expect(handleFrom(" Dome Camera 4MP IR ")).toBe("dome-camera-4mp-ir");
+    expect(handleFrom("TP-Link Archer AX55 (AX3000)")).toBe("tp-link-archer-ax55-ax3000");
+    expect(handleFrom("Café 2K")).toBe("cafe-2k");
+    expect(handleFrom("ডোম ক্যামেরা")).toBe("");
+  });
+
+  it("sends the address only when one is typed", () => {
+    expect(newProductBody(valid, "sc_1")).not.toHaveProperty("handle");
+    expect(newProductBody({ ...valid, handle: " dome-4mp " }, "sc_1")).toMatchObject({
+      handle: "dome-4mp",
+    });
+  });
+
+  it("finds a name's words in the title, plural or not", () => {
+    expect(namedIn("Acme Vision", "Acme Vision Dome 4MP")).toBe(true);
+    expect(namedIn("Cameras", "Dome Camera 4MP")).toBe(true);
+    expect(namedIn("Acme Vision", "Acme Dome")).toBe(false);
+    expect(namedIn("", "Acme")).toBe(false);
+  });
+
+  it("suggests brands and categories named in the title, the most specific first", () => {
+    const brands = [
+      { id: "a", name: "Acme" },
+      { id: "av", name: "Acme Vision" },
+      { id: "b", name: "Bolt" },
+    ];
+    expect(brandsNamedIn("Acme Vision Dome 4MP", brands)).toEqual(["av", "a"]);
+    expect(brandsNamedIn("Dome 4MP", brands)).toEqual([]);
+    const cats = [
+      { id: "s", label: "Security" },
+      { id: "c", label: "Security › Cameras" },
+      { id: "d", label: "Security › Cameras › Dome" },
+      { id: "n", label: "Networking" },
+    ];
+    expect(categoriesNamedIn("Acme Dome Camera 4MP", cats)).toEqual(["d", "c"]);
   });
 });

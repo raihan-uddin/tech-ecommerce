@@ -151,7 +151,18 @@ export const NEW_PRODUCT = {
   skuTaken: "Another product already has this SKU. Use a different one.",
   brand: "Brand",
   noBrand: "No brand",
+  brandPlaceholder: "Type to find or add a brand",
+  brandHelp: "Optional. A brand named in the name is suggested first.",
+  brandCreated: (name: string) => `Brand “${name}” added.`,
   category: "Category",
+  categoryPlaceholder: "Type to find or add a category",
+  categoryCreated: (name: string) =>
+    `Category “${name}” added. It stays hidden in the shop until it is switched on under Categories.`,
+  addFailed: "It could not be added. Try again, or choose one from the list.",
+  handle: "Page address (optional)",
+  handleHelp:
+    "The end of the product page's web address. Left empty, the shop makes it from the name.",
+  makeFromName: "Make from name",
   categoryHelp: "Where customers find it in the shop. You can add more categories later.",
   categoryRequired: "Choose a category.",
   choose: "Choose…",

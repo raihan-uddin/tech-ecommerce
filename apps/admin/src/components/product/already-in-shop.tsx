@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { NEW_PRODUCT, PRODUCTS } from "../../lib/messages.ts";
 import { MATCH_WAIT_MS, matchPath, matchQuery, type Match } from "../../lib/new-product.ts";
+import { cardClass } from "../ui/index.ts";
 
 const T = NEW_PRODUCT.already;
 
@@ -33,17 +34,17 @@ export function AlreadyInShop({ typed }: { typed: string }) {
   return (
     <div aria-live="polite" className="empty:hidden">
       {found.length ? (
-        <section
-          aria-labelledby={id}
-          className="flex flex-col gap-2 rounded-tile border border-line-default bg-surface-page p-4"
-        >
-          <h3 id={id} className="text-body font-semibold text-fg-primary">
-            {T.title}
-          </h3>
-          <p className="text-caption text-fg-muted">{T.help}</p>
-          <ul className="flex flex-col gap-1">
+        <section aria-labelledby={id} className={cardClass}>
+          <div className="flex flex-col gap-1">
+            <h2 id={id} className="text-body-lg font-bold text-fg-primary">
+              {T.title}
+            </h2>
+            <p className="text-caption text-fg-muted">{T.help}</p>
+          </div>
+          {/* B11's rows (150:2473): a tile per product. */}
+          <ul className="flex flex-col gap-2">
             {found.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-baseline gap-x-2">
+              <li key={p.id} className="flex flex-col gap-0.5 rounded-2xl bg-surface-tile p-3.5">
                 <a
                   href={`/catalogue/products/${p.id}`}
                   target="_blank"
@@ -53,7 +54,7 @@ export function AlreadyInShop({ typed }: { typed: string }) {
                   {p.title}
                   <span className="sr-only"> {T.newTab}</span>
                 </a>
-                <span className="text-caption text-fg-muted">
+                <span className="text-caption text-fg-secondary">
                   {[...(p.skus ?? []), statusLabel(p.status)].join(" · ")}
                 </span>
               </li>
