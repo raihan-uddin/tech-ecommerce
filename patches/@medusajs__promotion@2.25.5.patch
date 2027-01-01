@@ -1,5 +1,5 @@
 diff --git a/dist/services/promotion-module.js b/dist/services/promotion-module.js
-index e22ab1eb0de4e526226658bacca22101aa8e2203..2efcf03bbb36fb3050b4f43aa6c3818746b274c3 100644
+index e22ab1eb0de4e526226658bacca22101aa8e2203..c1d579a05b7894c9f14eebad124caef665f6a90e 100644
 --- a/dist/services/promotion-module.js
 +++ b/dist/services/promotion-module.js
 @@ -600,7 +600,10 @@ class PromotionModuleService extends (0, utils_1.MedusaService)({
@@ -14,6 +14,17 @@ index e22ab1eb0de4e526226658bacca22101aa8e2203..2efcf03bbb36fb3050b4f43aa6c38187
                  continue;
              }
              // The helpers already recorded the adjustments that fit, so undo them
+@@ -770,8 +773,8 @@ class PromotionModuleService extends (0, utils_1.MedusaService)({
+     }
+     async updatePromotions_(data, sharedContext = {}) {
+         const promotionIds = data.map((d) => d.id);
+-        const existingPromotions = await this.promotionService_.list({ id: promotionIds }, { relations: ["application_method"] });
+-        const existingCampaigns = await this.campaignService_.list({ id: data.map((d) => d.campaign_id).filter((d) => (0, utils_1.isPresent)(d)) }, { relations: ["budget"] });
++        const existingPromotions = await this.promotionService_.list({ id: promotionIds }, { relations: ["application_method"] }, sharedContext);
++        const existingCampaigns = await this.campaignService_.list({ id: data.map((d) => d.campaign_id).filter((d) => (0, utils_1.isPresent)(d)) }, { relations: ["budget"] }, sharedContext);
+         const existingPromotionsMap = new Map(existingPromotions.map((promotion) => [promotion.id, promotion]));
+         const promotionsData = [];
+         const applicationMethodsData = [];
 @@ -1345,4 +1348,56 @@ __decorate([
      __metadata("design:paramtypes", [Object, Object]),
      __metadata("design:returntype", Promise)
