@@ -5,7 +5,10 @@ import {
   type MedusaRequest,
   type MedusaResponse,
 } from "@medusajs/framework/http";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { PHONE_TAKEN } from "../modules/auth-phonepass/policy";
+import { auditActor } from "./audit/actor";
+import { recordAuditWithRetry } from "./audit/record";
 import {
   databaseErrorForLog,
   isInternalText,
@@ -171,7 +174,53 @@ export const ALREADY_WORKING =
 const GENERAL_TEXT = "invalid_state_error";
 
 /**
- * Medusa's error handler, with three additions.
+ * Medusa's words (dbErrorMapper) when the database refuses a second live account with a mobile
+ * number: the index of issue 2387 (lib/customer-phone-index.ts). Pinned by
+ * integration-tests/http/customer-phone-unique.spec.ts.
+ */
+const PHONE_CLASH = /^Customer with phone: [^,]*, already exists\.$/;
+
+export function isPhoneClash(err: unknown): boolean {
+  const e = err as { type?: unknown; message?: unknown } | null;
+  return (
+    e?.type === MedusaError.Types.INVALID_DATA &&
+    typeof e.message === "string" &&
+    PHONE_CLASH.test(e.message)
+  );
+}
+
+const STAFF_CUSTOMER_EDIT = /^\/admin\/customers\/(cus_[0-9A-Z]+)$/;
+
+/**
+ * The guards' own answer (409 `phone_taken`), without the number Medusa's message repeats. Two
+ * saves of one number at the same moment both pass the guards; the index refuses the second. A
+ * staff edit is audited as the guard audits it (adminPhonepassPhoneGuard).
+ */
+async function answerPhoneClash(req: MedusaRequest, res: MedusaResponse) {
+  const path = (req.originalUrl ?? req.url).split("?")[0]!;
+  const staffEdit = req.method === "POST" ? STAFF_CUSTOMER_EDIT.exec(path) : null;
+  req.scope
+    ?.resolve(ContainerRegistrationKeys.LOGGER)
+    .info(`[customers] a mobile number another account has was refused at ${req.method} ${path}`);
+  if (staffEdit) {
+    await recordAuditWithRetry(req.scope, {
+      actor: auditActor(req),
+      action: "customer.phone_edit_refused",
+      entity_type: "customer",
+      entity_id: staffEdit[1]!,
+      after: { reason: PHONE_TAKEN, fields: ["phone"] },
+    });
+  }
+  res.status(409).json({
+    type: "conflict",
+    code: PHONE_TAKEN,
+    message: "This mobile number is already registered.",
+  });
+}
+
+/**
+ * Medusa's error handler, with four additions.
+ * - A mobile number another live account has: 409 `phone_taken` (`answerPhoneClash`).
  * - Database errors: see `answerDatabaseError`.
  * - On `/admin` a conflict gets `ALREADY_WORKING` as its message: `type` and `code` stay, and the
  *   original text is logged. Our own 409 sentences stay: a route sends the answer itself, or
@@ -188,6 +237,9 @@ export function handleError(
   next: MedusaNextFunction,
 ): void {
   if (!hasValidPath(req)) return refuse(res);
+  if (isPhoneClash(err)) {
+    return void answerPhoneClash(req, res).catch((e) => coreErrorHandler(e, req, res, next));
+  }
   if (/^\/admin\//.test(req.originalUrl ?? req.url)) {
     const { statusCode, body } = getHttpResponseFromError(err);
     if (statusCode === 409 && body.code === GENERAL_TEXT) {
