@@ -153,3 +153,18 @@ test("on a phone: the More menu marks them, and the page fits 390", async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await shot(page, "fallback-page-390");
 });
+
+test("an unknown address shows a not-found page inside the admin, with a way back", async ({
+  page,
+}) => {
+  await as(page, OWNER);
+  const answer = await page.goto("/nope");
+  expect(answer?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "Page not found", level: 1 })).toBeVisible();
+  await expect(rail(page)).toBeVisible();
+  await expect(page).toHaveTitle("Page not found · Admin");
+  await page.goto("/catalogue/nope/deeper");
+  await expect(page.getByRole("heading", { name: "Page not found", level: 1 })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Back to Home" }).click();
+  await expect(page).toHaveURL(`${app}/`);
+});

@@ -746,3 +746,12 @@ export const OLD_ADMIN = {
   openSiteEditor: "Open the site editor",
   back: "Back to Home",
 } as const;
+
+/** An address with no page (issue 384). */
+export const NOT_FOUND = {
+  title: "Page not found",
+  heading: "Nothing at this address",
+  body: "The link may be old or mistyped. Use the menu, search with Ctrl K or ⌘K, or go back to Home.",
+  home: "Back to Home",
+  products: "Open products",
+} as const;
