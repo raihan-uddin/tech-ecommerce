@@ -24,6 +24,8 @@ const ID: Record<string, RegExp> = {
   promotion: new RegExp(`^promo_${ULID}$`),
   campaign: new RegExp(`^procamp_${ULID}$`),
   brand: new RegExp(`^brand_${ULID}$`),
+  user: new RegExp(`^user_${ULID}$`),
+  invite: new RegExp(`^invite_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
@@ -148,6 +150,25 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["POST"], path: "/admin/campaigns" },
   // GET: how many coupons share the dates (only then are they read-only here).
   { methods: ["GET", "POST"], path: "/admin/campaigns/:campaign" },
+  // Settings → Staff (issue 286, moved from the old admin). The same routes as its Roles & staff
+  // page, each checked and audited on the server: the list and the roles (`staff.manage` or
+  // `staff.invite_limited`), the locations a showroom or warehouse role needs (`stock.view`).
+  { methods: ["GET"], path: "/admin/staff" },
+  { methods: ["GET"], path: "/admin/roles" },
+  { methods: ["GET"], path: "/admin/stock-locations" },
+  // Invites: POST checks which role this person may give and where (invite limits, location
+  // scope). The waiting ones are Medusa's (token hidden by hideInviteToken); their link is asked
+  // for one invite at a time, under the same rule, and logged as staff.invite_link.
+  { methods: ["GET", "POST"], path: "/admin/staff/invites" },
+  { methods: ["POST"], path: "/admin/staff/invites/:invite/link" },
+  { methods: ["GET"], path: "/admin/invites" },
+  { methods: ["POST"], path: "/admin/invites/:invite/resend" },
+  { methods: ["DELETE"], path: "/admin/invites/:invite" },
+  // Role and on/off: the last-Owner lock and the limits are the route's; disable and enable are
+  // `staff.manage` only, and the Cloudflare Access staff sync follows them (issue 1416).
+  { methods: ["POST"], path: "/admin/users/:user/role" },
+  { methods: ["POST"], path: "/admin/users/:user/disable" },
+  { methods: ["POST"], path: "/admin/users/:user/enable" },
 ];
 
 /**
