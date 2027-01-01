@@ -147,3 +147,22 @@ export const createdPath = (id: string) => `/catalogue/products/${id}?new=1`;
  */
 export const canCreateProducts = (permissions: readonly string[]): boolean =>
   permissions.includes("catalogue.edit") && permissions.includes("prices.edit");
+
+/** "Already in the shop?" (issue 2368): the search starts at this many characters. */
+export const MATCH_MIN = 3;
+/** …and this long after the last key. */
+export const MATCH_WAIT_MS = 400;
+/** …and names at most this many products. */
+export const MATCH_LIMIT = 5;
+
+/** What to search for while a name or SKU is typed; null below MATCH_MIN characters. */
+export function matchQuery(typed: string): string | null {
+  const text = typed.trim().slice(0, OVERVIEW_Q_MAX).trim();
+  return text.length >= MATCH_MIN ? text : null;
+}
+
+/** The overview's search (name, address or SKU contains it) for the products already made. */
+export const matchPath = (q: string) =>
+  `/admin/products-overview?tab=all&q=${encodeURIComponent(q)}&limit=${MATCH_LIMIT}` as const;
+
+export type Match = { id: string; title: string; status: string; skus?: string[] | null };

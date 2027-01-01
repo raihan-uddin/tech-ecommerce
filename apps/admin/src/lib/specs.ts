@@ -35,6 +35,11 @@ export type Attributes = {
   /** Attribute ids this role may only look at. */
   read_only: string[];
   values: AttributeValue[];
+  /**
+   * The version of the stored values (issue 2347): sent back as `expected_version`, so a save over
+   * values someone changed meanwhile is refused with 409 `attributes_changed`.
+   */
+  version?: string;
 };
 
 /** What a field holds: text and numbers as typed, a list, yes/no, or null for empty. */
@@ -105,11 +110,17 @@ export function toValue(def: AttributeDef, field: FieldValue): ValueInput | null
 
 /**
  * The save is a **full replace**: every attribute the API listed is sent, the door fields this
- * screen does not draw too, so nothing is cleared that nobody touched.
+ * screen does not draw too, so nothing is cleared that nobody touched. With the `version` read,
+ * values changed meanwhile are never written over (issue 2355).
  */
-export function attributesBody(defs: AttributeDef[], fields: Record<string, FieldValue>) {
+export function attributesBody(
+  defs: AttributeDef[],
+  fields: Record<string, FieldValue>,
+  version?: string,
+) {
   return {
     values: defs.map((d) => toValue(d, fields[d.id] ?? null)).filter((v) => v !== null),
+    ...(version ? { expected_version: version } : {}),
   };
 }
 
