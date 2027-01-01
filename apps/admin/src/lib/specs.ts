@@ -32,6 +32,11 @@ export type Attributes = {
   attributes: AttributeDef[];
   /** Door fields of a product that has none yet, offered to a role that may fill them in. */
   door_attributes: AttributeDef[];
+  /**
+   * A door product (issue 2400): it has a door value, or it is in one of the client's door
+   * categories. Absent (an older API): treated as not one.
+   */
+  door_product?: boolean;
   /** Attribute ids this role may only look at. */
   read_only: string[];
   values: AttributeValue[];
@@ -181,10 +186,12 @@ export function refusedAttribute(message: string | null, defs: AttributeDef[]): 
 }
 
 /**
- * Whether this role may fill in door fields, as the API answers it: it offers the door fields of
- * a product that has none, and marks them read-only for a role that may not.
+ * Whether this role may fill in door fields of this door product, as the API answers it: it
+ * offers the door fields of a product that has none, and marks them read-only for a role that may
+ * not. Other products say nothing about door fields (issue 2400).
  */
 export function mayEditDoorFields(data: Attributes): boolean {
+  if (!data.door_product) return false;
   if (data.door_attributes.length) return true;
   const door = data.attributes.filter((d) => isDoorKey(d.key));
   return door.length > 0 && !door.some((d) => data.read_only.includes(d.id));

@@ -35,6 +35,14 @@ import {
   type promotionRights,
 } from "../../lib/promotions.ts";
 import { isDirty } from "../../lib/ui.ts";
+import {
+  Stale,
+  perhapsWritten,
+  pricesIn,
+  refused,
+  versionedWriter,
+  type Versioned,
+} from "../../lib/versioned-write.ts";
 import { ErrorState, LoadingState } from "../screen-state.tsx";
 import {
   Card,
@@ -53,14 +61,15 @@ import { useNow } from "./use-now.ts";
 const T = PROMOTIONS.editor;
 type Rights = ReturnType<typeof promotionRights>;
 type FlashAnswer = { flash_deal: { enabled: boolean; showing: boolean; products: FlashProduct[] } };
-type Loaded = { list: PriceList; flash: FlashAnswer["flash_deal"] | null };
+/** `version`: the list as read, for the server's check of a save. None: this role gets none. */
+type Loaded = { list: PriceList; flash: FlashAnswer["flash_deal"] | null } & Versioned;
 
 async function loadCampaign(id: string): Promise<Loaded> {
-  const { price_list: list } = await adminFetch<{ price_list: PriceList }>(
+  const { price_list: list, version } = await adminFetch<{ price_list: PriceList } & Versioned>(
     `/admin/price-lists/${id}`,
   );
   const flash = await adminFetch<FlashAnswer>(`/admin/price-lists/${id}/flash-deal`);
-  return { list, flash: flash.flash_deal };
+  return { list, flash: flash.flash_deal, version };
 }
 
 /** A campaign: a new one (`id` null) or a saved sale price list (B02 148:955 layout). */
@@ -81,14 +90,8 @@ export function CampaignEditor({ id, rights }: { id: string | null; rights: Righ
     const state = loaded.error instanceof ApiError ? loaded.error.state : "error";
     return <ErrorState state={state} onRetry={() => void loaded.refetch()} />;
   }
-  // A key per saved version: the form starts again from what was saved.
-  return (
-    <Editor
-      key={JSON.stringify(loaded.data.list) + JSON.stringify(loaded.data.flash)}
-      rights={rights}
-      loaded={loaded.data}
-    />
-  );
+  // A key per read: the form starts again from what was saved, also when only the prices differ.
+  return <Editor key={loaded.dataUpdatedAt} rights={rights} loaded={loaded.data} />;
 }
 
 type Brand = { id: string; name: string };
@@ -110,11 +113,26 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   // first save that stops part way goes on as the edit page of that list, the form as typed.
   const [origin, setOrigin] = useState<PriceList | null>(loaded?.list ?? null);
   // Someone else changed the list: nothing more is saved over it until it is loaded again.
-  // "before": found before this save wrote anything; "during": while this save was writing.
-  const [held, setHeld] = useState<"before" | "during" | null>(null);
+  // "before": found before this save wrote anything; "during": while this save was writing;
+  // "unsure": theirs, or this page's own prices whose answer was lost.
+  const [held, setHeld] = useState<"before" | "during" | "unsure" | null>(null);
   // What the last failed save sent, and the list it started from: a read after it (now or from
   // "Read it again") tells this page's own changes from someone else's.
-  const pending = useRef<{ id: string; before: PriceList; sent: SentFields } | null>(null);
+  // `stale`: the server already said that someone else changed it. `known`: the last version of
+  // the list that was this page's own; `refused`: nothing was written after it; `filling`: prices
+  // may have been, so other prices than the known ones may be this page's.
+  const pending = useRef<{
+    id: string;
+    before: PriceList;
+    sent: SentFields;
+    stale?: boolean;
+    known?: string | undefined;
+    refused?: boolean;
+    filling?: boolean;
+  } | null>(null);
+  // A save of this page wrote something, or may have (its answer was lost, and it can land after
+  // the list was read again): "nothing was saved" is not true any more.
+  const wroteSome = useRef(false);
   // A first save's "create" that got no answer: the list may have been made, now or later. Its
   // key, in the list's metadata, finds it (issue 2429).
   const lostCreate = useRef<LostCreate | null>(null);
@@ -262,7 +280,8 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   const mixedNew = draft.flash && fill && mixed && draft.quantity === initial.quantity;
   // After a save that sent a write (answered or not): the list and its flash deal as they are.
   // A field that is neither what the page knew nor what its save sent was changed by someone
-  // else: the page holds (Load it again) rather than save over it.
+  // else, and so were prices this page did not send: the page holds (Load it again) rather than
+  // save over it.
   async function readAgain() {
     if (lostCreate.current) return findMade(lostCreate.current);
     const last = pending.current;
@@ -270,20 +289,41 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
     if (!id) return;
     try {
       const fresh = await loadCampaign(id);
+      // It had one before: without it nothing tells whether someone else changed the list.
+      if (last?.known && !fresh.version) throw new Error("no version");
       pending.current = null;
       setUnknown(false);
       const before = last?.before ?? server?.list;
       // The page shows the campaign as it is now, also when it holds.
       setServer(fresh);
-      if (before && foreignChanges(before, fresh.list, last?.sent ?? {}).length) {
-        setHeld("during");
-        setFailure(null);
-        return;
+      const changed = last?.known !== undefined && last.known !== fresh.version;
+      const newPrices = changed && pricesIn(last.known) !== pricesIn(fresh.version);
+      if (
+        last?.stale ||
+        (changed && last.refused) ||
+        (newPrices && !last.filling) ||
+        (before && foreignChanges(before, fresh.list, last?.sent ?? {}).length)
+      ) {
+        return hold();
       }
-      if (last && landed(fresh)) await done(fresh.list.id);
+      if (last && landed(fresh)) return await done(fresh.list.id);
+      if (newPrices) return hold("unsure");
+      // Switched off, perhaps without an answer. For its new prices: the page's own alert says so.
+      // By staff: that part was saved.
+      if (before?.status === "active" && fresh.list.status !== "active") {
+        setFailure(draft.active ? null : T.partly);
+      }
     } catch {
       setUnknown(true);
     }
+  }
+
+  /** Nothing more is saved until the campaign is loaded again; the Owner's reason is asked anew. */
+  function hold(how?: "unsure") {
+    const partly = wroteSome.current || unfinished || !loaded;
+    setHeld(how ?? (partly ? "during" : "before"));
+    setFailure(null);
+    setReason("");
   }
 
   /**
@@ -397,14 +437,17 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
           (draft.flash && (draft.quantity !== initial.quantity || fill)),
       });
       // Changed by someone else since this page last read it: nothing is written over it. The
-      // fields staff edit are compared, so the shop's own sold-out check (prices, kept prices)
-      // is not taken for someone else. (A server-side version check would close the last gap.)
-      if (server && steps.length) {
+      // server checks that at each step, from the version read with the list; the shop's own
+      // sold-out check is no change there. That of a list this save makes is read after "create".
+      let write = versionedWriter(server?.version);
+      let filling = false;
+      // Without a version the fields staff edit are compared here, before the first step.
+      if (server && !server.version && steps.length) {
         const fresh = await adminFetch<{ price_list: PriceList }>(
           `/admin/price-lists/${server.list.id}`,
         );
         if (editedKey(fresh.price_list) !== editedKey(server.list)) {
-          throw Object.assign(new Error("changed elsewhere"), { stale: true });
+          throw new Stale();
         }
       }
       const wrote_ = () => {
@@ -420,32 +463,32 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             setCreatedId(id);
             setOrigin(made.price_list);
             // An empty list switched off: "could not be saved" stays true if the next step fails.
+            sent = true;
+            const { version } = await adminFetch<Versioned>(`/admin/price-lists/${id}`);
+            write = versionedWriter(version);
           } else if (step === "fields") {
             // A running campaign is paused for its new prices (or switched off by staff); else
             // the status is left as it is.
             const pause = wasActive && (fill || !draft.active);
-            switchedOff = pause && draft.active;
             for (const [k, v] of Object.entries(changed)) if (k !== "description") mine(k, v);
             if (pause) mine("status", "draft");
             sent = true;
-            await adminFetch(`/admin/price-lists/${id}`, {
-              method: "POST",
-              body: { ...changed, ...(pause ? { status: "draft" } : ownerReason) },
+            await write(`/admin/price-lists/${id}`, {
+              ...changed,
+              ...(pause ? { status: "draft" } : ownerReason),
             });
+            switchedOff = pause && draft.active;
             wrote_();
           } else if (step === "fill") {
             mine("price_campaign", { ...scope, include_below_margin: includeBelow });
             sent = true;
-            const filled = await adminFetch<{ warning?: string }>(
-              `/admin/price-lists/${id}/campaign`,
-              {
-                method: "POST",
-                body: {
-                  campaign: scope,
-                  ...(includeBelow ? { below_margin_reason: reason.trim() } : {}),
-                },
-              },
-            );
+            const from = write.known();
+            filling = true;
+            const filled = await write<{ warning?: string }>(`/admin/price-lists/${id}/campaign`, {
+              campaign: scope,
+              ...(includeBelow ? { below_margin_reason: reason.trim() } : {}),
+            });
+            filling = write.known() === from;
             warning = filled.warning ?? warning;
             wrote_();
           } else if (step === "flash") {
@@ -460,27 +503,31 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             sentFields.flash_deal = "*";
             sentFields.flash_quantities = "*";
             sent = true;
-            const flashed = await adminFetch<{ warning?: string }>(
+            const flashed = await write<{ warning?: string }>(
               `/admin/price-lists/${id}/flash-deal`,
-              {
-                method: "POST",
-                body: { flash_deal: draft.flash, ...(quantities ? { quantities } : {}) },
-              },
+              { flash_deal: draft.flash, ...(quantities ? { quantities } : {}) },
             );
             warning = flashed.warning ?? warning;
             wrote_();
           } else {
             mine("status", "active");
             sent = true;
-            await adminFetch(`/admin/price-lists/${id}`, {
-              method: "POST",
-              body: { status: "active", ...ownerReason },
-            });
+            await write(`/admin/price-lists/${id}`, { status: "active", ...ownerReason });
             wrote_();
           }
         }
       } catch (err) {
-        if (sent && id && before) pending.current = { id, before, sent: sentFields };
+        if (sent && id && before) {
+          const known = write.known();
+          pending.current = {
+            id,
+            before,
+            sent: sentFields,
+            known,
+            refused: refused(err),
+            filling,
+          };
+        }
         throw Object.assign(err instanceof Error ? err : new Error(String(err)), {
           wrote,
           sent,
@@ -497,7 +544,6 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
         wrote?: boolean;
         sent?: boolean;
         switchedOff?: boolean;
-        stale?: boolean;
         warning?: string;
       },
     ) => {
@@ -506,19 +552,28 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
         err instanceof ApiError &&
         err.status === 400 &&
         /No product/.test(err.detail ?? "");
-      // Switched off by this save: its own alert says so, from the list as read again.
-      if (err.stale) {
-        setHeld("before");
-        setFailure(null);
+      if (err.wrote || perhapsWritten(err)) wroteSome.current = true;
+      if (err instanceof Stale) {
+        if (err.warning) toast({ variant: "warning", message: T.savedCapCheck });
+        // A part was written, now or by a save before this one: the page says so, and shows the
+        // campaign as it is now.
+        if (server && (wroteSome.current || unfinished || !loaded)) {
+          const last = pending.current ?? { id: server.list.id, before: server.list, sent: {} };
+          pending.current = { ...last, stale: true };
+          await readAgain();
+        } else hold();
         return;
       }
+      // Switched off by this save: its own alert says so, from the list as read again.
       setFailure(
         nothing
           ? T.nothing
           : err.switchedOff
             ? null
             : marginRefusal(err)
-              ? T.belowMargin
+              ? err.wrote
+                ? T.partlyBelowMargin
+                : T.belowMargin
               : err.wrote
                 ? T.partly
                 : T.failed,
@@ -592,7 +647,13 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
           role="alert"
           className="flex flex-wrap items-center gap-3 rounded-xl bg-status-danger-soft px-3.5 py-2.5 text-body-sm text-status-danger-text"
         >
-          <p>{held === "during" ? T.staleDuring(server?.list.status !== "active") : T.stale}</p>
+          <p>
+            {held === "before"
+              ? T.stale
+              : (held === "during" ? T.staleDuring : T.staleUnsure)(
+                  server?.list.status !== "active",
+                )}
+          </p>
           <button type="button" className={pillClass("secondary")} onClick={loadAgain}>
             {T.loadAgain}
           </button>

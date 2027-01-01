@@ -65,8 +65,8 @@ export const RAIL: readonly RailItem[] = [
     id: "apps",
     label: "Apps",
     href: "/apps",
+    // Its own screen (issue 576); keys are still set in the old admin, which the cards link to.
     menu: "/settings/business",
-    old: "/settings/business",
   },
   {
     id: "settings",

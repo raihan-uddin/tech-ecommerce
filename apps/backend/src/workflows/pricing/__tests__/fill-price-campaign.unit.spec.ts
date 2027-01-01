@@ -58,4 +58,28 @@ describe("a campaign fill's activity log (issue 2391)", () => {
     );
     for (const p of parts) expect(JSON.stringify(p.after).length).toBeLessThan(16 * 1024);
   });
+
+  it("records the kept copies of sold-out flash products too, marked (issue 2428)", () => {
+    const copy = (variant_id: string, amount: number) => [
+      { variant_id, amount, currency_code: "bdt" },
+    ];
+    const [, ...parts] = campaignAudit({
+      ...input,
+      create: [{ variant_id: "v0", amount: 1000 }],
+      was: [],
+      sold_out_before: { p1: copy("v1", 1600), p2: copy("v2", 100) },
+      sold_out: { p1: copy("v1", 1800) },
+    });
+    expect(parts.map((p) => p.after)).toEqual([
+      {
+        part: 1,
+        of: 1,
+        prices: [
+          { variant_id: "v0", was: null, now: 1000 },
+          { variant_id: "v1", was: 1600, now: 1800, kept: true },
+          { variant_id: "v2", was: 100, now: null, kept: true },
+        ],
+      },
+    ]);
+  });
 });
