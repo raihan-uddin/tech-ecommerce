@@ -48,7 +48,7 @@ Test page: build, then open `demo/index.html` and switch theme and appearance (n
 
 ## Figma wins over the contrast fixes (owner, 4 Dec 2026)
 
-The storefront follows Figma's exact colours in light and dark. `text-muted` (#64748B light, #94A3B8 dark), `status-success` and `status-success-text` (#16A34A) and `status-danger-text` (#DC2626) are the Figma variables, although some of their text pairs are below WCAG AA (muted on page 4.36, success text 3.30, danger text on page 4.42). Pairs that use one of these tokens (`FIGMA_WINS` in `src/contrast.ts`) are **advisory** while the token has exactly Figma's value for that appearance: the build reports them and does not fail. Any other value, and every other text pair, still blocks the build. `text-inverse-muted` (#CBD5E1) is the subtitle colour Figma uses raw on dark surfaces; its pairs on the header bar and footer are blocking (a theme that fails gets an override in its theme file).
+Muted text and the status colours pass WCAG AA on their real backgrounds (owner, 1 Jan 2027, issue 2400), with the smallest change from Figma's values: `text-muted` #59697F light / #AEB1C6 dark (Figma #64748B / #94A3B8), `status-success` #16873C (Figma #16A34A), `status-success-text` #167B36 light / #16A74C dark, `status-danger-text` #D12323 light / #DC6666 dark (Figma #DC2626). Figma is to follow. `FIGMA_WINS` in `src/contrast.ts` is empty, so every text pair blocks the build except Figma's raw promo oranges (`RAW_WINS`). On dark surfaces, secondary text uses `text-inverse-muted` (#CBD5E1: the header bar's account and cart second lines) or `text-inverse-subtle` (#94A3B8: footer), never `text-muted`; a theme that fails gets an override in its theme file.
 
 ## Payload CMS admin (issue 589)
 
