@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { PRODUCT } from "../../lib/messages.ts";
-import { categoryOptions, suggestedCategories, type Category } from "../../lib/product.ts";
+import { categoryOptions, SECTION, suggestedCategories, type Category } from "../../lib/product.ts";
 import { Combobox } from "../ui/index.ts";
 import { QueryView } from "../screen-state.tsx";
 import { Card } from "./card.tsx";
@@ -58,6 +58,7 @@ export function CategoriesCard() {
 
   return (
     <Card
+      id={SECTION.categories}
       title={T.title}
       save={{ ...mutation, saved: mutation.isSuccess }}
       dirty={changed}

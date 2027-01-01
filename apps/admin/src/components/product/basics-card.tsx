@@ -12,6 +12,7 @@ import {
   NAME_MAX,
   type Basics,
   type BasicsErrors,
+  SECTION,
 } from "../../lib/product.ts";
 import { Textarea, TextField } from "../ui/index.ts";
 import { Card } from "./card.tsx";
@@ -86,6 +87,7 @@ export function BasicsCard() {
   const handleChanged = form.handle.trim() !== saved.handle && form.handle.trim() !== "";
   return (
     <Card
+      id={SECTION.basics}
       title={T.title}
       save={{ ...mutation, saved: mutation.isSuccess }}
       dirty={dirty}

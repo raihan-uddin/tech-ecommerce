@@ -121,7 +121,7 @@ test("flags for check with a suggested reason, a note and the draft switch", asy
   await expect(status.getByRole("radio", { name: "Draft" })).toBeChecked();
   await expect(
     page.getByRole("main").locator("p").filter({ hasText: "SKU: DC-4MP-01" }).first(),
-  ).toHaveText(/^Draft\s*SKU: DC-4MP-01$/);
+  ).toHaveText(/^Draft\s*SKU: DC-4MP-01/);
   // A click after the flag is kept: the card does not jump back to the status it followed.
   await status.getByRole("radio", { name: "Published" }).check();
   await page.waitForTimeout(300);

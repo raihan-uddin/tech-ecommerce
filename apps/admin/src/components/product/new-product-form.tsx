@@ -85,10 +85,17 @@ export function NewProductForm() {
   const formId = useId();
   const [brands, categories] = useQueries({
     queries: [
-      { queryKey: BRANDS_KEY, queryFn: () => adminFetch<{ brands: Brand[] }>(BRANDS) },
+      {
+        queryKey: BRANDS_KEY,
+        queryFn: () => adminFetch<{ brands: Brand[] }>(BRANDS),
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+      },
       {
         queryKey: CATEGORIES_KEY,
         queryFn: () => adminFetch<{ product_categories: Category[] }>(CATEGORIES),
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
       },
     ],
   });
@@ -175,7 +182,6 @@ export function NewProductForm() {
       change("brandId", brand.id);
       toast({ variant: "success", tone: "dark", message: T.brandCreated(brand.name) });
     },
-    onError: (err) => toast({ variant: "error", message: addFailure(err) }),
   });
   const addCategory = useMutation({
     mutationFn: (name: string) =>
@@ -194,7 +200,6 @@ export function NewProductForm() {
       change("categoryId", made.id);
       toast({ variant: "success", tone: "dark", message: T.categoryCreated(made.name) });
     },
-    onError: (err) => toast({ variant: "error", message: addFailure(err) }),
   });
   // Creating waits for a brand or category still being added: it would be saved without it.
   const adding = addBrand.isPending || addCategory.isPending;
@@ -223,6 +228,8 @@ export function NewProductForm() {
     // A new name makes a new address: "taken" was about the old one.
     if (field === "title" && errors.handle) setErrors((e) => ({ ...e, handle: undefined }));
     if (create.isError) create.reset();
+    if (field === "brandId" && addBrand.isError) addBrand.reset();
+    if (field === "categoryId" && addCategory.isError) addCategory.reset();
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -247,7 +254,8 @@ export function NewProductForm() {
       </Page>
     );
   }
-  if (brands.isError || categories.isError) {
+  // Only without a list at all: a later read that fails keeps the list, and the form as typed.
+  if (brands.isLoadingError || categories.isLoadingError) {
     const error = brands.error ?? categories.error;
     return (
       <Page>
@@ -381,6 +389,11 @@ export function NewProductForm() {
                 // Locked while adding: a late answer must not replace a newer choice.
                 disabled={addBrand.isPending}
                 onCreate={(name) => setNewBrand(name)}
+                notAdded={addBrand.isError ? addBrand.variables : null}
+                onQuery={(q) => {
+                  if (addBrand.isError && q !== addBrand.variables) addBrand.reset();
+                }}
+                error={addBrand.isError ? addFailure(addBrand.error) : undefined}
               />
             </div>
             <div data-field="categoryId">
@@ -395,7 +408,13 @@ export function NewProductForm() {
                 disabled={addCategory.isPending}
                 required
                 onCreate={(name) => addCategory.mutate(name)}
-                error={errorText("categoryId")}
+                notAdded={addCategory.isError ? addCategory.variables : null}
+                onQuery={(q) => {
+                  if (addCategory.isError && q !== addCategory.variables) addCategory.reset();
+                }}
+                error={
+                  addCategory.isError ? addFailure(addCategory.error) : errorText("categoryId")
+                }
                 helper={categoryList.length ? T.categoryHelp : T.noCategories}
               />
             </div>

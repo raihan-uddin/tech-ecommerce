@@ -60,6 +60,32 @@ export function knownError(value: unknown): string {
   return SIGN_IN_ERRORS.unavailable;
 }
 
+/** "Needs work": the products list's chips (issue 2367) and the product's own (issue 2370). */
+const NEEDS_WORK = {
+  label: "Needs work",
+  countsHelp: "Counts cover the search and filters, not the tab.",
+  chips: {
+    no_price: "No price",
+    no_category: "No category",
+    needs_photo: "Needs photo",
+    missing_content: "Missing content",
+    needs_check: "Needs check",
+    possible_duplicates: "Possible duplicates",
+    noindex: "Hidden from Google",
+    distributor_copy: "Distributor text",
+  },
+  help: {
+    no_price: "Customers cannot buy it: no price and not call for price.",
+    no_category: "In no category: shoppers find it only by search.",
+    needs_photo: "No photo yet, or marked as needing a better one.",
+    missing_content: "It has no description yet.",
+    needs_check: "Someone asked for its data to be checked.",
+    possible_duplicates: "Another product has the same model code or name.",
+    noindex: "Marked so that Google does not show it.",
+    distributor_copy: "Its text is the distributor's, not the shop's own.",
+  },
+} as const;
+
 /** The product screen (issue 2313). */
 export const PRODUCT = {
   pageTitle: "Product",
@@ -99,6 +125,19 @@ export const PRODUCT = {
     handleRefused:
       "This address cannot be used. Use small letters, numbers and dashes (for example dome-camera-4mp), one that no other product has.",
     handleChanged: (old: string) => `The old address /${old} will lead to the new one.`,
+  },
+  // What the product still needs, in the meta line (issue 2370), in the words of the list's chips.
+  work: {
+    loading: "Checking what needs work",
+    nothing: "Nothing to fix",
+    unknown: "Could not check what needs work.",
+    retry: "Retry",
+    inOldAdmin: " (opens in the old admin, in a new tab)",
+    items: { ...NEEDS_WORK.chips, stock_not_counted: "Stock not counted" },
+    help: {
+      ...NEEDS_WORK.help,
+      stock_not_counted: "The shop does not count its stock, so it never shows as sold out.",
+    },
   },
   status: {
     title: "Status",
@@ -735,30 +774,7 @@ export const PRODUCTS = {
     notCounted: "Not counted",
     notSold: (name: string, units: string) => `${name} ${units} (not for sale)`,
   },
-  needs: {
-    label: "Needs work",
-    countsHelp: "Counts cover the search and filters, not the tab.",
-    chips: {
-      no_price: "No price",
-      no_category: "No category",
-      needs_photo: "Needs photo",
-      missing_content: "Missing content",
-      needs_check: "Needs check",
-      possible_duplicates: "Possible duplicates",
-      noindex: "Hidden from Google",
-      distributor_copy: "Distributor text",
-    },
-    help: {
-      no_price: "Customers cannot buy it: no price and not call for price.",
-      no_category: "In no category: shoppers find it only by search.",
-      needs_photo: "No photo yet, or marked as needing a better one.",
-      missing_content: "It has no description yet.",
-      needs_check: "Someone asked for its data to be checked.",
-      possible_duplicates: "Another product has the same model code or name.",
-      noindex: "Marked so that Google does not show it.",
-      distributor_copy: "Its text is the distributor's, not the shop's own.",
-    },
-  },
+  needs: NEEDS_WORK,
   content: { unique: "Unique", distributor_copy: "Distributor copy", missing: "No text" },
   // Publishing only; the stock state is its own pill in the Stock column (issue 2400).
   status: {

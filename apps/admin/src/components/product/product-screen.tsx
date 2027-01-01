@@ -23,6 +23,7 @@ import { BanglaCard } from "./bangla-card.tsx";
 import { BasicsCard } from "./basics-card.tsx";
 import { BrandCard } from "./brand-card.tsx";
 import { CategoriesCard } from "./categories-card.tsx";
+import { NeedsWork } from "./needs-work.tsx";
 import { NextSteps } from "./next-steps.tsx";
 import { DataCheck } from "./data-check.tsx";
 import { CardScope, ProductContext, type Rights } from "./context.ts";
@@ -63,6 +64,19 @@ function NotFound() {
       />
     </main>
   );
+}
+
+/**
+ * The sticky head's height, as `--product-head` on the page: a link to a card stops below it
+ * however many lines the name and the "Needs work" items take (issue 2370).
+ */
+function measureHead(head: HTMLElement | null) {
+  if (!head) return;
+  const size = new ResizeObserver(() =>
+    head.parentElement?.style.setProperty("--product-head", `${head.offsetHeight}px`),
+  );
+  size.observe(head);
+  return () => size.disconnect();
 }
 
 function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHost: string }) {
@@ -224,7 +238,10 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
       <main className="flex flex-col gap-4">
         {/* B06 149:2604, kept in view while the cards scroll (from md: on a phone it would
             take half the screen). */}
-        <div className="z-30 -mx-1 bg-surface-page px-1 pb-1 md:sticky md:top-(--admin-bar)">
+        <div
+          ref={measureHead}
+          className="z-30 -mx-1 bg-surface-page px-1 pb-1 md:sticky md:top-(--admin-bar)"
+        >
           <PageHeader
             title={product.title}
             meta={
@@ -249,6 +266,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
                 <span>
                   {PRODUCT.skus}: {skus.length ? skus.join(", ") : PRODUCT.noSku}
                 </span>
+                <NeedsWork oldAdmin={old} />
               </span>
             }
             actions={
