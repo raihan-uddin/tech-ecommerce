@@ -3,13 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Select, Toggle } from "@technova/ui";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PROMOTIONS } from "../../lib/messages.ts";
 import {
   campaignIdentifier,
   checkCoupon,
+  couponChangedElsewhere,
   couponState,
   draftOfCoupon,
   emptyCoupon,
@@ -62,6 +63,9 @@ type Stage = "create" | "change" | "status";
 /** What went wrong, in words for the person; `below` offers "Switch on anyway". */
 type Failure = { text: string; below?: boolean };
 
+/** Someone else changed the coupon after this page read it: nothing was sent. */
+class Stale extends Error {}
+
 function Editor({ saved }: { saved: Promotion | null }) {
   const router = useRouter();
   const qc = useQueryClient();
@@ -78,9 +82,9 @@ function Editor({ saved }: { saved: Promotion | null }) {
   useEffect(() => {
     if (saved) dropTyped(saved.id);
   }, [saved]);
-  // The address lost `?failed=` (a good save): what it said is no longer true.
+  // The address lost `?failed=` (a good save, or loaded again): what it said is no longer true.
   useEffect(() => {
-    if (!failedBefore) setFailure((f) => (f?.text === T.partly ? null : f));
+    if (!failedBefore) setFailure(null);
   }, [failedBefore]);
   const [failure, setFailure] = useState<Failure | null>(
     // Only while it is still off: a reload after "Switch on anyway" must not say it again.
@@ -91,6 +95,11 @@ function Editor({ saved }: { saved: Promotion | null }) {
         : null,
   );
   const [reason, setReason] = useState("");
+  // Someone else changed the coupon: nothing is saved over it until it is loaded again.
+  const [held, setHeld] = useState(false);
+  // The forms this page sent since it read the coupon: a save that stopped part way left some of
+  // their values on the server, and those are not someone else's.
+  const sent = useRef<CouponDraft[]>([]);
   const simple = !saved || isSimpleCoupon(saved);
   // The dates live in a Medusa campaign: changed here only when this coupon is its only one.
   const campaignId = saved?.campaign?.id ?? null;
@@ -131,9 +140,30 @@ function Editor({ saved }: { saved: Promotion | null }) {
     if (saved) await qc.invalidateQueries({ queryKey: ["coupon", id] });
   };
 
+  /** The coupon as it is now; throws `Stale` when someone else changed it since this page read it. */
+  async function readUnchanged(was: Promotion): Promise<Promotion> {
+    const { promotion } = await adminFetch<{ promotion: Promotion }>(`/admin/promotions/${was.id}`);
+    if (couponChangedElsewhere(was, promotion, sent.current)) throw new Stale();
+    return promotion;
+  }
+
+  function hold() {
+    setHeld(true);
+    setFailure(null);
+  }
+
+  async function loadAgain() {
+    if (failedBefore) router.replace(`/promotions/coupons/${saved!.id}`);
+    await qc.invalidateQueries({ queryKey: ["coupon", saved!.id] });
+    // Changed back meanwhile: the same coupon, so this form stays and may save again.
+    setHeld(false);
+  }
+
   const save = useMutation({
     mutationFn: async (): Promise<string> => {
-      let promotion = saved;
+      // From the coupon as it is now: a save before this one may have stopped part way.
+      let promotion = saved && (await readUnchanged(saved));
+      if (saved) sent.current.push(draft);
       let stage: Stage = saved ? "change" : "create";
       let wrote = false;
       const setStatus = async () => {
@@ -144,12 +174,12 @@ function Editor({ saved }: { saved: Promotion | null }) {
         });
         wrote = true;
       };
-      const statusChanges = draft.status !== (saved?.status ?? "draft");
+      const statusChanges = draft.status !== (promotion?.status ?? "draft");
       // Switching off goes first: a coupon being stopped never runs with the new values.
-      const offFirst = saved?.status === "active" && draft.status !== "active";
+      const offFirst = promotion?.status === "active" && draft.status !== "active";
       try {
         if (offFirst) await setStatus();
-        const batch = minimumBatch(saved, draft.minimum);
+        const batch = minimumBatch(promotion, draft.minimum);
         const writeMinimum = async () => {
           if (batch) {
             await adminFetch(`/admin/promotions/${promotion!.id}/rules/batch`, {
@@ -205,6 +235,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
     },
     onSuccess: done,
     onError: (err: Error & { savedId?: string; stage?: Stage; wrote?: boolean }) => {
+      if (err instanceof Stale) return hold();
       const status = err instanceof ApiError ? err.status : 0;
       const taken =
         status === 422 ||
@@ -229,13 +260,16 @@ function Editor({ saved }: { saved: Promotion | null }) {
   });
 
   const anyway = useMutation({
-    mutationFn: () =>
-      adminFetch(`/admin/promotions/${saved!.id}/activate`, {
+    mutationFn: async () => {
+      await readUnchanged(saved!);
+      sent.current.push({ ...draft, status: "active" });
+      await adminFetch(`/admin/promotions/${saved!.id}/activate`, {
         method: "POST",
         body: { reason: reason.trim() },
-      }),
+      });
+    },
     onSuccess: () => done(saved!.id),
-    onError: () => setFailure({ text: T.failed, below: true }),
+    onError: (err) => (err instanceof Stale ? hold() : setFailure({ text: T.failed, below: true })),
   });
 
   function submit() {
@@ -267,7 +301,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
             <button
               type="button"
               onClick={submit}
-              disabled={!dirty || save.isPending}
+              disabled={!dirty || save.isPending || held}
               aria-busy={save.isPending || undefined}
               className={pillClass("primary")}
             >
@@ -281,7 +315,18 @@ function Editor({ saved }: { saved: Promotion | null }) {
           {T.otherKind}
         </p>
       ) : null}
-      {failure ? (
+      {held ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-xl bg-status-danger-soft px-3.5 py-2.5 text-body-sm text-status-danger-text"
+        >
+          <p>{T.stale}</p>
+          <button type="button" className={pillClass("secondary")} onClick={() => void loadAgain()}>
+            {PROMOTIONS.editor.loadAgain}
+          </button>
+        </div>
+      ) : null}
+      {failure && !held ? (
         <div
           role="alert"
           className="flex flex-col gap-3 rounded-xl bg-status-danger-soft px-3.5 py-2.5 text-body-sm text-status-danger-text"
