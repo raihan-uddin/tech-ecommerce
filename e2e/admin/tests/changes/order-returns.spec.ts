@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createProduct, placeOrder, staffApi, storeApi } from "../../api.ts";
-import { staffState } from "../../staff.ts";
+import { doubleClick, staffState } from "../../staff.ts";
 
 // The card "Returns: what the customer reads" (issue 1835), as the Owner on a phone. The order is
 // real; its returns are answered here, because a customer's own request needs a signed-in shopper
@@ -165,6 +165,16 @@ test("marks a partly received return as finished and takes it back, in Bangla to
   await expect(button(page, "কাজ শেষ বলে মার্ক করুন")).toBeVisible();
   await page.getByRole("button", { name: "EN", exact: true }).first().click();
   expect(sent).toEqual(['POST notice {"finished":true}', 'POST notice {"finished":false}']);
+});
+
+test("a double-click on finish does not take it back at once (issue 2499)", async ({ page }) => {
+  const sent = await open(page, [row({ state: "received" })]);
+  const undo = button(page, "Mark as not finished yet");
+  await doubleClick(page, button(page, "Mark our work as finished"), () =>
+    expect(undo).toBeEnabled(),
+  );
+  await expect(undo).toBeVisible();
+  expect(sent).toEqual(['POST notice {"finished":true}']);
 });
 
 test("an order without returns, or with only a return staff began, shows no card", async ({

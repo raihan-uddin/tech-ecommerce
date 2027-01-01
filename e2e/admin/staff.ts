@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -101,4 +101,26 @@ export async function createFulfillment(page: Page) {
     await expect(box.locator("p"), `${field} in the packing form`).toHaveText(/\S/);
   }
   await form.getByRole("button", { name: "Create Fulfillment", exact: true }).click();
+}
+
+/**
+ * A mouse double-click at one spot, 120 ms apart, as a browser reports it: the second click says
+ * that it is the second, whatever is under the pointer by then (issue 2499). `moved` waits until
+ * the first one has had its effect, so that a slow answer does not hide a missing guard: the
+ * button is disabled until then.
+ */
+export async function doubleClick(page: Page, button: Locator, moved?: () => Promise<unknown>) {
+  await button.scrollIntoViewIfNeeded();
+  const box = (await button.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (const clickCount of [1, 2]) {
+    await page.mouse.down({ clickCount });
+    await page.mouse.up({ clickCount });
+    if (clickCount === 1) {
+      await page.waitForTimeout(120);
+      await moved?.();
+    }
+  }
+  // Time for a second request, had there been one.
+  await page.waitForTimeout(400);
 }
