@@ -104,6 +104,8 @@ test("saving sends every value typed and keeps the empty ones out", async ({ pag
   await card.getByRole("button", { name: "Save" }).click();
   await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   expect(await posted(attributes)).toEqual({
+    // The version read, so values changed meanwhile are not written over (issue 2355).
+    expected_version: expect.any(String),
     values: [
       { attribute_id: "attr_res", value: "4MP" },
       { attribute_id: "attr_ir", value: 40 },
@@ -327,6 +329,32 @@ test("after a 409, Load again shows the values someone else saved meanwhile", as
   expect(await posted(attributes)).toMatchObject({
     values: expect.arrayContaining([{ attribute_id: "attr_housing", value: "Steel" }]),
   });
+});
+
+test("values changed meanwhile (the product itself not): 409, nothing written over", async ({
+  page,
+}) => {
+  await open(page);
+  const card = specs(page);
+  await expect(card.getByRole("textbox", { name: "Housing" })).toBeVisible();
+  // Issue 2355: the save sends back the version it read; only the values moved on.
+  await fakePost("/fake/attribute", { id: "attr_housing", value: { value_text: "Steel" } });
+  await card.getByRole("textbox", { name: "IR range" }).fill("50");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByRole("status").filter({ hasText: "Changed meanwhile" })).toBeVisible();
+  expect(await posted(attributes)).toMatchObject({ expected_version: expect.any(String) });
+  const stored = (await (
+    await fetch(`${fake}${attributes}`, { headers: { authorization: "Bearer x" } })
+  ).json()) as {
+    values: { attribute_id: string; value_text: string | null; value_number: number | null }[];
+  };
+  expect(stored.values.find((v) => v.attribute_id === "attr_housing")?.value_text).toBe("Steel");
+  expect(stored.values.find((v) => v.attribute_id === "attr_ir")?.value_number).toBe(30);
+  await card.getByRole("button", { name: "Load again" }).click();
+  await expect(card.getByRole("textbox", { name: "Housing" })).toHaveValue("Steel");
+  await card.getByRole("textbox", { name: "IR range" }).fill("50");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
 });
 
 test("a refused value of a field the card does not draw is named under the card", async ({

@@ -84,6 +84,13 @@ describe("attribute values", () => {
     });
   });
 
+  it("sends back the version read, so values changed meanwhile are not written over", () => {
+    expect(attributesBody(defs, {}, "v1")).toEqual({
+      values: [],
+      expected_version: "v1",
+    });
+  });
+
   it("marks empty values, but not a No", () => {
     expect(isEmptyField(null)).toBe(true);
     expect(isEmptyField("  ")).toBe(true);
