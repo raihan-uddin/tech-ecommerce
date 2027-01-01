@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { syncAccessGroup } from "../../../../lib/staff/cf-access";
+import { connectorChanges } from "../../../../lib/connector-changes";
 import { auditActor } from "../../../../lib/audit/actor";
 import { withConnectorLock } from "../../../../lib/connector-lock";
 import { connectorView, refreshStorefront } from "../../../../lib/integrations/admin";
@@ -14,7 +15,8 @@ import {
 import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
 import { connectorDef } from "../../../../modules/integrations/catalog";
 import type IntegrationsModuleService from "../../../../modules/integrations/service";
-import { prepareValues } from "../../../../modules/integrations/service";
+import { tellOwnersBefore } from "../../../../jobs/settings-notice";
+import { prepareValues, withPatch } from "../../../../modules/integrations/service";
 import { updateConnectorWorkflow } from "../../../../workflows/integrations/update-connector";
 
 /**
@@ -54,6 +56,16 @@ export async function POST(
     const row = await req.scope
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getRow(slug);
+    if (slug === "email") {
+      // Still over the connection as it is: afterwards it may send nothing any more.
+      const before = row?.settings ?? {};
+      const after = withPatch(before, settings);
+      await tellOwnersBefore(
+        req.scope,
+        connectorChanges(slug, before, after, Object.keys(secrets)),
+        auditActor(req).user_id,
+      );
+    }
     const save = () =>
       updateConnectorWorkflow(req.scope).run({
         input: { slug, settings, secrets, actor: auditActor(req) },

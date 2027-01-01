@@ -58,6 +58,14 @@ export function allValues(row: ConnectorRow | null): Values {
   return { ...(row?.settings ?? {}), ...secrets };
 }
 
+/** The settings after a save; null = the box was emptied. */
+export function withPatch(before: Values, patch: Record<string, string | null>): Values {
+  const next = Object.entries({ ...before, ...patch }).filter(
+    (entry): entry is [string, string] => entry[1] !== null,
+  );
+  return Object.fromEntries(next);
+}
+
 export function isConfigured(def: ConnectorDef, values: Values): boolean {
   return def.fields.every((f) => !f.required || !!values[f.key]);
 }

@@ -1,14 +1,18 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
+import { connectorParts } from "../connector-changes";
 import { renderLeadEmail, type LeadPackage } from "../builder-lead";
 import { renderContactEmail } from "../contact-message";
 import { placedAt, realOrderNumber } from "../order-number";
+import { activeOwnerIds } from "../rbac/owners";
 import { adminAppUrl } from "../staff/admin-url";
 import {
   orderAlertRecipients,
   storeInfo,
+  type ChangeComing,
+  type OwnerEndedRef,
   type PaymentChecksRef,
   type StaffEntryRef,
   type TimeWindowRef,
@@ -20,6 +24,7 @@ import { settingsChange } from "../settings-notice";
 import { unfinishedBetween } from "../unfinished-orders";
 import {
   renderAlertsStopped,
+  renderOwnerEnded,
   renderPaymentChecks,
   renderProductRequests,
   renderSettingsChanged,
@@ -27,6 +32,7 @@ import {
   STAFF_ALERTS_STOPPED,
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
+  STAFF_OWNER_ENDED,
   STAFF_PAYMENT_CHECKS,
   STAFF_PRODUCT_REQUESTS,
   STAFF_SETTINGS_CHANGED,
@@ -43,7 +49,9 @@ export class NothingToTell extends Error {}
 /** Products named in one product request email; the rest is a number. */
 const MAX_LISTED = 10;
 
-type Data = Partial<StaffEntryRef & TimeWindowRef & PaymentChecksRef>;
+type Data = Partial<
+  StaffEntryRef & TimeWindowRef & PaymentChecksRef & OwnerEndedRef & { coming: ChangeComing }
+>;
 type Message = { subject: string; html: string; text: string };
 
 const demandOf = (container: MedusaContainer) =>
@@ -136,14 +144,22 @@ async function paymentChecks(container: MedusaContainer, { check_ids }: Data): P
 async function settingsChanged(container: MedusaContainer, data: Data): Promise<Message> {
   if (!data.since || !data.until) throw new Error("Email has no time window");
   const change = await settingsChange(container, new Date(data.since), new Date(data.until));
-  if (!change) throw new NothingToTell();
+  const { coming } = data;
+  if (!change && !coming) throw new NothingToTell();
+  const [by] = coming?.by
+    ? await container
+        .resolve(Modules.USER)
+        .listUsers({ id: coming.by }, { select: ["id", "email"], withDeleted: true })
+    : [];
+  const first = change?.first ?? coming!.at;
+  const last = coming?.at ?? change!.last;
   const when = (l: "en" | "bn") =>
-    [...new Set([placedAt(change.first, l), placedAt(change.last, l)])].join(" – ");
+    [...new Set([placedAt(first, l), placedAt(last, l)])].join(" – ");
   return renderSettingsChanged({
     store: await storeInfo(container, "en"),
-    who: change.who,
+    who: [...new Set([...(change?.who ?? []), ...(by ? [by.email] : [])])],
     when: { en: when("en"), bn: when("bn") },
-    parts: change.parts,
+    parts: [...connectorParts(coming?.changes ?? [], true), ...(change?.parts ?? [])],
     url: adminAppUrl(process.env, "/settings/activity-log"),
   });
 }
@@ -153,6 +169,13 @@ async function alertsStopped(container: MedusaContainer, _: Data, to: string): P
   const list = await orderAlertRecipients(container);
   if (list.some((e) => e.toLowerCase() === to.toLowerCase())) throw new NothingToTell();
   return renderAlertsStopped({ store: await storeInfo(container, "en") });
+}
+
+/** Read again at each try: somebody who is an Owner again is not told. */
+async function ownerEnded(container: MedusaContainer, { user_id, how }: Data): Promise<Message> {
+  if (!user_id || !how) throw new Error("Email has no user_id");
+  if ((await activeOwnerIds(container)).includes(user_id)) throw new NothingToTell();
+  return renderOwnerEnded({ store: await storeInfo(container, "en"), how });
 }
 
 export const STAFF_REQUEST_EMAILS: Record<
@@ -166,4 +189,5 @@ export const STAFF_REQUEST_EMAILS: Record<
   [STAFF_PAYMENT_CHECKS]: paymentChecks,
   [STAFF_SETTINGS_CHANGED]: settingsChanged,
   [STAFF_ALERTS_STOPPED]: alertsStopped,
+  [STAFF_OWNER_ENDED]: ownerEnded,
 };

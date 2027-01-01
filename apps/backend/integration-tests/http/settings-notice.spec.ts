@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
 import { sendSettingsNotices } from "../../src/jobs/settings-notice";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -239,6 +239,100 @@ medusaIntegrationTestRunner({
         expect(text).toContain("→ 01733333333");
         expect(await run(31)).toBe(0);
         expect(await run(25 * 60)).toBe(0);
+      });
+
+      const connector = async (slug: string, values: object) => {
+        const res = await api.post(
+          `/admin/integrations/${slug}`,
+          { values },
+          { headers, validateStatus: () => true },
+        );
+        expect([slug, res.status, res.data.message]).toEqual([slug, 200, undefined]);
+      };
+
+      it("a payment gateway: its name and the kind of change, never a key", async () => {
+        const keys = { username: "shop-user", password: "pass-1234567890", app_key: "key-abcdef" };
+        await connector("bkash", { ...keys, app_secret: "secret-9876543210", mode: "sandbox" });
+        await connector("bkash", { enabled: "on" });
+        await connector("steadfast", { mode: "off", api_key: "key-of-a-courier" });
+        expect(await run(6)).toBe(2);
+        const { text, html } = brevo.sent[0]!;
+        expect(text).toContain(
+          "Integration: bKash (tokenised checkout): keys or account details changed, put in test mode, switched on",
+        );
+        expect(text + html).not.toMatch(/shop-user|1234567890|abcdef|9876543210|Steadfast/);
+        await pass(31);
+        brevo.sent.length = 0;
+        await connector("bkash", { enabled: "off" });
+        const res = await api.delete("/admin/integrations/bkash/secrets/app_key", { headers });
+        expect(res.status).toBe(200);
+        expect(await run(6)).toBe(2);
+        expect(brevo.sent[0]!.text).toContain("switched off, keys or account details changed");
+      });
+
+      it("a change to the email service is told before it is saved, with what was not told yet", async () => {
+        await business({ hotline: "01711111111" });
+        await pass(2);
+        await connector("email", { from_name: "" }); // a required box: no email from now on
+        expect(to()).toEqual(OWNERS);
+        const { text } = brevo.sent[0]!;
+        expect(text).toContain(
+          "Integration: Transactional email (Brevo): switched off, keys or account details changed (this email was sent just before the change)",
+        );
+        expect(text).toContain("→ 01711111111");
+        expect(text).toContain(`Changed by: ${OWNERS[0]}`);
+        expect(await run(60)).toBe(0);
+        await connector("email", { from_name: "Shop" });
+        expect(await run(6)).toBe(2);
+        expect(brevo.sent.at(-1)!.text).toContain("keys or account details changed, switched on");
+        expect(brevo.sent.at(-1)!.text).not.toContain("01711111111"); // told already
+      });
+
+      it("the same change to the email service again and again makes one email, and a save never waits long", async () => {
+        for (const name of ["A", "B", "C"]) await connector("email", { from_name: name });
+        expect(brevo.sent.length).toBeLessThanOrEqual(4); // two Owners; a new half hour may start
+        brevo.down = true;
+        await connector("email", { mode: "sandbox" });
+        expect(
+          (await api.get("/admin/integrations/email", { headers })).data.integration.fields.find(
+            (f: { key: string }) => f.key === "mode",
+          ).value,
+        ).toBe("sandbox");
+      });
+
+      it("somebody whose Owner access ends gets a short email, unless they are an Owner again", async () => {
+        const container = getContainer();
+        const other = (await container.resolve(Modules.USER).listUsers({ email: OWNERS[1]! }))[0]!;
+        const post = async (path: string, body: object = {}) =>
+          expect(
+            (await api.post(`/admin/users/${other.id}/${path}`, body, { headers })).status,
+          ).toBe(200);
+        await post("disable");
+        await post("enable");
+        expect(await run(6)).toBe(0);
+        await post("role", { role: "manager" });
+        expect(await run(6)).toBe(1);
+        expect(to()).toEqual([OWNERS[1]]);
+        expect(brevo.sent[0]!.text).toContain("no longer has the Owner role");
+        expect(brevo.sent[0]!.text).not.toContain(OWNERS[0]);
+        await post("disable"); // no Owner any more
+        await post("enable");
+        await post("role", { role: "owner" });
+        expect(await run(25 * 60)).toBe(0);
+        await post("disable");
+        expect(await run(1)).toBe(1);
+        expect(brevo.sent[1]!.text).toContain("You can no longer sign in");
+        expect(await run(25 * 60)).toBe(0);
+      });
+
+      it("an Owner whose account is deleted hears it too", async () => {
+        const container = getContainer();
+        const other = (await container.resolve(Modules.USER).listUsers({ email: OWNERS[1]! }))[0]!;
+        expect((await api.delete(`/admin/users/${other.id}`, { headers })).status).toBe(200);
+        for (let i = 0; i < 50 && !brevo.sent.length; i++)
+          await new Promise((r) => setTimeout(r, 100));
+        expect(to()).toEqual([OWNERS[1]]);
+        expect(brevo.sent[0]!.text).toContain("You can no longer sign in");
       });
 
       it("an email that was sent in test mode does not count as told", async () => {

@@ -45,6 +45,7 @@ import type {
   STAFF_CONTACT_MESSAGE,
   STAFF_PRODUCT_REQUESTS,
   STAFF_ALERTS_STOPPED,
+  STAFF_OWNER_ENDED,
   STAFF_PAYMENT_CHECKS,
   STAFF_SETTINGS_CHANGED,
   STAFF_UNFINISHED_ORDERS,
@@ -375,6 +376,10 @@ export type PriceAlertRef = { price_alert_id: string; locale: Locale };
 export type StaffEntryRef = { entry_id: string };
 /** Staff email about what came in during [since, until), ISO times. */
 export type TimeWindowRef = { since: string; until: string };
+/** A change to the email service that is about to be saved: who (user id), when and what kind. */
+export type ChangeComing = { by: string | null; at: string; changes: string[] };
+/** Email to somebody who was an Owner until now. */
+export type OwnerEndedRef = { user_id: string; how: "role" | "off" };
 /** Staff email about payments the shop could not settle (issue 521): rows of `payment_check`. */
 export type PaymentChecksRef = { check_ids: string[] };
 
@@ -393,12 +398,11 @@ export type QueuedEmail = {
       ref: StaffEntryRef;
     }
   | {
-      template:
-        | typeof STAFF_PRODUCT_REQUESTS
-        | typeof STAFF_UNFINISHED_ORDERS
-        | typeof STAFF_SETTINGS_CHANGED;
+      template: typeof STAFF_PRODUCT_REQUESTS | typeof STAFF_UNFINISHED_ORDERS;
       ref: TimeWindowRef;
     }
+  | { template: typeof STAFF_SETTINGS_CHANGED; ref: TimeWindowRef & { coming?: ChangeComing } }
+  | { template: typeof STAFF_OWNER_ENDED; ref: OwnerEndedRef }
   | { template: typeof STAFF_PAYMENT_CHECKS; ref: PaymentChecksRef }
 );
 
@@ -485,7 +489,9 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
                       resource_id: email.ref.entry_id,
                       resource_type: ENTRY_TYPE[email.template as keyof typeof ENTRY_TYPE],
                     }
-                  : {}),
+                  : "user_id" in email.ref
+                    ? { resource_id: email.ref.user_id, resource_type: "user" }
+                    : {}),
         });
       }
     } catch (err) {

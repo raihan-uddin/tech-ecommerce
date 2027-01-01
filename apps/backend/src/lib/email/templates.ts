@@ -1298,6 +1298,8 @@ export function renderPaymentChecks(data: {
 export const STAFF_SETTINGS_CHANGED = "staff-settings-changed";
 /** To an address that was taken off the order alert list. */
 export const STAFF_ALERTS_STOPPED = "staff-order-alerts-stopped";
+/** To somebody who was an Owner: their role was changed, or their account was switched off. */
+export const STAFF_OWNER_ENDED = "staff-owner-access-ended";
 
 type Pair = Record<Locale, string>;
 
@@ -1363,6 +1365,35 @@ export function renderAlertsStopped(data: {
       { h: "আপনি আর শপের অর্ডারের ইমেইল পাবেন না" },
       {
         p: `${name}-এর নতুন অর্ডার ও গ্রাহকের অনুরোধের ইমেইল যে তালিকার ঠিকানাগুলোতে যায়, সেখান থেকে এই ইমেইল ঠিকানাটি বাদ দেওয়া হয়েছে। এটি ঠিক না হলে শপের মালিককে জানান।`,
+      },
+    ],
+    data.store,
+  );
+}
+
+/** Only what happened to the account: not who did it, and nothing about the shop. */
+export function renderOwnerEnded(data: {
+  store: OrderEmailData["store"];
+  /** `role` = it has another role now; `off` = switched off or deleted. */
+  how: "role" | "off";
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { name } = data.store;
+  const role = data.how === "role";
+  return render(
+    "en",
+    `${name}: you are no longer an Owner · আপনি আর মালিক নন`,
+    [
+      { h: role ? "You are no longer an Owner" : "Your Owner account was switched off" },
+      {
+        p: role
+          ? `Your account in the admin of ${name} no longer has the Owner role. If you did not expect this, call another Owner of the shop.`
+          : `You can no longer sign in to the admin of ${name}. If you did not expect this, call another Owner of the shop.`,
+      },
+      { h: role ? "আপনি আর মালিক নন" : "আপনার মালিক অ্যাকাউন্টটি বন্ধ করা হয়েছে" },
+      {
+        p: role
+          ? `${name}-এর অ্যাডমিনে আপনার অ্যাকাউন্টে আর মালিকের রোল নেই। এটি আপনার জানা না থাকলে শপের অন্য কোনো মালিককে ফোন করুন।`
+          : `আপনি আর ${name}-এর অ্যাডমিনে লগইন করতে পারবেন না। এটি আপনার জানা না থাকলে শপের অন্য কোনো মালিককে ফোন করুন।`,
       },
     ],
     data.store,
@@ -1479,6 +1510,7 @@ export const RETRIED: readonly (readonly string[])[] = [
     STAFF_PAYMENT_CHECKS,
     STAFF_SETTINGS_CHANGED,
     STAFF_ALERTS_STOPPED,
+    STAFF_OWNER_ENDED,
   ],
   [BACK_IN_STOCK, PRICE_DROP],
   [REVIEW_REQUEST],

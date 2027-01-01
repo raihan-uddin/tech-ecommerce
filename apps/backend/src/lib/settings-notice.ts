@@ -4,6 +4,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { AUDIT_LOG_MODULE } from "../modules/audit-log";
 import type AuditLogModuleService from "../modules/audit-log/service";
 import { LEFT_OUT } from "./audit/record";
+import { connectorParts } from "./connector-changes";
 import { courierName } from "./couriers";
 import { eventLabels, unlinked } from "./notifications/gate";
 
@@ -18,6 +19,8 @@ export const WATCHED_SETTINGS = ["notifications", "couriers", "business", "order
 type Watched = (typeof WATCHED_SETTINGS)[number];
 const isWatched = (key: string): key is Watched =>
   (WATCHED_SETTINGS as readonly string[]).includes(key);
+/** Payment gateways and the email service; their changes come as lib/connector-changes.ts names them. */
+const CONNECTOR_ACTIONS = ["integration.update", "integration.key_removed"];
 const actionOf = (key: Watched) => `settings.${key}.update`;
 
 const CONTACTS: Record<string, Pair> = {
@@ -92,7 +95,7 @@ export async function changedBetween(container: MedusaContainer, since: Date, un
         and jsonb_typeof(a.after->'_changed') = 'array'
       group by a.action, c.part
       order by min(a.created_at), c.part`,
-    [WATCHED_SETTINGS.map(actionOf), since, until],
+    [[...WATCHED_SETTINGS.map(actionOf), ...CONNECTOR_ACTIONS], since, until],
   );
   return rows;
 }
@@ -248,6 +251,12 @@ export async function settingsChange(
   if (!rows.length) return null;
   const of = (key: Watched) => rows.filter((r) => r.action === actionOf(key));
   const parts: SettingsChange["parts"] = [];
+
+  // The latest change last: that is how it is now.
+  const connectors = rows
+    .filter((r) => CONNECTOR_ACTIONS.includes(r.action))
+    .sort((a, b) => +new Date(a.last) - +new Date(b.last));
+  parts.push(...connectorParts(connectors.map((r) => r.part)));
 
   const events = of("notifications").map(({ part: e }) => eventLabels[e] ?? { en: e, bn: e });
   if (events.length) {

@@ -7,7 +7,12 @@ import {
   orderAlertRecipients,
   queueEmail,
 } from "../lib/email/order-emails";
-import { STAFF_ALERTS_STOPPED, STAFF_SETTINGS_CHANGED } from "../lib/email/templates";
+import {
+  STAFF_ALERTS_STOPPED,
+  STAFF_OWNER_ENDED,
+  STAFF_SETTINGS_CHANGED,
+} from "../lib/email/templates";
+import { endedOwners } from "../lib/rbac/owner-ended";
 import { activeOwnerIds } from "../lib/rbac/owners";
 import { changedBetween, removedAddresses, without } from "../lib/settings-notice";
 import { INTEGRATIONS_MODULE } from "../modules/integrations";
@@ -71,9 +76,69 @@ async function emailIsOn(container: MedusaContainer) {
   return config?.values.mode === "live";
 }
 
+async function ownersOf(container: MedusaContainer) {
+  const ids = await activeOwnerIds(container);
+  return ids.length
+    ? await container
+        .resolve(Modules.USER)
+        .listUsers({ id: ids }, { select: ["id", "email"], take: ids.length })
+    : [];
+}
+
+/** Whole minutes, one back: a save that is being written right now is for the next run. */
+const untilOf = (now: Date) =>
+  new Date(Math.floor(+now / MINUTE_MS) * MINUTE_MS - MINUTE_MS).toISOString();
+/** A save of the email connector waits at most this long for the email about it. */
+const BEFORE_MS = 5000;
+
+/**
+ * Right before a change to the email connector (`changes`: lib/connector-changes.ts) is saved, the
+ * Owners hear of it over the connection as it is now, with all they were not told yet. The same
+ * kind of change makes one email in half an hour. Never throws, and the save goes on after
+ * BEFORE_MS whatever happens: the job tells them later.
+ */
+export async function tellOwnersBefore(
+  container: MedusaContainer,
+  changes: string[],
+  by: string | null,
+  now = new Date(),
+) {
+  if (!changes.length) return;
+  const tell = async () => {
+    if (!(await emailIsOn(container))) return;
+    const told = await toldBefore(container, STAFF_SETTINGS_CHANGED, now);
+    const turn = Math.floor(+now / GAP_MS);
+    await Promise.all(
+      (await ownersOf(container)).map(({ email: to }) =>
+        queueEmail(container, {
+          to,
+          template: STAFF_SETTINGS_CHANGED,
+          ref: {
+            since: told.get(to.toLowerCase())?.until ?? new Date(+now - MONTH_MS).toISOString(),
+            until: untilOf(now),
+            coming: { by, at: now.toISOString(), changes },
+          },
+          idempotency_key: `${STAFF_SETTINGS_CHANGED}:${changes.join()}:${turn}:${to.toLowerCase()}`,
+          trigger: "settings-notice",
+        }),
+      ),
+    );
+  };
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    tell().catch((err: Error) =>
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(`[settings] email before the change not sent: ${err.message}`),
+    ),
+    new Promise((resolve) => (timer = setTimeout(resolve, BEFORE_MS))),
+  ]);
+  clearTimeout(timer);
+}
+
 /**
  * One email to every active Owner about the changed settings (lib/settings-notice.ts), and one to
- * an address that was taken off the order alert list. On its own, after the save: whatever goes
+ * an address that was taken off the order alert list or an Owner whose access ended. On its own, after the save: whatever goes
  * wrong here or at the email service, the save is done. The last email that really went out to an
  * address says how far it was told (`data.until`), at most 30 days back; `retry-failed-emails`
  * repeats a failed one. While email is off nothing is queued. Returns how many were queued.
@@ -81,16 +146,10 @@ async function emailIsOn(container: MedusaContainer) {
 export async function sendSettingsNotices(container: MedusaContainer, now = new Date()) {
   if (!(await emailIsOn(container))) return 0;
   let queued = 0;
-  // Whole minutes, one back: a save that is being written right now is for the next run.
-  const until = new Date(Math.floor(+now / MINUTE_MS) * MINUTE_MS - MINUTE_MS);
+  const until = untilOf(now);
   const monthAgo = new Date(+now - MONTH_MS);
 
-  const ids = await activeOwnerIds(container);
-  const owners = ids.length
-    ? await container
-        .resolve(Modules.USER)
-        .listUsers({ id: ids }, { select: ["id", "email"], take: ids.length })
-    : [];
+  const owners = await ownersOf(container);
   const told = await toldBefore(container, STAFF_SETTINGS_CHANGED, now);
   for (const { email: to } of owners) {
     const last = told.get(to.toLowerCase());
@@ -103,12 +162,12 @@ export async function sendSettingsNotices(container: MedusaContainer, now = new 
     if (!times.length) continue;
     const first = Math.min(...times.map((t) => t.first));
     const quiet = +now - Math.max(...times.map((t) => t.last)) >= QUIET_MS;
-    if (first >= +until || (!quiet && +now - first < MAX_WAIT_MS)) continue;
+    if (first >= +new Date(until) || (!quiet && +now - first < MAX_WAIT_MS)) continue;
     await queueEmail(container, {
       to,
       template: STAFF_SETTINGS_CHANGED,
-      ref: { since: since.toISOString(), until: until.toISOString() },
-      idempotency_key: `${STAFF_SETTINGS_CHANGED}:${until.toISOString()}:${to.toLowerCase()}`,
+      ref: { since: since.toISOString(), until },
+      idempotency_key: `${STAFF_SETTINGS_CHANGED}:${until}:${to.toLowerCase()}`,
       trigger: "settings-notice",
     });
     queued++;
@@ -143,6 +202,34 @@ export async function sendSettingsNotices(container: MedusaContainer, now = new 
         template: STAFF_ALERTS_STOPPED,
         ref: { entry_id },
         idempotency_key: `${STAFF_ALERTS_STOPPED}:${entry_id}:${to.toLowerCase()}`,
+        trigger: "settings-notice",
+      });
+      queued++;
+    }
+  }
+
+  // Somebody who was an Owner: at most one a day too, and not when they are an Owner again.
+  const ended = (await endedOwners(container, monthAgo)).filter(
+    (e) => !owners.some((o) => o.id === e.user_id),
+  );
+  if (ended.length) {
+    const before = await toldBefore(container, STAFF_OWNER_ENDED, now);
+    const users = await container
+      .resolve(Modules.USER)
+      .listUsers(
+        { id: ended.map((e) => e.user_id) },
+        { select: ["id", "email"], take: ended.length },
+      );
+    for (const { id, user_id, action, created_at } of ended) {
+      const to = users.find((u) => u.id === user_id)?.email;
+      const last = to && before.get(to.toLowerCase());
+      if (!to || (last && +now - +new Date(last.tried) < DAY_MS)) continue;
+      if (last && last.sent && new Date(last.sent) > new Date(created_at)) continue;
+      await queueEmail(container, {
+        to,
+        template: STAFF_OWNER_ENDED,
+        ref: { user_id, how: action === "user.disable" ? "off" : "role" },
+        idempotency_key: `${STAFF_OWNER_ENDED}:${id}`,
         trigger: "settings-notice",
       });
       queued++;
