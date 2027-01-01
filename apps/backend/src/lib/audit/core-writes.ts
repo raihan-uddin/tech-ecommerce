@@ -79,6 +79,25 @@ async function variantPrices(c: MedusaContainer, ids: string[], more: string[] =
   return Object.fromEntries((data as { id: string }[]).map((v) => [v.id, v]));
 }
 
+/** Products of a batch whose update sets a status (issue 2416). */
+const statusUpdates = (body: unknown) =>
+  arr((body as State | null)?.update).flatMap((p) =>
+    str(p.id) && "status" in p ? [p.id as string] : [],
+  );
+
+/** The status of these products, keyed by product id (beside variant ids in one state). */
+async function productStatuses(c: MedusaContainer, ids: string[]) {
+  if (!ids.length) return {};
+  const { data } = await query(c).graph({
+    entity: "product",
+    fields: ["id", "status"],
+    filters: { id: ids },
+  });
+  return Object.fromEntries(
+    (data as { id: string; status: string }[]).map((p) => [p.id, { status: p.status }]),
+  );
+}
+
 /** Inventory levels for these `item:location` pairs, keyed by the pair: one query (A3). */
 export async function levels(c: MedusaContainer, pairs: [string, string][]) {
   if (!pairs.length) return {};
@@ -198,10 +217,12 @@ const productParts: Each = {
       ...[...known].map((id) => {
         const update = updates.get(id) ?? [];
         const variants = update.flatMap((p) => arr(p.variants).flatMap((v) => str(v.id) ?? []));
+        // The product's own status, when the update sets one (issue 2416).
+        const keys = update.some((p) => "status" in p) ? [...variants, id] : variants;
         return {
           entity_id: id,
-          before: pick(before, variants),
-          state: pick(after, variants),
+          before: pick(before, keys),
+          state: pick(after, keys),
           request: filled({ update, delete: deleted.has(id) ? [id] : [] }),
         };
       }),
@@ -278,13 +299,15 @@ export const SNAPSHOTS: Snapshot[] = [
     entity_type: "product_variant",
     action: () => "price.batch",
     entityId: () => null,
-    read: (c, { body }) =>
-      variantPrices(
+    read: async (c, { body }) => ({
+      ...(await variantPrices(
         c,
         arr((body as Record<string, unknown> | null)?.update)
           .flatMap((p) => arr(p.variants))
           .flatMap((v) => (str(v.id) ? [v.id as string] : [])),
-      ),
+      )),
+      ...(await productStatuses(c, statusUpdates(body))),
+    }),
     withRequest: true,
     each: productParts,
   },
