@@ -733,6 +733,11 @@ const HOME_RIGHTS = {
 function homeRoute(req, url) {
   const right = HOME_RIGHTS[url.pathname];
   if (req.method !== "GET" || !right) return undefined;
+  // Home reads the queue's counts only (limit=1) and the whole log. The Orders and Customers
+  // screens' lists and histories answer for themselves.
+  const q = url.searchParams;
+  if (url.pathname === "/admin/order-queue" && q.get("limit") !== "1") return undefined;
+  if (url.pathname === "/admin/audit" && q.has("entity_id")) return undefined;
   if (!me.permissions.includes(right)) return [403, { message: "Your role does not allow this." }];
   const answers = {
     "/admin/order-queue": {
