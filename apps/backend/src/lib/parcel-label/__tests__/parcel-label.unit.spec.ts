@@ -175,6 +175,8 @@ describe("parcel label data (issue 495)", () => {
         detail: { fulfilled_quantity },
       })),
     });
+    const brought = delivered(sent(one, DUE));
+    const again = [{ ...paid, captures: [{ amount: DUE, created_at: "2026-12-09" }] }, cod];
     const check = null; // "Check with the office"
 
     it.each<[string, LabelOrder, (number | null)[]]>([
@@ -412,6 +414,45 @@ describe("parcel label data (issue 495)", () => {
       ["a parcel left with nothing saved", order([cancelled(one), sent(two)]), null],
       ["maybe still at the courier", order([cancelled(pending(one)), sent(two, 0)]), null],
       ["the order changed", order([cancelled(one), sent(two, 0)], [cod], DUE - 1000), null],
+
+      // The first parcel brought its cash and that is recorded; the same amount is due again (#2433).
+      ["recorded, the next left with 0", order([brought, sent(two, 0)], again), DUE],
+      ["the same, delivered", order([brought, delivered(sent(two, 0))], again), DUE],
+      ["recorded, the next left with the cash", order([brought, sent(two, DUE)], again), 0],
+      ["the same, delivered", order([brought, delivered(sent(two, DUE))], again), 0],
+      ["recorded, the next is in the shop", order([brought, two], again), 0],
+      ["recorded, a product to pack", lines(order([brought], again), [2, 1, true]), 0],
+      [
+        "the same, no delivery in the order",
+        lines(order([handed(brought)], again), [2, 1, false]),
+        0,
+      ],
+      [
+        "recorded, all packed: the price went up",
+        lines(order([brought], again), [1, 1, true]),
+        DUE,
+      ],
+      [
+        "recorded, the next comes back, a product to pack",
+        lines(order([brought, booked(two, DUE, "returning")], again), [3, 2, true]),
+        DUE,
+      ],
+      [
+        "delivered with 0, the one with the cash is to be packed again",
+        lines(order([cancelled(one), given(two, 0)]), [2, 1, true]),
+        0,
+      ],
+      [
+        "recorded, the next is on its way with a part of it, a product to pack",
+        lines(order([brought, sent(two, REST)], again), [3, 2, true]),
+        5000,
+      ],
+      [
+        "recorded, one that left with 0 comes back, a product to pack",
+        lines(order([brought, booked(two, 0, "returning")], again), [3, 2, true]),
+        0,
+      ],
+      ["the first one's cash is not recorded", order([brought, sent(two, 0)]), 0],
     ])("cash on no parcel: %s", (_name, o, amount) => {
       expect(uncollectedCod(o)).toBe(amount);
     });

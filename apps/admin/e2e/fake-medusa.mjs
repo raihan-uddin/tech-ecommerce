@@ -390,10 +390,28 @@ const rightPassword = "right-password";
 // call_for_price?: false, card_amount?: int > 0 | null}, nothing else. Refused while call for
 // price is on unless the save switches it off; a save that changes what customers pay must leave
 // the card price within 1–1.5 × it, or bring one that fits (or null). All or nothing.
-function setShopPrice(v, body) {
+// A new or lower price below cost plus the minimum margin: only the Owner, with a reason; without
+// `cost.view` any new or lower price of a product with a cost (issue 2435, as price-margin-guard.ts).
+function marginRefusal(v, lower, pct, reason) {
+  if (!lower.length || v.cost === null) return null;
+  const no = (code) => [409, { type: "not_allowed", code, message: code }];
+  if (!can("cost.view")) return no("needs_cost_view");
+  const below = lower.some((a) => a * (100 - pct) < v.cost * 100);
+  return below && !(reason && me.role === "owner") ? no("below_margin") : null;
+}
+function setShopPrice(v, body, pct) {
   const bad = (message) => [400, { type: "invalid_data", message }];
-  const known = ["amount", "remove_region", "call_for_price", "card_amount", "expected"];
+  const known = [
+    "amount",
+    "remove_region",
+    "call_for_price",
+    "card_amount",
+    "expected",
+    "below_margin_reason",
+  ];
   if (Object.keys(body).some((k) => !known.includes(k))) return bad("Unrecognized fields");
+  if ("below_margin_reason" in body && me.role !== "owner")
+    return [403, { message: "Not allowed" }];
   // `expected`: the prices the screen showed; changed meanwhile → 409, nothing saved (#2377).
   if (body.expected) {
     const now = {
@@ -433,6 +451,12 @@ function setShopPrice(v, body) {
   ) {
     return bad("This price leaves the card price outside 1 to 1.5 × the cash price.");
   }
+  // A region price taken away by the save: everyone paid the lower of the two.
+  const shop =
+    body.remove_region && v.region !== null ? Math.min(v.region, v.shop ?? Infinity) : v.shop;
+  const lower = shop === null || amount < shop || after < before ? [amount] : [];
+  const margin = marginRefusal(v, lower, pct, body.below_margin_reason);
+  if (margin) return margin;
   v.cfp = false;
   if (sent !== undefined) v.card = sent;
   v.shop = amount;
@@ -596,7 +620,7 @@ function priceTableRoute(req, url, body) {
   }
   if (m[2] === "shop-price" && req.method === "POST") {
     if (!has("prices.edit") || !has("catalogue.edit")) return [403, { message: "no" }];
-    const refusal = setShopPrice(v, body);
+    const refusal = setShopPrice(v, body, 20);
     return refusal ?? [200, pricingOf(v)];
   }
   return null;
@@ -1529,7 +1553,7 @@ function pricesRoute(req, url, body, res) {
     if (!can("prices.edit") || !can("catalogue.edit")) {
       return (refused(res, ["catalogue.edit", "prices.edit"]), true);
     }
-    const refusal = setShopPrice(v, body);
+    const refusal = setShopPrice(v, body, 10);
     if (refusal) send(res, ...refusal);
     else {
       v.updated = new Date().toISOString();
@@ -1690,6 +1714,11 @@ function quantityPricesRoute(req, url, body, res) {
     const sorted = [...(body.tiers ?? [])].sort((x, y) => x.min_quantity - y.min_quantity);
     const bad = saneTiers(sorted, prices.get(id).shop);
     if (bad) return (send(res, 400, { type: "invalid_data", message: bad }), true);
+    if ("below_margin_reason" in body && me.role !== "owner") return (refused(res, []), true);
+    const had = (quantity.tiers.get(id) ?? []).map((t) => t.amount);
+    const lower = sorted.map((t) => t.amount).filter((a) => !had.some((h) => h <= a));
+    const margin = marginRefusal(prices.get(id), lower, 10, body.below_margin_reason);
+    if (margin) return (send(res, ...margin), true);
     quantity.tiers.set(id, sorted);
     const answer = quantityView(id);
     setTimeout(() => send(res, 200, answer), quantity.delayMs);

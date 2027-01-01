@@ -477,6 +477,10 @@ export async function auditCoreWrites(
         after: auditBody(path, ctx.body),
       };
     }
+    // The Owner's reason for a price below the minimum margin (lib/price-margin-routes.ts): first,
+    // so that a long entry never cuts it off.
+    const reason = (res.locals as { belowMarginReason?: string }).belowMarginReason;
+    if (reason) input.after = { below_margin_reason: reason, ...(input.after as object | null) };
     await recordAuditWithRetry(container, input, undefined, onRetry);
   };
 

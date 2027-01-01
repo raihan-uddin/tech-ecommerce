@@ -44,6 +44,8 @@ describe("the cash of each parcel on the order page (#495)", () => {
     expect(uncollectedText(cash(0))).toBeNull();
     const text = uncollectedText(cash(0, 0, 25060))!;
     expect(text.en).toContain("৳25,060 is still to be collected");
+    expect(text.en).toContain("sent out without this amount");
     expect(text.bn).toContain("৳25,060");
+    expect(text.bn).toContain("পাঠানোর সময় এই টাকা নিতে বলা হয়নি");
   });
 });

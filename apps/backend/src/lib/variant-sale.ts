@@ -10,6 +10,7 @@ import {
   soldOutPrices,
   type FlashList,
 } from "./flash-deal";
+import { CAMPAIGN_KEY } from "./price-campaign";
 import { belowMinMargin, lowestAllowedPrice } from "./pricing-guard";
 import { BULK_KEY } from "./quantity-prices";
 import { CURRENCY } from "./seed-store";
@@ -186,6 +187,9 @@ export async function listProblem(
   list: SaleList,
   priceSetId: string | null,
 ): Promise<string | null> {
+  if (list.metadata?.[CAMPAIGN_KEY]) {
+    return "This price list belongs to a campaign. Change it in Promotions.";
+  }
   if (list.type !== "sale" || hasRules(list)) {
     return "This sale's price list was changed in the old admin (customer groups or type). Change it there.";
   }

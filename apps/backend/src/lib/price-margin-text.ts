@@ -1,0 +1,12 @@
+// What a price below the minimum margin is refused with (issue 2435). The admin imports this file to
+// say it in both languages (admin/lib/sdk.ts), so no server code here.
+export const belowMarginMessage = (names: string) =>
+  `Not saved. Below cost plus your minimum margin: ${names}. Only the Owner can set such a price, with a reason: in the Price box on the product's page, or for a bulk price in the Bulk prices card. Price list: save it as Draft, then switch it on in the Margin card on its page.`;
+export const NEEDS_COST_VIEW =
+  "Not saved. Your role cannot see cost prices, so it cannot set a new or lower price for a product that has one. Ask the Owner or a manager.";
+
+/** More than any real variant has in one place: each is compared with the others. */
+export const MAX_PRICES = 50;
+export const TOO_MANY_PRICES = `Nothing was saved. One variant can have at most ${MAX_PRICES} prices of its own, and at most ${MAX_PRICES} in one price list.`;
+export const PRICE_NOT_HERE =
+  "Nothing was saved. One of these prices is not there any more, or belongs to something else. Load the page again.";

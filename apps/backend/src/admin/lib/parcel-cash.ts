@@ -50,12 +50,12 @@ function amountText(p: Pick<ParcelCash["parcels"][number], "cod_amount" | "sent"
     : { en: "Cash to collect: check with the office", bn: "ক্যাশ: অফিসে জেনে নিন" };
 }
 
-/** Cash that is due but on no parcel, because the one that carried it will not collect it. */
+/** Cash that is due but on no parcel: the one that was to carry it will not, or left without it. */
 export function uncollectedText(cash: ParcelCash | undefined): Text | null {
   if (!cash?.uncollected) return null;
   const amount = formatTaka(cash.uncollected);
   return {
-    en: `${amount} is still to be collected and no parcel on its way collects it: the parcel that was to do so was cancelled, is coming back or was booked in test mode. Arrange with the customer how to pay it, then record the payment.`,
-    bn: `${amount} এখনো নেওয়া বাকি, কিন্তু পথে থাকা কোনো পার্সেল এই টাকা নেবে না: যে পার্সেলের নেওয়ার কথা ছিল সেটি বাতিল হয়েছে, ফেরত আসছে বা টেস্ট মোডে বুক করা হয়েছিল। গ্রাহক কীভাবে এই টাকা দেবেন, তা তাঁর সাথে কথা বলে ঠিক করুন, তারপর পেমেন্ট রেকর্ড করুন।`,
+    en: `${amount} is still to be collected and no parcel on its way collects it: the parcel that was to do so was cancelled, is coming back, was booked in test mode or was sent out without this amount to collect. Arrange with the customer how to pay it. Record the payment only when the money is in the shop.`,
+    bn: `${amount} এখনো নেওয়া বাকি, কিন্তু পথে থাকা কোনো পার্সেল এই টাকা নেবে না: যে পার্সেলের নেওয়ার কথা ছিল সেটি বাতিল হয়েছে, ফেরত আসছে বা টেস্ট মোডে বুক করা হয়েছিল, অথবা সেটি পাঠানোর সময় এই টাকা নিতে বলা হয়নি। গ্রাহক কীভাবে এই টাকা দেবেন, তা তাঁর সাথে কথা বলে ঠিক করুন। টাকা দোকানে পৌঁছালে তবেই পেমেন্ট রেকর্ড করুন।`,
   };
 }

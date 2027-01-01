@@ -1036,8 +1036,8 @@ function PricingSection({ canEdit }: { canEdit: boolean }) {
       <PageHeader
         title={{ en: "Minimum margin", bn: "ন্যূনতম মার্জিন" }}
         help={{
-          en: "The lowest margin you want, as a percentage of the selling price: with 10% and a cost price of ৳900, the lowest price is ৳1,000. Staff who may see cost prices get a warning before they save a lower price, but they can still save it. A promotion that goes below it needs a reason from the Owner. For a package below it, the Package Builder shows no price and sends the customer to an engineer.",
-          bn: "আপনি কমপক্ষে যত মার্জিন রাখতে চান, বিক্রির দামের শতাংশ হিসেবে: 10% লিখলে ৳900 কেনা দামের পণ্যের সর্বনিম্ন দাম ৳1,000। এর চেয়ে কম দাম সেভ করার আগে, কেনা দাম দেখার অনুমতি আছে এমন স্টাফ সতর্কবার্তা দেখেন, তবুও সেভ করা যায়। কোনো প্রমোশনে দাম এর নিচে নামলে সেটি চালু করতে মালিককে কারণ লিখতে হয়। কোনো প্যাকেজের দাম এর নিচে হলে প্যাকেজ বিল্ডার দাম দেখায় না, গ্রাহককে ইঞ্জিনিয়ারের সাথে কথা বলতে বলে।",
+          en: "The lowest margin you want, as a percentage of the selling price: with 10% and a cost price of ৳900, the lowest price is ৳1,000. Only the Owner can go below it, with a reason. A role that cannot see cost prices can only raise the price of a product that has one. For a package below it, the Package Builder shows no price and sends the customer to an engineer.",
+          bn: "আপনি কমপক্ষে যত মার্জিন রাখতে চান, বিক্রির দামের শতাংশ হিসেবে: 10% লিখলে ৳900 কেনা দামের পণ্যের সর্বনিম্ন দাম ৳1,000। এর নিচে শুধু মালিক যেতে পারেন, কারণ লিখে। যে রোল কেনা দাম দেখতে পারে না, সেটি কেনা দাম দেওয়া আছে এমন পণ্যের দাম শুধু বাড়াতে পারে। কোনো প্যাকেজের দাম এর নিচে হলে প্যাকেজ বিল্ডার দাম দেখায় না, গ্রাহককে ইঞ্জিনিয়ারের সাথে কথা বলতে বলে।",
         }}
         langSwitch={false}
         level="h2"
@@ -1083,8 +1083,8 @@ function PricingSection({ canEdit }: { canEdit: boolean }) {
             </Text>
           ) : (
             <Help
-              en="Margin = (price − cost) / price. With 0, only a price below cost counts as too low."
-              bn="মার্জিন = (দাম − কেনা দাম) / দাম। 0 লিখলে শুধু কেনা দামের চেয়ে কম দামকেই খুব কম ধরা হয়।"
+              en="Margin = (price − cost) / price. With 0, only a price below cost counts as too low. A normal price then only gives a warning; a sale, campaign or promotion still needs the Owner."
+              bn="মার্জিন = (দাম − কেনা দাম) / দাম। 0 লিখলে শুধু কেনা দামের চেয়ে কম দামকেই খুব কম ধরা হয়। তখন সাধারণ দামে শুধু সতর্কবার্তা আসে, কিন্তু সেল, ক্যাম্পেইন বা প্রমোশনে মালিকের কারণ লাগে।"
             />
           )}
         </div>

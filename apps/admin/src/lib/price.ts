@@ -4,6 +4,8 @@
  * pay (`lib/shop-price.ts`, issue 2311), the rights, the card-price rule and the audit log.
  */
 
+import { ApiError } from "./api-state.ts";
+
 /** GET /admin/variants/:id/pricing. Cost, margin and the minimum margin only with `cost.view`. */
 export type Pricing = {
   variant_id: string;
@@ -163,4 +165,11 @@ export function cardForSave(
   const value =
     choice.text === null ? suggestCard(card, pricing.amount, willPay) : parseTaka(choice.text);
   return typeof value === "number" && !cardRefused(value, willPay) ? value : "invalid";
+}
+
+/** Why the server refused a price for the minimum margin (issue 2435); null for anything else. */
+export type MarginRefusal = "below_margin" | "needs_cost_view";
+export function marginRefusal(error: unknown): MarginRefusal | null {
+  const code = error instanceof ApiError ? error.code : null;
+  return code === "below_margin" || code === "needs_cost_view" ? code : null;
 }

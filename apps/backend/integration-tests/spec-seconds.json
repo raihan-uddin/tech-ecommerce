@@ -128,6 +128,7 @@
   "integration-tests/http/prelaunch-security.spec.ts": 12,
   "integration-tests/http/price-alerts.spec.ts": 25,
   "integration-tests/http/price-history.spec.ts": 13,
+  "integration-tests/http/price-margin.spec.ts": 18,
   "integration-tests/http/product-checks.spec.ts": 18,
   "integration-tests/http/product-import-check.spec.ts": 69,
   "integration-tests/http/product-import-template.spec.ts": 11,

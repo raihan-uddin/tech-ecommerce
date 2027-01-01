@@ -149,6 +149,8 @@ With several parcels the box can appear before the money is here. Press only whe
 
 **The total went up after the parcel left?** The button first shows the amount that was to be collected then. Record that amount. Is a parcel still to come for an added product? Then the box says that the rest comes with that parcel, and the button is back after that delivery. No other parcel to come? Then a second button asks for the rest. Press it when the customer has paid the rest too.
 
+**Does the order page say in red that no parcel on its way collects an amount?** Then nobody brings this money by itself, for example because the parcel was sent out without this amount to collect. Did the customer pay it all the same? Ask the courier or the person who delivered it. If not, call the customer and arrange how to pay it. Press **Cash received** only when this money is in the shop, also when the button already shows the amount. Not sure? Record nothing and ask the Owner.
+
 **The total went down after the parcel left?** This happens when products came back and you have received them. The box asks what the customer paid:
 
 1. Wait until the shop has the money. A courier often pays days later.

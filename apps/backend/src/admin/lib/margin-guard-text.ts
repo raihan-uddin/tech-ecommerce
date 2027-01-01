@@ -1,4 +1,5 @@
 import type { Text } from "./i18n";
+import { formatTaka } from "./money";
 
 /** What the Package Builder's margin guard does, which also works at 0% (issue 2167). */
 export function marginGuardText(minMargin: number | undefined): Text {
@@ -19,3 +20,9 @@ export function marginGuardText(minMargin: number | undefined): Text {
     bn: `${minMargin}%-এর কম মার্জিনে কোনো প্যাকেজ বিক্রি হয় না`,
   };
 }
+
+/** A price below the limit, and the lowest one that keeps it (#753). */
+export const lowText = (minMargin: number, lowest: number): Text => ({
+  en: `Below cost plus the minimum margin (${minMargin}%). The lowest price that keeps it is ${formatTaka(lowest)}.`,
+  bn: `কেনা দাম ও ন্যূনতম মার্জিনের (${minMargin}%) নিচে। এর মধ্যে থাকা সর্বনিম্ন দাম ${formatTaka(lowest)}।`,
+});

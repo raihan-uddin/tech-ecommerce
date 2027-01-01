@@ -12,6 +12,7 @@ import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
 import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
+import { CAMPAIGN_KEY } from "../../src/lib/price-campaign";
 import { BULK_KEY } from "../../src/lib/quantity-prices";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
@@ -488,6 +489,24 @@ medusaIntegrationTestRunner({
           { select: ["id", "amount"] },
         );
         expect(after).toEqual(before);
+        expect(await entries()).toHaveLength(1);
+      });
+
+      it("a campaign's list is never written, also when it says single sale (409)", async () => {
+        const pricing = getContainer().resolve(Modules.PRICING);
+        const owner = await staffUser(getContainer(), "owner");
+        const body = { sale_amount: 4500, starts_at: at(-HOUR), ends_at: at(HOUR) };
+        const listId = (await post(body, owner.headers)).data.sale.sales[0].price_list_id;
+        await pricing.updatePriceLists([
+          { id: listId, metadata: { [CAMPAIGN_KEY]: { type: "percentage", value: 10 } } },
+        ]);
+        const saved = await post({ ...body, sale_amount: 4000 }, owner.headers);
+        expect([saved.status, saved.data.code]).toEqual([409, "sale_list_changed"]);
+        const ended = await end(owner.headers);
+        expect([ended.status, ended.data.code]).toEqual([409, "sale_list_changed"]);
+        const list = await pricing.retrievePriceList(listId, { relations: ["prices"] });
+        expect(list.status).toBe("active");
+        expect(list.prices!.map((p) => Number(p.amount))).toEqual([4500]);
         expect(await entries()).toHaveLength(1);
       });
 

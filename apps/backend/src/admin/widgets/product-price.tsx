@@ -5,9 +5,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
+import { MarginReason } from "../components/margin-reason";
 import { Help, PageHeader } from "../components/notices";
 import { parseTaka } from "../lib/catalogue";
 import { useLang } from "../lib/i18n";
+import { lowText } from "../lib/margin-guard-text";
+import { useMarginRefusal } from "../lib/margin-refusal";
 import { formatTaka } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
 import {
@@ -17,7 +20,7 @@ import {
   regionConflict,
   suggestCard,
 } from "../lib/product-price";
-import { apiGet, apiPost, errorText } from "../lib/sdk";
+import { apiGet, apiPost, errorText, isBelowMargin, isMarginRefusal } from "../lib/sdk";
 
 const LINK = "text-ui-fg-interactive-hover hover:underline";
 const FIELDS = "id,title,sku";
@@ -62,6 +65,7 @@ function VariantLine({
   // The card price typed with a new price (null: the suggestion), or removed instead.
   const [cardText, setCardText] = useState<string | null>(null);
   const [removeCard, setRemoveCard] = useState(false);
+  const [reason, setReason] = useState("");
   // A new price customers pay (typed, or the region price kept or removed) gets a new suggestion:
   // the card field follows it again (issue 2377).
   const resetCard = () => {
@@ -100,10 +104,11 @@ function VariantLine({
     // is neither rolled back nor deleted. A region price is removed only when this box showed it.
     // With a new card price (or null: removed) when the current one no longer fits: one save,
     // checked together by the server.
-    mutationFn: (value: number) =>
+    mutationFn: ({ value, why }: { value: number; why?: string }) =>
       apiPost<{ pricing: Pricing }>(`/admin/variants/${variant.id}/shop-price`, {
         amount: value,
         remove_region: removeRegionSent,
+        ...(why ? { below_margin_reason: why } : {}),
         ...(cardNeeded ? { card_amount: removeCard ? null : newCard } : {}),
         // What this box showed: refused with 409 if another save changed it meanwhile (#2377).
         ...(info
@@ -120,34 +125,34 @@ function VariantLine({
     onSuccess: (res) => {
       toast.success(t({ en: "Price saved", bn: "দাম সেভ হয়েছে" }));
       setText("");
+      setReason("");
       resetCard();
       qc.setQueryData(["variant-pricing", variant.id], res);
       void qc.invalidateQueries({ queryKey: ["products"] });
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    // A price below the minimum margin has its own notice (lib/margin-refusal.ts).
+    onError: (e) => {
+      if (!isMarginRefusal(e)) toast.error(t(errorText(e)));
+    },
   });
 
   const guardOn = typeof info?.cost_amount === "number" && info.min_margin_pct !== undefined;
   const tooLow = guardOn && belowMinMargin(amount, info.cost_amount, info.min_margin_pct);
+  // With a minimum margin the server decides, and the Owner goes on with a reason (issue 2435).
   const confirmSave = async () => {
     if (save.isPending || infoQ.isLoading || typeof amount !== "number" || amount <= 0) return;
     if (cardBlocked) return;
-    if (tooLow) {
-      const lowest = formatTaka(
-        lowestAllowedPrice(info!.cost_amount as number, info!.min_margin_pct),
-      );
+    if (tooLow && info!.min_margin_pct === 0) {
+      const lowest = lowestAllowedPrice(info!.cost_amount as number, info!.min_margin_pct);
       const ok = await prompt({
         title: t({ en: "Price is too low", bn: "দাম খুব কম" }),
-        description: t({
-          en: `Below cost plus the minimum margin (${info!.min_margin_pct}%). The lowest price that keeps it is ${lowest}.`,
-          bn: `কেনা দাম ও ন্যূনতম মার্জিনের (${info!.min_margin_pct}%) নিচে। এর মধ্যে থাকা সর্বনিম্ন দাম ${lowest}।`,
-        }),
+        description: t(lowText(info!.min_margin_pct!, lowest)),
         confirmText: t({ en: "Save anyway", bn: "তবুও সেভ করুন" }),
         cancelText: t({ en: "Go back", bn: "ফিরে যান" }),
       });
       if (!ok) return;
     }
-    save.mutate(amount);
+    save.mutate({ value: amount });
   };
 
   const noPrice = product.status === "published" && paid === null && info?.call_for_price === false;
@@ -228,6 +233,7 @@ function VariantLine({
               onChange={(e) => {
                 setText(e.target.value);
                 resetCard();
+                save.reset();
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") void confirmSave();
@@ -247,6 +253,24 @@ function VariantLine({
             <Text size="xsmall" className="text-ui-fg-error">
               {t({ en: "Whole taka above 0 only", bn: "শুধু 0-এর বেশি পূর্ণ টাকা লিখুন" })}
             </Text>
+          )}
+          {tooLow && (
+            <Text size="xsmall" className="text-ui-fg-error">
+              {t(
+                lowText(
+                  info!.min_margin_pct!,
+                  lowestAllowedPrice(info!.cost_amount as number, info!.min_margin_pct),
+                ),
+              )}
+            </Text>
+          )}
+          {isBelowMargin(save.error) && typeof amount === "number" && (
+            <MarginReason
+              id={`margin-reason-${variant.id}`}
+              value={reason}
+              onChange={setReason}
+              onSave={(why) => save.mutate({ value: amount, why })}
+            />
           )}
           {cardNeeded && range && (
             <div className="mt-2 flex flex-col gap-y-2 rounded-md border border-ui-border-base p-3">
@@ -327,6 +351,7 @@ function VariantLine({
 const ProductPriceWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) => {
   const { t } = useLang();
   const { can } = usePermissions();
+  useMarginRefusal();
   const canRead = can("prices.view");
   // The shop-price save needs both (route-table.ts), as Medusa's own variant price save does.
   const canEdit = can("prices.edit", "catalogue.edit");

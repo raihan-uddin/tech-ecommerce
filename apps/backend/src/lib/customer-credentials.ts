@@ -907,6 +907,13 @@ export async function removeAccountEmail(
     await trx.raw(`update customer set email = null, updated_at = now() where id = ?`, [
       customerId,
     ]);
+    await trx.raw(
+      `update customer_email_confirmation
+          set email = null, confirmed_at = null, source = null, holder_email = null,
+              token_hash = null, token_email = null, token_expires_at = null, updated_at = now()
+        where customer_id = ?`,
+      [customerId],
+    );
     const { ids, at } = await signOutEverywhere(trx, customerId);
     await dropPendingEmailChange(trx, customerId);
     await trx.raw(`delete from auth_password_reset_token where auth_identity_id = ?`, [

@@ -99,12 +99,15 @@ for (const role of ROLES) {
 
 test.describe("what a role may not view", () => {
   test("Warehouse: an order still says who gets the parcel", async ({ browser }) => {
+    // A new order, so that it is on the first page whatever other tests have ordered since.
+    const owner = await staffApi("owner");
+    const fresh = await placeOrder(owner, await storeApi(owner), product.variants[0]!.id);
     const page = await (
       await browser.newContext({ storageState: staffState("warehouse_stock") })
     ).newPage();
     await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
     await openScreen(page, "/orders");
-    await expect(page.getByRole("row", { name: `#${order.display_id}` })).toContainText(/01\d{9}/);
+    await expect(page.getByRole("row", { name: `#${fresh.display_id}` })).toContainText(/01\d{9}/);
   });
 
   test("Writer: a product never looks sold out", async ({ browser }) => {

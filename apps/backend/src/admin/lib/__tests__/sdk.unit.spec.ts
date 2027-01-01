@@ -5,7 +5,8 @@ import { moneyOfOrder, refundOpen } from "../../../lib/erase-refusals";
 import * as notArrived from "../../../lib/not-arrived";
 import { UNREADABLE_TEXT } from "../../../lib/plain-path";
 import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-shop-price";
-import { errorText } from "../sdk";
+import { belowMarginMessage, NEEDS_COST_VIEW } from "../../../lib/price-margin-text";
+import { errorText, isBelowMargin, isMarginRefusal } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
 const booking = readFileSync(join(__dirname, "../../../lib/courier-api/booking.ts"), "utf8");
@@ -16,6 +17,28 @@ const phonepass = readFileSync(join(__dirname, "../../../lib/phonepass.ts"), "ut
   /" \+\n\s*"/g,
   "",
 );
+
+describe("prices below the minimum margin (issue 2435)", () => {
+  const sent = (message: string) => new FetchError(message, "Conflict", 409);
+
+  it("knows the server's own sentence, names the products in both languages", () => {
+    const err = sent(belowMarginMessage("Dome camera (CAM-A), Bullet and 4 more"));
+    expect(isBelowMargin(err)).toBe(true);
+    expect(isMarginRefusal(err)).toBe(true);
+    expect(errorText(err).bn).toContain("Dome camera (CAM-A), Bullet এবং আরও 4টি।");
+  });
+
+  it("knows the answer for a role without cost prices, which the Owner's reason does not help", () => {
+    const err = sent(NEEDS_COST_VIEW);
+    expect(isBelowMargin(err)).toBe(false);
+    expect(isMarginRefusal(err)).toBe(true);
+    expect(errorText(err).bn).not.toBe(NEEDS_COST_VIEW);
+  });
+
+  it("leaves other refusals alone", () => {
+    expect(isMarginRefusal(sent("Nothing was saved."))).toBe(false);
+  });
+});
 
 describe("errorText (server errors in the chosen language)", () => {
   it("translates a known server message", () => {

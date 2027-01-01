@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { useState } from "react";
+import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { Modal, Drawer } from "./overlays.tsx";
 import { Alert, Skeleton, EmptyState } from "./feedback.tsx";
@@ -147,6 +148,28 @@ describe.each([
   ["Modal", false],
   ["Drawer", true],
 ])("%s (dialog pattern)", (_, drawer) => {
+  it("open in the server's page: hydrates without an error, then opens with the focus inside", async () => {
+    const Comp = drawer ? Drawer : Modal;
+    const page = (
+      <Comp open onClose={() => {}} title="Order" closeLabel="Close">
+        <input aria-label="Phone" />
+      </Comp>
+    );
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(page);
+    document.body.append(host);
+    const errors: unknown[] = [];
+    const root = await act(async () =>
+      hydrateRoot(host, page, { onRecoverableError: (e) => errors.push(e) }),
+    );
+    expect(errors).toEqual([]);
+    expect(screen.getByRole("dialog", { name: "Order" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    expect(host).toHaveAttribute("inert");
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
   it("moves focus in, traps Tab, closes on Esc, returns focus and locks scroll", async () => {
     const user = userEvent.setup();
     const { baseElement } = render(<ModalHarness drawer={drawer} />);

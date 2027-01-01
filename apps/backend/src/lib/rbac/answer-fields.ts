@@ -22,6 +22,8 @@ export const COST_FIELDS = new Set([
   // A sale campaign's settings (lib/price-campaign.ts CAMPAIGN_KEY): only for roles that can use
   // campaigns, which need cost.view (rbac/route-table.ts).
   "price_campaign",
+  // Why the Owner sells below cost plus the minimum margin (issue 2435): says the cost is higher.
+  "below_margin_reason",
 ]);
 
 /** Any one of these keys shows the type; an empty list: everyone signed in. */

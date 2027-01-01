@@ -140,6 +140,9 @@ export const fillPriceCampaignWorkflow = createWorkflow("fill-price-campaign", (
   // The settings first (undone on failure): a crash between the two leaves a list marked as a
   // campaign, which the next fill may replace, not one that looks priced by hand.
   metadataStep(input);
+  // All deleted and created in one call. That is safe only without `min_quantity` and
+  // `max_quantity`: with them Medusa takes a created price for the saved one it equals, and the
+  // delete then removes it (issue 2436). A campaign with quantities must update in place.
   batchPriceListPricesWorkflow.runAsStep({ input: data });
   recordCampaignAuditStep(input);
   return new WorkflowResponse(input.counts);

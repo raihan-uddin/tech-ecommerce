@@ -902,3 +902,19 @@ describe("Put on sale (issue 2390)", () => {
     expect(await may("owner", "POST", reason)).toBe(true);
   });
 });
+
+describe("A price below the minimum margin (issue 2435)", () => {
+  it.each(["/admin/variants/:id/shop-price", "/admin/variants/:id/quantity-prices"])(
+    "%s: with a reason only the Owner",
+    async (path) => {
+      const may = async (r: string, body: unknown) =>
+        satisfies(role(r), await need("POST", path, body));
+      expect(await may("manager", { amount: 1 })).toBe(true);
+      expect(await may("accounts", { amount: 1 })).toBe(false);
+      const reason = { amount: 1, below_margin_reason: "Clearance" };
+      expect(await may("manager", reason)).toBe(false);
+      expect(await may("developer", reason)).toBe(false);
+      expect(await may("owner", reason)).toBe(true);
+    },
+  );
+});

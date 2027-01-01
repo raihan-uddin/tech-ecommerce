@@ -4,12 +4,14 @@ import {
   cardForSave,
   cardLimits,
   cardNeeded,
+  marginRefusal,
   parseTaka,
   priceBase,
   pricingChanged,
   pricingPath,
   shopPricePath,
   suggestCard,
+  type MarginRefusal,
   type Pricing,
 } from "./price.ts";
 import {
@@ -209,6 +211,7 @@ export function saveRequest(
   variantId: string,
   change: Change,
   base?: Pricing,
+  reason?: string,
 ): { path: `/admin/${string}`; body: Record<string, unknown> } {
   if (change.callForPrice === true) {
     return { path: pricingPath(variantId), body: { card_amount: null, call_for_price: true } };
@@ -221,12 +224,15 @@ export function saveRequest(
       ...(change.callForPrice === false ? { call_for_price: false } : {}),
       ...(change.card === undefined ? {} : { card_amount: change.card }),
       ...(base ? { expected: priceBase(base) } : {}),
+      // The Owner's, for a price below the minimum margin (issue 2435).
+      ...(reason ? { below_margin_reason: reason } : {}),
     },
   };
 }
 
 /** Why a row was not saved; each has its own sentence (messages.ts PRICE_TABLE.failed). */
-export type Failure = "forbidden" | "unavailable" | "invalid" | "error" | "conflict" | "card";
+export type Failure =
+  "forbidden" | "unavailable" | "invalid" | "error" | "conflict" | "card" | MarginRefusal;
 
 /**
  * The reason for a failed request. A 400 on the price save of a row whose card price no longer
@@ -234,6 +240,8 @@ export type Failure = "forbidden" | "unavailable" | "invalid" | "error" | "confl
  */
 export function failureOf(error: unknown, cardRule = false): Failure {
   if (!(error instanceof ApiError)) return "error";
+  const margin = marginRefusal(error);
+  if (margin) return margin;
   if (error.state === "forbidden") return "forbidden";
   if (error.state === "unavailable") return "unavailable";
   if (error.state === "conflict") return "conflict";
@@ -262,6 +270,7 @@ export async function saveRow(
     get: (path: `/admin/${string}`) => Promise<Pricing>;
     post: (path: `/admin/${string}`, body: Record<string, unknown>) => Promise<Pricing>;
   },
+  reason?: string,
 ): Promise<RowOutcome> {
   let now: Pricing;
   try {
@@ -270,7 +279,7 @@ export async function saveRow(
     return { ok: false, reason: failureOf(error), pricing: null };
   }
   if (pricingChanged(row.pricing, now)) return { ok: false, reason: "conflict", pricing: now };
-  const req = saveRequest(row.variantId, change, row.pricing);
+  const req = saveRequest(row.variantId, change, row.pricing, reason);
   try {
     return { ok: true, pricing: await api.post(req.path, req.body) };
   } catch (error) {

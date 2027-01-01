@@ -20,7 +20,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
-import { PRICE_TABLE, SCREEN_STATES } from "../../lib/messages.ts";
+import { MARGIN_RULE, PRICE_TABLE, SCREEN_STATES } from "../../lib/messages.ts";
 import {
   DEFAULTS,
   PAGE_SIZE,
@@ -92,7 +92,7 @@ const rowApi = {
  * (what customers pay) and call for price. Changed rows are marked; Save sends each row on its
  * own, and a row that fails keeps what was typed. Stock columns come later.
  */
-export function PricesScreen({ canEdit }: { canEdit: boolean }) {
+export function PricesScreen({ canEdit, owner }: { canEdit: boolean; owner: boolean }) {
   const router = useRouter();
   const search = useSearchParams();
   const qc = useQueryClient();
@@ -128,6 +128,8 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
   const [confirm, setConfirm] = useState<{ batch: Pending; flagged: Pending; left: Left } | null>(
     null,
   );
+  // Rows the server refused for the minimum margin: the Owner saves them with a reason (#2435).
+  const [below, setBelow] = useState<Pending>([]);
   const [seenPath, setSeenPath] = useState(path);
   if (seenPath !== path) {
     setSeenPath(path);
@@ -240,7 +242,11 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
     }
     const batch = valid.slice(0, SAVE_MAX);
     const left = { skipped: invalid.length, later: valid.length - batch.length };
-    const flagged = batch.filter((c) => marginFloor(c.row.pricing, c.change.amount) !== null);
+    // With a minimum margin the server decides; without one a price below cost only asks.
+    const flagged = batch.filter(
+      (c) =>
+        c.row.pricing.min_margin_pct === 0 && marginFloor(c.row.pricing, c.change.amount) !== null,
+    );
     if (flagged.length) setConfirm({ batch, flagged, left });
     else void run(batch, left);
   }
@@ -257,17 +263,21 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
   }
 
   // Each row on its own: one that fails never undoes the others, and keeps what was typed.
-  async function run(batch: Pending, left: Left) {
+  async function run(batch: Pending, left: Left, reason?: string) {
     setSaving(true);
     setResult("");
+    const refused: Pending = [];
     const outcome = await inPool(batch, PARALLEL, async ({ row, change }) => {
-      const result = await saveRow(row, change, rowApi);
+      const result = await saveRow(row, change, rowApi, reason);
       // The row shows the prices as they are now; a failed one keeps what was typed.
       if (result.pricing) setPricing(row.variantId, result.pricing);
       if (result.ok) {
         setDrafts((all) => without(all, row.variantId));
         setStates((s) => ({ ...s, [row.variantId]: { kind: "saved" } }));
       } else {
+        if (owner && result.reason === "below_margin") {
+          refused.push({ row: { ...row, pricing: result.pricing ?? row.pricing }, change });
+        }
         const failed: RowState = { kind: "failed", reason: result.reason };
         setStates((s) => ({ ...s, [row.variantId]: failed }));
       }
@@ -276,6 +286,7 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
     const saved = outcome.filter(Boolean).length;
     setResult(PRICE_TABLE.bar.result(saved, outcome.length - saved, left.skipped, left.later));
     setSaving(false);
+    setBelow(refused);
   }
 
   if (page.error instanceof ApiError && page.error.state === "forbidden") {
@@ -322,6 +333,7 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
           states={states}
           showErrors={showErrors}
           canEdit={canEdit}
+          owner={owner}
           saving={saving}
           onDraft={setDraft}
         />
@@ -412,6 +424,16 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
           ))}
         </ul>
       </Modal>
+      {below.length ? (
+        <OwnerReason
+          rows={below}
+          onClose={() => setBelow([])}
+          onSave={(reason) => {
+            setBelow([]);
+            void run(below, { skipped: 0, later: 0 }, reason);
+          }}
+        />
+      ) : null}
     </Main>
   );
 }
@@ -420,6 +442,63 @@ function without<T>(all: Record<string, T>, id: string): Record<string, T> {
   const out = { ...all };
   delete out[id];
   return out;
+}
+
+/** The Owner's one reason for the rows below the minimum margin; the others are saved already. */
+function OwnerReason({
+  rows,
+  onClose,
+  onSave,
+}: {
+  rows: Pending;
+  onClose: () => void;
+  onSave: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+  const ready = reason.trim().length >= 3;
+  const save = () => (ready ? onSave(reason.trim()) : setTried(true));
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={PRICE_TABLE.owner.title}
+      closeLabel={PRICE_TABLE.close}
+      footer={
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            {MARGIN_RULE.back}
+          </Button>
+          <Button onClick={save}>{MARGIN_RULE.confirm}</Button>
+        </div>
+      }
+    >
+      <p className="text-body text-fg-primary">{PRICE_TABLE.owner.body}</p>
+      <ul className="my-2 list-disc pl-5 text-body text-fg-primary">
+        {rows.map(({ row, change }) => {
+          const lowest = marginFloor(row.pricing, change.amount);
+          const [name, price] = [nameOf(row), formatPrice(change.amount!)];
+          return (
+            <li key={row.variantId}>
+              {lowest === null
+                ? `${name}: ${price}`
+                : PRICE_TABLE.confirm.line(name, price, formatPrice(lowest))}
+            </li>
+          );
+        })}
+      </ul>
+      <Input
+        label={MARGIN_RULE.reason}
+        value={reason}
+        maxLength={500}
+        onChange={(e) => setReason(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) save();
+        }}
+        error={tried && !ready ? MARGIN_RULE.reasonNeeded : undefined}
+      />
+    </Modal>
+  );
 }
 
 const nameOf = (row: Row) => (row.variant ? `${row.title} · ${row.variant}` : row.title);
@@ -509,6 +588,7 @@ function PriceTable({
   states,
   showErrors,
   canEdit,
+  owner,
   saving,
   onDraft,
 }: {
@@ -517,6 +597,7 @@ function PriceTable({
   states: Record<string, RowState>;
   showErrors: boolean;
   canEdit: boolean;
+  owner: boolean;
   saving: boolean;
   onDraft: (row: Row, next: Draft) => void;
 }) {
@@ -533,6 +614,7 @@ function PriceTable({
               state={states[row.variantId]}
               showErrors={showErrors}
               canEdit={canEdit}
+              owner={owner}
               saving={saving}
               onDraft={onDraft}
             />
@@ -549,6 +631,7 @@ function PriceRow({
   state,
   showErrors,
   canEdit,
+  owner,
   saving,
   onDraft,
 }: {
@@ -557,6 +640,7 @@ function PriceRow({
   state: RowState | undefined;
   showErrors: boolean;
   canEdit: boolean;
+  owner: boolean;
   saving: boolean;
   onDraft: (row: Row, next: Draft) => void;
 }) {
@@ -582,7 +666,10 @@ function PriceRow({
   }[] = [];
   if (state?.kind === "failed") {
     notes.push({
-      text: PRICE_TABLE.failed[state.reason],
+      text:
+        owner && state.reason === "below_margin"
+          ? PRICE_TABLE.owner.again
+          : PRICE_TABLE.failed[state.reason],
       tone: "danger",
       product: state.reason === "card",
     });

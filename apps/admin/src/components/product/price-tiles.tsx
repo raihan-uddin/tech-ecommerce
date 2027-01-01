@@ -13,6 +13,7 @@ import {
   cardNeeded,
   cardRefused,
   costPath,
+  marginRefusal,
   NO_CARD_CHOICE,
   noPrice,
   paidAfterSave,
@@ -29,6 +30,7 @@ import {
 import { statusOf } from "../../lib/product.ts";
 import { StatTile } from "../ui/index.ts";
 import { useProduct } from "./context.ts";
+import { MarginRefusal } from "./margin-refusal.tsx";
 import { saleKey, saleLine, useSale } from "./sale-card.tsx";
 
 const T = PRICES;
@@ -178,12 +180,13 @@ function VariantPrices({
   };
 
   const cost = r.costView && typeof p.cost_amount === "number" ? p.cost_amount : null;
-  const warnLow =
+  const low =
     cost !== null && typeof p.min_margin_pct === "number"
-      ? (value: number) =>
-          belowMinMargin(value, cost, p.min_margin_pct)
-            ? { pct: p.min_margin_pct!, lowest: lowestAllowedPrice(cost, p.min_margin_pct) }
-            : null
+      ? {
+          pct: p.min_margin_pct,
+          lowest: lowestAllowedPrice(cost, p.min_margin_pct),
+          below: (value: number) => belowMinMargin(value, cost, p.min_margin_pct),
+        }
       : undefined;
 
   const cash = p.call_for_price
@@ -275,7 +278,7 @@ function VariantPrices({
       {editing === "cash" ? (
         <CashForm
           pricing={p}
-          warnLow={warnLow}
+          low={low}
           commit={commit}
           reload={reload}
           onDone={() => done()}
@@ -356,7 +359,7 @@ function VariantPrices({
         ask={ask}
         pricing={p}
         variantId={variant.id}
-        warnLow={warnLow}
+        low={low}
         commit={commit}
         reload={reload}
         onDone={done}
@@ -419,7 +422,8 @@ function Tile({
 }
 
 type Commit = (write: () => Promise<PricingAnswer | null>) => Promise<void>;
-type WarnLow = ((value: number) => { pct: number; lowest: number } | null) | undefined;
+/** The minimum margin of this variant; only for `cost.view`, with a cost price. */
+type Low = { pct: number; lowest: number; below: (value: number) => boolean } | undefined;
 
 /**
  * The cash price: "Price BDT" through the server's shop-price route (R1-5). When the new price no
@@ -427,7 +431,7 @@ type WarnLow = ((value: number) => { pct: number; lowest: number } | null) | und
  */
 function CashForm({
   pricing: p,
-  warnLow,
+  low,
   commit,
   reload,
   onDone,
@@ -435,7 +439,7 @@ function CashForm({
   variantId,
 }: {
   pricing: Pricing;
-  warnLow: WarnLow;
+  low: Low;
   commit: Commit;
   reload: () => Promise<void>;
   onDone: () => void;
@@ -453,17 +457,18 @@ function CashForm({
       helper={T.priceHelp}
       initial={p.shop_amount === null ? "" : String(p.shop_amount)}
       parse={parsePrice}
-      warnLow={warnLow}
+      low={low}
       ready={(amount) => cardReady(p, willPay(amount), card)}
       cardRule={(amount) => cardInSave(p, willPay(amount))}
       // A new price brings a new suggestion: a card price typed for the old one goes.
       onText={() => setCard(NO_CARD_CHOICE)}
-      submit={(amount) =>
+      submit={(amount, reason) =>
         commit(() =>
           adminFetch<PricingAnswer>(shopPricePath(variantId), {
             method: "POST",
             body: {
               amount,
+              ...(reason ? { below_margin_reason: reason } : {}),
               remove_region: regionSent,
               ...cardBody(p, willPay(amount), card),
               expected: priceBase(p),
@@ -574,7 +579,7 @@ function CallForPriceDialogs({
   ask,
   pricing: p,
   variantId,
-  warnLow,
+  low,
   commit,
   reload,
   onDone,
@@ -583,7 +588,7 @@ function CallForPriceDialogs({
   ask: "on" | "off" | null;
   pricing: Pricing;
   variantId: string;
-  warnLow: WarnLow;
+  low: Low;
   commit: Commit;
   reload: () => Promise<void>;
   onDone: (which?: Editing) => void;
@@ -657,19 +662,20 @@ function CallForPriceDialogs({
             helper={T.priceHelp}
             initial=""
             parse={parsePrice}
-            warnLow={warnLow}
+            low={low}
             submitLabel={T.cfp.offConfirm}
             fieldRef={offField}
             ready={(amount) => cardReady(p, willPay(amount), card)}
             cardRule={(amount) => cardInSave(p, willPay(amount))}
             onText={() => setCard(NO_CARD_CHOICE)}
             // One save: call for price goes off only together with the new price (issue 2350).
-            submit={(amount) =>
+            submit={(amount, reason) =>
               commit(() =>
                 adminFetch<PricingAnswer>(shopPricePath(variantId), {
                   method: "POST",
                   body: {
                     amount,
+                    ...(reason ? { below_margin_reason: reason } : {}),
                     remove_region: false,
                     call_for_price: false,
                     ...cardBody(p, willPay(amount), card),
@@ -703,14 +709,16 @@ function CallForPriceDialogs({
 
 /**
  * One amount field with Save and Cancel; Enter saves. Plain checks first, then (for a price and
- * `cost.view` roles) the margin warning, then the save. A failed save keeps the input.
+ * `cost.view` roles, without a minimum margin) the warning below cost, then the save. With a
+ * minimum margin the server decides, and the Owner goes on with a reason (issue 2435). A failed
+ * save keeps the input.
  */
 function AmountForm({
   label,
   helper,
   initial,
   parse,
-  warnLow,
+  low,
   ready,
   cardRule,
   onText,
@@ -726,14 +734,14 @@ function AmountForm({
   helper: string;
   initial: string;
   parse: (text: string) => { value: number | null } | { error: string };
-  warnLow?: WarnLow;
+  low?: Low;
   /** False while another part of the form still needs a fix (the card price): Save waits. */
   ready?: (value: number | null) => boolean;
   /** Whether a 400 on a save of this amount is the card-price rule: our own text then. */
   cardRule?: (value: number | null) => boolean;
   /** Called when the amount is typed anew. */
   onText?: () => void;
-  submit: (value: number | null) => Promise<void>;
+  submit: (value: number | null, reason?: string) => Promise<void>;
   submitLabel?: string;
   /** The field, for a dialog that focuses it first. */
   fieldRef?: RefObject<HTMLInputElement | null>;
@@ -745,13 +753,17 @@ function AmountForm({
 }) {
   const [text, setText] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const [low, setLow] = useState<{ pct: number; lowest: number } | null>(null);
+  const { rights } = useProduct();
+  const [ask, setAsk] = useState(false);
+  const [reason, setReason] = useState("");
   const ownField = useRef<HTMLInputElement>(null);
   const field = fieldRef ?? ownField;
   const mutation = useMutation({
-    mutationFn: submit,
+    mutationFn: ({ value, reason }: { value: number | null; reason?: string }) =>
+      submit(value, reason),
     onSuccess: onDone,
   });
+  const refusal = marginRefusal(mutation.error);
   const parsedNow = parse(text);
   const typed = "error" in parsedNow ? null : parsedNow.value;
   const isReady = ready ? ready(typed) : true;
@@ -765,15 +777,12 @@ function AmountForm({
       return;
     }
     if (!isReady) return;
-    if (!confirmed && warnLow && parsed.value !== null) {
-      const warn = warnLow(parsed.value);
-      if (warn) {
-        setLow(warn);
-        return;
-      }
+    if (!confirmed && low?.pct === 0 && parsed.value !== null && low.below(parsed.value)) {
+      setAsk(true);
+      return;
     }
-    setLow(null);
-    mutation.mutate(parsed.value);
+    setAsk(false);
+    mutation.mutate({ value: parsed.value });
   }
 
   return (
@@ -796,7 +805,7 @@ function AmountForm({
           setText(e.target.value);
           onText?.();
           setError(null);
-          setLow(null);
+          setAsk(false);
           // A new value goes through the checks again, the margin warning too.
           mutation.reset();
         }}
@@ -804,14 +813,14 @@ function AmountForm({
         error={error ?? undefined}
       />
       {typeof children === "function" ? children(typed) : children}
-      {low ? (
+      {ask && low ? (
         <Alert
           variant="warning"
           live
           title={T.tooLow.title}
           action={
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={() => setLow(null)}>
+              <Button variant="secondary" onClick={() => setAsk(false)}>
                 {T.tooLow.back}
               </Button>
               <Button onClick={() => go(true)}>{T.tooLow.confirm}</Button>
@@ -821,10 +830,23 @@ function AmountForm({
           {T.tooLow.body(low.pct, formatPrice(low.lowest))}
         </Alert>
       ) : null}
-      {mutation.error ? (
+      {refusal ? (
+        <MarginRefusal
+          code={refusal}
+          owner={rights.owner === true}
+          lowest={low ? formatPrice(low.lowest) : null}
+          reason={reason}
+          onReason={setReason}
+          onBack={() => {
+            mutation.reset();
+            field.current?.focus();
+          }}
+          onSave={(why) => mutation.mutate({ value: mutation.variables!.value, reason: why })}
+        />
+      ) : mutation.error ? (
         <SaveError
           error={mutation.error}
-          cardRule={cardRule ? cardRule(mutation.variables ?? null) : false}
+          cardRule={cardRule ? cardRule(mutation.variables?.value ?? null) : false}
           onRetry={() => go(true)}
           onReload={async () => {
             await reload();
@@ -832,7 +854,7 @@ function AmountForm({
           }}
         />
       ) : null}
-      {low ? null : (
+      {ask || refusal ? null : (
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" loading={mutation.isPending} disabled={!isReady}>
             {mutation.isPending ? T.saving : submitLabel}

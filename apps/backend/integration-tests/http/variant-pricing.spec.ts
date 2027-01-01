@@ -1,9 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ContainerRegistrationKeys, ProductStatus } from "@medusajs/framework/utils";
+import { ProductStatus } from "@medusajs/framework/utils";
 import { createPriceListsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { catalogueVersion } from "../../src/lib/builder/catalogue-version";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
+import { withVariantPriceLock } from "../../src/lib/variant-price-lock";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { DEMAND_MODULE } from "../../src/modules/demand";
@@ -753,22 +754,13 @@ medusaIntegrationTestRunner({
       it("issue 2377: /shop-price and /pricing wait for the variant's price lock", async () => {
         const container = getContainer();
         const manager = await staffUser(container, "manager");
-        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
-          transaction(
-            fn: (trx: { raw(sql: string, b: unknown[]): Promise<unknown> }) => Promise<void>,
-          ): Promise<void>;
-        };
         let release!: () => void;
         const released = new Promise<void>((r) => (release = r));
         let holding!: Promise<void>;
         await new Promise<void>((locked) => {
-          holding = pg.transaction(async (trx) => {
-            await trx.raw(
-              `select pg_advisory_xact_lock(hashtext('technova.variant_price'), hashtext(?))`,
-              [plainId],
-            );
+          holding = withVariantPriceLock(container, plainId, () => {
             locked();
-            await released;
+            return released;
           });
         });
         const shop = save({ amount: 5200 }, manager.headers, plainId);

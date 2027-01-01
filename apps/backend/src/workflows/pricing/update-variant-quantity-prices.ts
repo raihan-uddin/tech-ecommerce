@@ -12,32 +12,36 @@ import {
   assertSaneTiers,
   ensureBulkList,
   readVariantTiers,
+  tierPrices,
   type Tier,
 } from "../../lib/quantity-prices";
-import { CURRENCY } from "../../lib/seed-store";
 import { syncSearchStep } from "../search/sync-search-step";
 
 // Bulk prices of one variant (issue 905, `prices.edit`): replaces the variant's tiers in the
 // bulk price list (lib/quantity-prices.ts). Audited fail-closed as `price.bulk.update`.
 
-type Input = { variant_id: string; tiers: Tier[]; actor: AuditActor };
+type Input = {
+  variant_id: string;
+  tiers: Tier[];
+  /** The Owner's reason for a price below the minimum margin (issue 2435), when one was needed. */
+  reason?: string | null;
+  actor: AuditActor;
+};
 
-/** Each tier runs up to the unit before the next one; the last has no upper limit. */
-async function replaceTiers(container: MedusaContainer, variantId: string, tiers: Tier[]) {
+async function replaceTiers(
+  container: MedusaContainer,
+  variantId: string,
+  tiers: Tier[],
+  { check = true } = {},
+) {
   const current = await readVariantTiers(container, variantId);
-  assertSaneTiers(tiers, current.amount);
+  if (check) assertSaneTiers(tiers, current.amount);
   if (!tiers.length && !current.price_ids.length) return current;
   // A row that stays (same "from" quantity) is changed in place, never deleted and created in one
   // call: Medusa takes a created price with the quantities of a saved one for that price, and the
   // delete then removes it (issue 2436).
   const ids = new Map(current.tiers.map((t, i) => [t.min_quantity, current.price_ids[i]!]));
-  const rows = tiers.map((t, i) => ({
-    variant_id: variantId,
-    currency_code: CURRENCY,
-    amount: t.amount,
-    min_quantity: t.min_quantity,
-    max_quantity: tiers[i + 1] ? tiers[i + 1]!.min_quantity - 1 : null,
-  }));
+  const rows = tierPrices(tiers).map((p) => ({ variant_id: variantId, ...p }));
   const kept = new Set(tiers.map((t) => ids.get(t.min_quantity)));
   await batchPriceListPricesWorkflow(container).run({
     input: {
@@ -46,7 +50,8 @@ async function replaceTiers(container: MedusaContainer, variantId: string, tiers
         create: rows.filter((r) => !ids.has(r.min_quantity)),
         update: rows.flatMap((r) => {
           const id = ids.get(r.min_quantity);
-          return id ? [{ id, ...r }] : [];
+          // Without rules: one made in Medusa's own page can have a region, and the card cannot show it.
+          return id ? [{ id, ...r, rules: {} }] : [];
         }),
         delete: current.price_ids.filter((id) => !kept.has(id)),
       },
@@ -66,7 +71,8 @@ const setTiersStep = createStep(
     );
   },
   async (undo, { container }) => {
-    if (undo) await replaceTiers(container, undo.variant_id, undo.tiers);
+    // The old rows as they were, also when the normal price has gone below them since.
+    if (undo) await replaceTiers(container, undo.variant_id, undo.tiers, { check: false });
   },
 );
 
@@ -81,7 +87,10 @@ export const updateVariantQuantityPricesWorkflow = createWorkflow(
         entity_type: "product_variant",
         entity_id: input.variant_id,
         before: result.before,
-        after: result.after,
+        after: {
+          ...result.after,
+          ...(input.reason ? { below_margin_reason: input.reason } : {}),
+        },
       })),
     );
     syncSearchStep(transform({ input }, ({ input }) => ({ variant_ids: [input.variant_id] })));

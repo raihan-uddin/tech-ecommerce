@@ -2,12 +2,13 @@
 
 import { Alert, Button, Skeleton, TAKA, formatNumber, formatPrice } from "@technova/ui";
 import { IconPlus, IconX } from "@technova/ui/icons";
+import { lowestAllowedPrice } from "@technova/clients/pricing-guard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { QUANTITY_PRICES as T, SCREEN_STATES } from "../../lib/messages.ts";
-import { pricingPath, type PricingAnswer } from "../../lib/price.ts";
+import { marginRefusal, pricingPath, type PricingAnswer } from "../../lib/price.ts";
 import {
   checkRows,
   discountOf,
@@ -31,6 +32,7 @@ import { parseTaka } from "../../lib/price.ts";
 import { isDirty } from "../../lib/ui.ts";
 import { Card, TextField } from "../ui/index.ts";
 import { useProduct } from "./context.ts";
+import { MarginRefusal } from "./margin-refusal.tsx";
 import { useLeaveWarning } from "./use-leave-warning.ts";
 
 type Variant = { id: string; title?: string | null; sku: string | null };
@@ -38,8 +40,8 @@ type Variant = { id: string; title?: string | null; sku: string | null };
 /**
  * Quantity prices (issue 2366): "from 10 pieces, ৳2,750 each", one card per variant. Shown for
  * `prices.view` when the shop sells with them (the API's `enabled`); `prices.edit` changes them.
- * The API checks, saves and audits; the margin warning (`cost.view`) asks before a save, never
- * blocks it.
+ * The API checks, saves and audits; below the minimum margin it takes only the Owner's save, with
+ * a reason (issue 2435).
  */
 export function QuantityPricesCard() {
   const { product, rights } = useProduct();
@@ -208,6 +210,7 @@ function Editor({
   stale: boolean;
   retry: () => void;
 }) {
+  const { rights } = useProduct();
   const base = data.amount;
   // The tiers the rows were filled from: the save's "changed meanwhile" check compares with them.
   const [from, setFrom] = useState<Tier[]>(data.tiers);
@@ -215,6 +218,7 @@ function Editor({
   const [saved, setSaved] = useState(false);
   // Problems show once a field has text, and for every row after a save was tried.
   const [tried, setTried] = useState(false);
+  const [reason, setReason] = useState("");
   const [low, setLow] = useState<{ pieces: number; lowest: number }[] | null>(null);
   const dirty = isDirty(rowsOf(from), rows);
   useLeaveWarning(dirty);
@@ -242,18 +246,19 @@ function Editor({
 
   const { problems, tiers } = checkRows(rows, base);
   const mutation = useMutation({
-    mutationFn: async ({ send }: { send: Tier[]; typed: Row[] }) => {
+    mutationFn: async ({ send, reason }: { send: Tier[]; typed: Row[]; reason?: string }) => {
       // The route has no stale-write check: refuse (as 409) when someone changed them meanwhile.
       const now = await adminFetch<QuantityPricesAnswer>(quantityPricesPath(variantId));
       if (quantityPricesChanged(from, now.quantity_prices.tiers)) throw new ApiError(409);
       return adminFetch<QuantityPricesAnswer>(quantityPricesPath(variantId), {
         method: "POST",
-        body: { tiers: send },
+        body: { tiers: send, ...(reason ? { below_margin_reason: reason } : {}) },
       });
     },
     onSuccess: (answer, { typed }) => {
       const kept = answer.quantity_prices.tiers;
       setFrom(kept);
+      setReason("");
       // Typed on during the save: that stays, and the card stays unsaved.
       if (!isDirty(typed, latest.current.rows)) {
         setRows(rowsOf(kept));
@@ -297,7 +302,8 @@ function Editor({
     if (mutation.isPending) return;
     setTried(true);
     if (!tiers) return;
-    if (!confirmed) {
+    // With a minimum margin the server decides, and the Owner goes on with a reason (issue 2435).
+    if (!confirmed && guard?.pct === 0) {
       const under = tiers
         .map((t) => ({ pieces: t.min_quantity, lowest: marginFloor(guard, t.amount) }))
         .filter((x): x is { pieces: number; lowest: number } => x.lowest !== null);
@@ -312,6 +318,7 @@ function Editor({
 
   const state =
     mutation.error instanceof ApiError ? mutation.error.state : mutation.error ? "error" : null;
+  const margin = marginRefusal(mutation.error);
   const refused = mutation.error instanceof ApiError && mutation.error.status === 400;
 
   return (
@@ -409,7 +416,17 @@ function Editor({
           </ul>
         </Alert>
       ) : null}
-      {state === "conflict" || refused ? (
+      {margin ? (
+        <MarginRefusal
+          code={margin}
+          owner={rights.owner === true}
+          lowest={guard ? formatPrice(lowestAllowedPrice(guard.cost, guard.pct)) : null}
+          reason={reason}
+          onReason={setReason}
+          onBack={() => mutation.reset()}
+          onSave={(why) => mutation.mutate({ ...mutation.variables!, reason: why })}
+        />
+      ) : state === "conflict" || refused ? (
         <Alert
           variant="warning"
           live
