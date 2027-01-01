@@ -127,7 +127,13 @@ function VariantQuantityPrices({ variant, title }: { variant: Variant; title: st
       data={data}
       guard={guard}
       onSaved={(answer) => qc.setQueryData(key, answer)}
-      reload={async () => (await query.refetch()).data?.quantity_prices}
+      reload={async () => {
+        // A failed read answers with the old data: only a fresh answer fills the rows.
+        const r = await query.refetch();
+        return r.isSuccess ? r.data.quantity_prices : undefined;
+      }}
+      stale={query.isError && !query.isFetching}
+      retry={() => void query.refetch()}
     />
   );
 }
@@ -188,6 +194,8 @@ function Editor({
   guard,
   onSaved,
   reload,
+  stale,
+  retry,
 }: {
   title: string;
   variantId: string;
@@ -196,6 +204,9 @@ function Editor({
   guard: Guard | null;
   onSaved: (answer: QuantityPricesAnswer) => void;
   reload: () => Promise<QuantityPrices | undefined>;
+  /** The latest read failed: what the card shows may be old. */
+  stale: boolean;
+  retry: () => void;
 }) {
   const base = data.amount;
   // The tiers the rows were filled from: the save's "changed meanwhile" check compares with them.
@@ -309,6 +320,20 @@ function Editor({
       save={{ dirty, pending: mutation.isPending, onSave: () => go(false), saved, label: T.save }}
     >
       <p className="text-body-sm text-fg-secondary">{T.help}</p>
+      {stale ? (
+        <Alert
+          variant="warning"
+          live
+          title={T.staleTitle}
+          action={
+            <Button variant="secondary" onClick={retry}>
+              {T.retry}
+            </Button>
+          }
+        >
+          {T.staleBody}
+        </Alert>
+      ) : null}
       {base === null ? (
         <p className="text-body text-fg-secondary">{T.noBase}</p>
       ) : (

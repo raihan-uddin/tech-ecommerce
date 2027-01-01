@@ -768,6 +768,8 @@ export const QUANTITY_PRICES = {
   refused: "Load them again, check and save.",
   loading: "Loading quantity prices…",
   loadError: "The quantity prices could not be loaded.",
+  staleTitle: "The latest prices could not be read",
+  staleBody: "The price of one piece and the rows may be old. What you typed stays. Try again.",
   retry: "Retry",
   readOnly: "Your role can see quantity prices but not change them.",
 } as const;

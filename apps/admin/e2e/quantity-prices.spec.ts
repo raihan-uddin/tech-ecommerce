@@ -176,6 +176,36 @@ test("a read that fails after a price save keeps the rows and what was typed", a
   await expect(amount(page, 1)).toHaveValue("17,500");
   await expect(card(page).getByText("The quantity prices could not be loaded.")).toHaveCount(0);
   await expect(save(page)).toBeVisible();
+  // It says the prices may be old; Retry brings the new price of one piece, the typing stays.
+  const stale = card(page)
+    .getByRole("status")
+    .filter({ hasText: "The latest prices could not be read" });
+  await expect(stale).toBeVisible();
+  await expect(card(page).getByText("৳18,500")).toBeVisible();
+  await stale.getByRole("button", { name: "Retry" }).click();
+  await expect(stale).toHaveCount(0);
+  await expect(card(page).getByText("৳19,000")).toBeVisible();
+  await expect(amount(page, 1)).toHaveValue("17,500");
+});
+
+test("a failed Load again keeps the typing and the conflict notice", async ({ page }) => {
+  await open(page, owner);
+  await amount(page, 1).fill("17,900");
+  await fakePost("/fake/quantity-prices", { tiers: [{ min_quantity: 3, amount: 18200 }] });
+  await save(page).click();
+  const conflict = card(page)
+    .getByText(/Changed meanwhile/)
+    .first();
+  await expect(conflict).toBeVisible();
+  await fakePost("/fake/answer", { method: "GET", path, status: 503, body: { message: "down" } });
+  await card(page).getByRole("button", { name: "Load again" }).click();
+  await expect(
+    card(page).getByRole("status").filter({ hasText: "The latest prices could not be read" }),
+  ).toBeVisible();
+  await expect(amount(page, 1)).toHaveValue("17,900");
+  await expect(quantity(page, 1)).toHaveValue("5");
+  await expect(conflict).toBeVisible();
+  expect(await writes()).toEqual([]);
 });
 
 test("removing a row moves focus to the row above, or to Add", async ({ page }) => {
