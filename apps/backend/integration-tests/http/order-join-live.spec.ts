@@ -159,7 +159,8 @@ medusaIntegrationTestRunner({
         const email = "again@example.test";
         const orderId = await guestOrder(email, "01711211302");
         const me = await signUp("01711211302", email);
-        await confirmed(me.id, email);
+        // Before the confirmation: the sign-up's own sign-in starts a join that may run late, and
+        // it must already see this Google login.
         const [google] = await getContainer()
           .resolve(Modules.AUTH)
           .createAuthIdentities([
@@ -174,6 +175,7 @@ medusaIntegrationTestRunner({
               ],
             },
           ]);
+        await confirmed(me.id, email);
         // Both ways to sign in to this account.
         expect((await login("01711211302")).status).toBe(200);
         const { http } = getContainer().resolve(
