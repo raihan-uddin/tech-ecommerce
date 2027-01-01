@@ -2,6 +2,10 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
+import {
+  ATTRIBUTES_CHANGED_MESSAGE,
+  attributeValuesVersion,
+} from "../../../../../lib/attribute-values-version";
 import { auditActor } from "../../../../../lib/audit/actor";
 import {
   DOOR_ATTRIBUTES,
@@ -80,6 +84,7 @@ async function productAttributes(
       value_number: v.value_number === null ? null : Number(v.value_number),
       value_bool: v.value_bool,
     })),
+    version: attributeValuesVersion(values),
   };
 }
 
@@ -129,6 +134,8 @@ export const SetProductAttributesBody = z
           .strict(),
       )
       .max(500),
+    // The `version` the editor read (issue 2347); optional, so Medusa's admin saves as before.
+    expected_version: z.string().min(1).max(100).optional(),
   })
   .strict();
 
@@ -136,15 +143,17 @@ export const SetProductAttributesBody = z
  * POST /admin/products/:id/attributes {values:[{attribute_id, value}]} (`catalogue.edit_content`):
  * **full replace**: attributes not in the list are cleared. Each value is checked against its
  * attribute's type and options; any error is a 400 and nothing changes. A changed door fact
- * (issue 606) also needs `builder.edit`, else 403. Audited; emits
- * `attribute.product.updated`. Answers like GET.
+ * (issue 606) also needs `builder.edit`, else 403. With `expected_version` (the `version` of
+ * GET) and the stored values moved on since: 409 `attributes_changed` with the `version` there is
+ * now, and nothing changes (issue 2347). Audited; emits `attribute.product.updated`. Answers like
+ * GET.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof SetProductAttributesBody>>,
   res: MedusaResponse,
 ) {
   const productId = req.params.id!;
-  const { values } = req.validatedBody;
+  const { values, expected_version } = req.validatedBody;
   const ids = values.map((v) => v.attribute_id);
   if (new Set(ids).size !== ids.length) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "Each attribute may appear once");
@@ -162,13 +171,39 @@ export async function POST(
       `Unknown attribute: ${unknown.join(", ")}`,
     );
   }
-  await setProductAttributesWorkflow(req.scope).run({
-    input: {
-      product_id: productId,
-      values: Object.fromEntries(values.map((v) => [keyOf.get(v.attribute_id)!, v.value])),
-      actor: auditActor(req),
-      may_edit_door_facts: mayEditDoorFacts(req),
-    },
-  });
+  const saved = await setProductAttributesWorkflow(req.scope)
+    .run({
+      input: {
+        product_id: productId,
+        values: Object.fromEntries(values.map((v) => [keyOf.get(v.attribute_id)!, v.value])),
+        actor: auditActor(req),
+        may_edit_door_facts: mayEditDoorFacts(req),
+        ...(expected_version === undefined ? {} : { expected_version }),
+      },
+    })
+    .then(
+      () => true,
+      (err: MedusaError) => {
+        // Only the version check's refusal; any other conflict is answered as it is.
+        const stale =
+          expected_version !== undefined &&
+          err.type === MedusaError.Types.CONFLICT &&
+          err.message === ATTRIBUTES_CHANGED_MESSAGE;
+        if (!stale) throw err;
+        return false;
+      },
+    );
+  if (!saved) {
+    const now = await req.scope
+      .resolve<AttributeModuleService>(ATTRIBUTE_MODULE)
+      .listProductAttributeValues({ product_id: productId });
+    res.status(409).json({
+      type: "conflict",
+      code: "attributes_changed",
+      message: ATTRIBUTES_CHANGED_MESSAGE,
+      version: attributeValuesVersion(now),
+    });
+    return;
+  }
   res.json(await productAttributes(req.scope, productId, mayEditDoorFacts(req)));
 }

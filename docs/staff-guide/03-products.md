@@ -18,30 +18,32 @@ Developer / our support can change prices and products too.
 
 ## Change a price
 
-1. Open the product. In the box **Variants**, open the menu (three dots) and press **Edit prices**.
-2. Type the new price in the column **Price BDT**, in whole taka.
-3. Leave the column **Price Bangladesh** empty.
-4. Press **Save**.
+The box **Price** is at the top of every product page.
 
-   ![The price table: numbers under Price BDT, nothing under Price Bangladesh](img/03-prices.webp)
+1. Open the product. The box **Price** shows what customers pay, in taka. A product with several variants has one line per variant, with its name and SKU.
+2. Type the new price under **New price (whole taka)**.
+3. Press **Save price**.
+4. Look at the product on the shop.
 
-5. Look at the product on the shop.
+You never need the menu of the box **Variants** or its **Edit prices** table for this.
 
-**Is there already a number under Price Bangladesh?** Then customers pay that number, not the one under **Price BDT**, and our card **Price info** can show a different price. Empty that box, check **Price BDT**, press **Save**, and look at the product on the shop.
+**Does the box say the product also has a "Price Bangladesh"?** Then customers pay that number, not the shop price. Leave **Remove "Price Bangladesh" when I save** ticked (it is ticked already) and save the price: then customers pay the price you typed.
 
-This is different from delivery charges, where you fill in both columns ([chapter 9](09-settings-roles.md)).
+**Does the box say "This product has no price: customers cannot buy it"?** Type the price and press **Save price**.
 
 Customers who set a **price alert** at or above the new price get an email.
 
+Is there a warning that the price is too low? Then it is below the cost price plus the minimum margin of your shop. Check the number. **Save anyway** saves it all the same.
+
+Roles that may see prices but not change them see the box without the field and the button.
+
 ### Card price, call for price and cost price
 
-Open the product, then its variant (the line with the SKU). The card **Price info** has:
+The box **Price** shows the card price and whether call for price is on. To change them, press **Change card price or call for price** in the box: it opens the variant. Its card **Price info** has:
 
-- **Card price**: only if paying by card costs more. Empty = no separate card price.
-- **Call for price**: hides the price and the cart button, and customers call you. **Switching it on deletes the cash price.** To sell normally again, switch it off, save, and type the price again under **Edit prices**.
+- **Card price**: only if paying by card costs more. Empty = no separate card price. It must lie between the price and 1.5 × the price; the box **Price** reminds you when a new price no longer fits it.
+- **Call for price**: hides the price and the cart button, and customers call you. **Switching it on deletes the price.** To sell normally again, switch it off, save, and type the price again in the box **Price** on the product page.
 - **Cost price** and the margin: only roles that may see the cost price see this part.
-
-Is there a warning that the price is too low? Then it is below the cost price plus the minimum margin of your shop. Check the number. **Save anyway** saves it all the same.
 
 ## Change the name, description and photos
 

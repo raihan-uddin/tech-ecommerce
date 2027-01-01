@@ -1,0 +1,149 @@
+import { lengthCheck } from "@technova/clients/content-rules";
+import { MAX_PRICE } from "./price.ts";
+import { DESCRIPTION_MAX, NAME_MAX, OVERVIEW_Q_MAX } from "./product.ts";
+
+/**
+ * "Add product" (issue 2318): the plain checks before sending, and the one request that creates
+ * the product. The API decides the rest: rights, a SKU used twice, the shop's shipping profile
+ * (set by the server on every new product, #1866) and the activity log.
+ */
+
+export type NewProduct = {
+  title: string;
+  sku: string;
+  brandId: string;
+  categoryId: string;
+  /** Whole taka as typed; ignored with call for price. */
+  price: string;
+  callForPrice: boolean;
+  description: string;
+};
+
+export const EMPTY: NewProduct = {
+  title: "",
+  sku: "",
+  brandId: "",
+  categoryId: "",
+  price: "",
+  callForPrice: false,
+  description: "",
+};
+
+/** The overview's search finds a SKU by up to this many characters. */
+export const SKU_MAX = OVERVIEW_Q_MAX;
+
+export type NewProductErrors = Partial<
+  Record<
+    "title" | "sku" | "categoryId" | "price" | "description",
+    "required" | "too_long" | "not_whole" | "too_high" | "taken"
+  >
+>;
+
+const WHOLE = /^[0-9]+$/;
+
+/** The price in whole taka, or null when it is not a whole number from 1 to MAX_PRICE. */
+export function takaOf(price: string): number | null {
+  const text = price.trim();
+  if (!WHOLE.test(text)) return null;
+  const amount = Number(text);
+  return amount > 0 && amount <= MAX_PRICE ? amount : null;
+}
+
+/** What the form refuses before anything is sent. Brand and description may stay empty. */
+export function newProductErrors(form: NewProduct): NewProductErrors {
+  const errors: NewProductErrors = {};
+  if (!form.title.trim()) errors.title = "required";
+  else if (lengthCheck(form.title, { max: NAME_MAX }).tone === "error") errors.title = "too_long";
+  if (!form.sku.trim()) errors.sku = "required";
+  else if (form.sku.trim().length > SKU_MAX) errors.sku = "too_long";
+  if (!form.categoryId) errors.categoryId = "required";
+  if (!form.callForPrice) {
+    if (!form.price.trim()) errors.price = "required";
+    else if (!WHOLE.test(form.price.trim()) || Number(form.price.trim()) <= 0) {
+      errors.price = "not_whole";
+    } else if (takaOf(form.price) === null) errors.price = "too_high";
+  }
+  if (lengthCheck(form.description, { max: DESCRIPTION_MAX }).tone === "error") {
+    errors.description = "too_long";
+  }
+  return errors;
+}
+
+/** The most rows the overview gives per page. */
+const PAGE = 100;
+
+/** The overview's search for one SKU (it also matches names and addresses that contain it). */
+export const skuSearchPath = (sku: string, offset = 0) =>
+  `/admin/products-overview?q=${encodeURIComponent(sku.trim())}&limit=${PAGE}&offset=${offset}` as const;
+
+type OverviewPage = { products: { skus?: string[] | null }[]; count: number };
+
+/** The most pages the check reads; past them the server's own refusal decides. */
+export const SKU_PAGES = 20;
+
+/**
+ * Whether a product has the SKU, page by page. False also when it cannot tell within
+ * SKU_PAGES pages: the API refuses a SKU used twice anyway, and the form then says so.
+ */
+export async function skuInUse(
+  sku: string,
+  read: (path: ReturnType<typeof skuSearchPath>) => Promise<OverviewPage>,
+): Promise<boolean> {
+  for (let i = 0; i < SKU_PAGES; i++) {
+    const offset = i * PAGE;
+    const page = await read(skuSearchPath(sku, offset));
+    if (skuTaken(page.products, sku)) return true;
+    if (!page.products.length || offset + page.products.length >= page.count) return false;
+  }
+  return false;
+}
+
+/** Whether a row of that search already has the SKU; case is ignored, so `ab-1` is `AB-1`. */
+export function skuTaken(rows: readonly { skus?: string[] | null }[], sku: string): boolean {
+  const want = sku.trim().toLowerCase();
+  return rows.some((row) => (row.skus ?? []).some((s) => s.toLowerCase() === want));
+}
+
+/** What the create answers with: the new product and its one variant. */
+export const CREATE_PATH = "/admin/products?fields=id,variants.id" as const;
+
+/**
+ * Core `POST /admin/products`: a draft in the shop's sales channel, one variant whose stock is
+ * counted and cannot be ordered beyond it, and only the plain BDT price ("Price BDT", no region
+ * price). Call for price sends no price: the next request switches it on.
+ */
+export function newProductBody(form: NewProduct, salesChannelId: string) {
+  const amount = form.callForPrice ? null : takaOf(form.price);
+  return {
+    title: form.title.trim(),
+    ...(form.description.trim() ? { description: form.description } : {}),
+    status: "draft",
+    sales_channels: [{ id: salesChannelId }],
+    categories: [{ id: form.categoryId }],
+    options: [{ title: "Default option", values: ["Default option value"] }],
+    variants: [
+      {
+        title: "Default variant",
+        sku: form.sku.trim(),
+        options: { "Default option": "Default option value" },
+        manage_inventory: true,
+        allow_backorder: false,
+        prices: amount === null ? [] : [{ currency_code: "bdt", amount }],
+      },
+    ],
+    ...(form.brandId ? { additional_data: { brand_id: form.brandId } } : {}),
+  };
+}
+
+/** `POST /admin/variants/:id/pricing`: call for price on, no card price. */
+export const CALL_FOR_PRICE = { card_amount: null, call_for_price: true } as const;
+
+/** The product screen of a product just made: it shows the next steps. */
+export const createdPath = (id: string) => `/catalogue/products/${id}?new=1`;
+
+/**
+ * Who sees "Add product": a product is made with its price, so the route table asks for both
+ * rights (Owner, Manager and Developer by default). Only what is drawn: the API decides.
+ */
+export const canCreateProducts = (permissions: readonly string[]): boolean =>
+  permissions.includes("catalogue.edit") && permissions.includes("prices.edit");

@@ -1,3 +1,4 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 const fake = "http://127.0.0.1:4011";
@@ -67,7 +68,7 @@ test("a page asks the API for the staff member once", async ({ page }) => {
   await signIn(page, "staff@example.com", "right-password");
   await expect(page.getByText("Permissions 1")).toBeVisible();
   await reset();
-  // The HTML only: the page's own script asks /api/me once more.
+  // The HTML only: the page's own script asks once more, through /api/admin.
   expect((await page.request.get("/")).status()).toBe(200);
   expect((await log()).filter((line) => line === "GET /admin/me/permissions")).toHaveLength(1);
 });
@@ -161,11 +162,13 @@ test("sign-in and sign-out take JSON from this app's own pages only", async ({ r
 test("a stale token is refreshed before the page loads", async ({ page, context }) => {
   await context.addCookies([
     {
-      name: "tn_admin",
+      name: "__Host-tn_admin",
       value: token({ iat: Math.floor(Date.now() / 1000) - 300, actor_id: "user_1" }),
-      url: "http://127.0.0.1:3101",
+      // A __Host- cookie is set for a secure URL; Chromium sends it to http on 127.0.0.1 too.
+      url: "https://127.0.0.1:3101",
       httpOnly: true,
-      sameSite: "Lax",
+      secure: true,
+      sameSite: "Strict",
     },
   ]);
   await page.goto("/");
@@ -176,14 +179,57 @@ test("a stale token is refreshed before the page loads", async ({ page, context 
 test("a cookie that is not a token returns to login", async ({ page, context }) => {
   await context.addCookies([
     {
-      name: "tn_admin",
+      name: "__Host-tn_admin",
       value: "not-a-token",
-      url: "http://127.0.0.1:3101",
+      // A __Host- cookie is set for a secure URL; Chromium sends it to http on 127.0.0.1 too.
+      url: "https://127.0.0.1:3101",
       httpOnly: true,
-      sameSite: "Lax",
+      secure: true,
+      sameSite: "Strict",
     },
   ]);
   await page.goto("/");
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
+test("every answer carries the admin's own security headers (issue 2308)", async ({ request }) => {
+  for (const path of ["/login", "/", "/api/me", "/no-such-page"]) {
+    const res = await request.get(path, { maxRedirects: 0 });
+    const headers = res.headers();
+    expect([path, headers["content-security-policy"]]).toEqual([
+      path,
+      expect.stringContaining("frame-ancestors 'none'"),
+    ]);
+    expect(headers["content-security-policy"]).not.toContain("unsafe-eval");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["referrer-policy"]).toBe("no-referrer");
+    expect(headers["x-powered-by"]).toBeUndefined();
+  }
+});
+
+test("product photos from the client's media host are allowed (issue 2308)", async ({
+  request,
+}) => {
+  // The build bakes one client's domains in. test:e2e names it in CLIENT; CI's test:smoke starts
+  // whatever the last client build left, so the policy must then hold exactly one client's hosts.
+  const root = new URL("../../../clients/", import.meta.url);
+  const domainsOf = (id: string) =>
+    (JSON.parse(readFileSync(new URL(`${id}/client.json`, root), "utf8")) as { domains: string[] })
+      .domains;
+  const clients = readdirSync(root, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(new URL(`${e.name}/client.json`, root)))
+    .map((e) => e.name);
+  const policy = (await request.get("/login")).headers()["content-security-policy"] ?? "";
+  const img = policy.split("; ").find((part) => part.startsWith("img-src ")) ?? "";
+  const allows = (id: string) =>
+    domainsOf(id).every((d) => img.includes(` https://${d}`) && img.includes(` https://*.${d}`));
+  const built = process.env.CLIENT ? [process.env.CLIENT] : clients.filter(allows);
+  expect(built, img).toHaveLength(1);
+  expect(allows(built[0]!), img).toBe(true);
+  // No other client's host is allowed.
+  for (const other of clients.filter((id) => id !== built[0])) {
+    for (const d of domainsOf(other)) expect(img).not.toContain(d);
+  }
 });

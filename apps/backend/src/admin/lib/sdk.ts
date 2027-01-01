@@ -430,6 +430,12 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
     (line, name) =>
       `লাইন ${line}: "${name}" নামে একাধিক লোকেশন আছে। ফাইলের কিছুই নেওয়া হয়নি। শিটের location কলামে লোকেশনের ID লিখুন (Settings → Locations & Shipping-এ লোকেশনটি খুললে পেজের ঠিকানার শেষ অংশ), অথবা লোকেশনগুলোর আলাদা নাম দিন।`,
   ],
+  // assertCardFitsNewPrice in src/workflows/pricing/set-variant-shop-price.ts (issue 2350)
+  [
+    /^This price leaves the card price \((\d+)\) outside (\d+)–(\d+) \(1 to 1\.5 × the cash price\)\. Change or remove the card price first, then set this price\.$/,
+    (card, low, high) =>
+      `এই দামে কার্ডে দাম (${card}) ${low}–${high} সীমার (নগদ দামের 1 থেকে 1.5 গুণ) বাইরে চলে যায়। আগে কার্ডে দাম বদলান বা মুছুন, তারপর এই দাম সেভ করুন।`,
+  ],
   // src/lib/builder-settings.ts (issue 566)
   [
     /^(\S+): this product variant does not exist$/,

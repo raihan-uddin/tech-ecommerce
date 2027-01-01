@@ -132,6 +132,21 @@ const refundUnrecorded = (sent: string) =>
 const isOpen = (g: GatewayRefund | null): g is GatewayRefund =>
   g?.state === "unknown" || g?.state === "sending";
 
+/**
+ * The page of a shopper who waits asks every few seconds, so one slow payment would fill the log
+ * with the same line (issue 2270). The same line is written at most once a minute per process.
+ */
+const REPEAT_MS = 60_000;
+const written = new Map<string, number>();
+function warnOnce(logger: Logger, line: string, now = Date.now()) {
+  for (const [old, at] of written) if (now - at >= REPEAT_MS) written.delete(old);
+  if (written.has(line)) return;
+  written.set(line, now);
+  logger.warn(line);
+}
+/** Test helper: forget the lines written. */
+export const resetWrittenLines = () => written.clear();
+
 /** How long deleting a session waits for the gateway: the shopper is waiting on the cart. */
 const DELETE_CHECK_MS = 5_000;
 
@@ -239,7 +254,8 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
         no_answer = false;
       } catch (err) {
         if (!(err instanceof GatewayError)) throw err;
-        this.logger.warn(
+        warnOnce(
+          this.logger,
           `[payments] ${this.slug}: payment check failed: ${err.message}, reference ${this.reference(data)}`,
         );
         keep = err.keep ?? {};
