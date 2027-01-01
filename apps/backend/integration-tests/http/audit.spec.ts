@@ -911,6 +911,69 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it("reorder levels and expected deliveries of its variants show (review)", async () => {
+          const owner = await staffUser(getContainer(), "owner");
+          const ok = async (path: string, body: object, status = 200) =>
+            expect((await post(path, body, owner.headers)).status).toBe(status);
+          await getContainer()
+            .resolve(Modules.PRODUCT)
+            .updateProductVariants(variantId, { manage_inventory: true });
+          const level = { variant_id: variantId, quantity: 4 };
+          await ok("/admin/reorder-points", { ...level, location_id: locationId });
+          await ok("/admin/reorder-points", { ...level, location_id: null });
+          const created = await post(
+            "/admin/expected-restocks",
+            { variant_id: variantId, quantity: 5, expected_date: "2099-01-20" },
+            owner.headers,
+          );
+          expect(created.status).toBeLessThan(300);
+          const path = `/admin/expected-restocks/${created.data.expected_restock.id}`;
+          await ok(path, { quantity: 6 });
+          await ok(`${path}/receive`, { location_id: locationId });
+          await entry({
+            action: "expected_restock.cancel",
+            entity_type: "expected_restock",
+            entity_id: "other",
+            after: { variant_id: "variant_other" },
+          });
+          expect(actionsOf(await entriesFor(owner.headers))).toEqual([
+            "expected_restock.receive",
+            "expected_restock.update",
+            "expected_restock.create",
+            "reorder_point.set",
+            "reorder_point.set",
+          ]);
+        });
+
+        it("the history of a deleted variant and its stock stays; an item given away goes (review)", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          await entry({
+            action: "price.update",
+            entity_type: "product_variant",
+            entity_id: variantId,
+          });
+          await entry({
+            action: "stock.adjust",
+            entity_type: "inventory_level",
+            entity_id: `${itemId}:${locationId}`,
+          });
+          const gone = await api.delete(`/admin/products/${productId}/variants/${variantId}`, {
+            headers: owner.headers,
+          });
+          expect(gone.status).toBe(200);
+          const kept = actionsOf(await entriesFor(owner.headers));
+          expect(kept).toEqual(expect.arrayContaining(["price.update", "stock.adjust"]));
+          // Another product's variant sells from the item now: its stock is that product's.
+          await container.resolve(ContainerRegistrationKeys.LINK).create({
+            [Modules.PRODUCT]: { variant_id: "variant_other" },
+            [Modules.INVENTORY]: { inventory_item_id: itemId },
+          });
+          const now = actionsOf(await entriesFor(owner.headers));
+          expect(now).toContain("price.update");
+          expect(now).not.toContain("stock.adjust");
+        });
+
         it("needs audit.view, and an unknown product has no entries", async () => {
           const sales = await staffUser(getContainer(), "sales_showroom");
           const res = await api.get(`/admin/audit?product_id=${productId}`, {
