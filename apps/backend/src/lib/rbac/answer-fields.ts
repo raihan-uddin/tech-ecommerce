@@ -269,7 +269,8 @@ const NOT_FILTERS = new Set(["fields", "order", "limit", "offset", "q", "with_de
 
 /**
  * Whether the list may be filtered and sorted this way: by a plain name of its own, or by a path
- * inside what the role may view; never by a cost field (COST_FIELDS) without `cost.view`.
+ * inside what the role may view; never by a cost field (COST_FIELDS) or by `metadata` without
+ * `cost.view`.
  */
 export function maySelectBy(
   path: string,
@@ -278,8 +279,11 @@ export function maySelectBy(
 ): boolean {
   const fine = (names: string[]) => {
     if (names.some((name) => name.startsWith("$"))) return false; // an operator nobody knows
-    // Sorting and filtering follow the same field rules as the answer.
-    if (!can("cost.view") && names.some((name) => COST_FIELDS.has(name))) return false;
+    // Sorting and filtering follow the same field rules as the answer: not by a cost field, nor
+    // by a whole metadata object (sorted as a whole, it orders by what it holds).
+    if (!can("cost.view") && names.some((name) => name === "metadata" || COST_FIELDS.has(name))) {
+      return false;
+    }
     const verdict = judgePath(path, names, can);
     return verdict === "yes" || (verdict === "unknown" && names.length < 2);
   };

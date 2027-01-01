@@ -33,6 +33,16 @@ describe("sorting and filtering follow the same field rules as fields", () => {
     expect(maySelectBy("/admin/products", { order: "metadata.margin" }, without)).toBe(false);
     expect(maySelectBy("/admin/products", { order: "-title" }, without)).toBe(true);
   });
+  it("refuses an order or a filter by a whole metadata object without cost.view", () => {
+    for (const order of ["metadata", "-metadata", "product.metadata"]) {
+      expect(maySelectBy("/admin/price-lists", { order }, without)).toBe(false);
+      expect(maySelectBy("/admin/product-variants", { order }, without)).toBe(false);
+    }
+    expect(maySelectBy("/admin/price-lists", { metadata: { flash_deal: "true" } }, without)).toBe(
+      false,
+    );
+    expect(maySelectBy("/admin/price-lists", { order: "-metadata" }, all)).toBe(true);
+  });
   it("refuses a filter by a cost field without cost.view", () => {
     expect(maySelectBy("/admin/products", { margin_pct: { $lt: "5" } }, without)).toBe(false);
     expect(maySelectBy("/admin/products", { margin_pct: { $lt: "5" } }, all)).toBe(true);
