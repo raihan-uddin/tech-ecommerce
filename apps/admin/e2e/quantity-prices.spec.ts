@@ -153,6 +153,31 @@ test("a cash price saved in Basics moves the price of one piece here, without 'c
   expect(await posted()).toEqual({ tiers: [{ min_quantity: 5, amount: 16900 }] });
 });
 
+test("a read that fails after a price save keeps the rows and what was typed", async ({ page }) => {
+  await open(page, pricer);
+  await expect(quantity(page, 1)).toHaveValue("5");
+  await amount(page, 1).fill("17,500");
+  await fakePost("/fake/answer", { method: "GET", path, status: 503, body: { message: "down" } });
+  await page
+    .getByRole("group", { name: "Prices" })
+    .getByRole("button", { name: "Change cash price" })
+    .click();
+  await page.getByLabel("New cash price (whole taka)").fill("19,000");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("group", { name: "Prices" }).getByText("৳19,000")).toBeVisible();
+  // The card's read after the price save failed (the override was used), and the editor stays.
+  await expect
+    .poll(
+      async () =>
+        ((await (await fetch(`${fake}/log`)).json()) as string[]).filter((l) => l === `GET ${path}`)
+          .length,
+    )
+    .toBeGreaterThanOrEqual(2);
+  await expect(amount(page, 1)).toHaveValue("17,500");
+  await expect(card(page).getByText("The quantity prices could not be loaded.")).toHaveCount(0);
+  await expect(save(page)).toBeVisible();
+});
+
 test("removing a row moves focus to the row above, or to Add", async ({ page }) => {
   await open(page, owner);
   await card(page).getByRole("button", { name: "Add a quantity price" }).click();

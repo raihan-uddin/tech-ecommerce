@@ -77,9 +77,12 @@ function VariantQuantityPrices({ variant, title }: { variant: Variant; title: st
     refetchOnReconnect: false,
   });
   // The skeleton waits a moment, so a shop without quantity prices shows no card flashing by.
-  const slow = useSlow(query.isPending || (query.isError && query.isFetching));
+  // Only before the first answer: a later read that fails (after a price save) leaves the rows
+  // and what was typed in them.
+  const loading = !query.data && (query.isPending || (query.isError && query.isFetching));
+  const slow = useSlow(loading);
 
-  if (query.isPending || (query.isError && query.isFetching)) {
+  if (loading) {
     if (!slow) return null;
     return (
       <Card title={title}>
@@ -91,7 +94,7 @@ function VariantQuantityPrices({ variant, title }: { variant: Variant; title: st
       </Card>
     );
   }
-  if (query.isError) {
+  if (!query.data) {
     const forbidden = query.error instanceof ApiError && query.error.state === "forbidden";
     return (
       <Card title={title}>
