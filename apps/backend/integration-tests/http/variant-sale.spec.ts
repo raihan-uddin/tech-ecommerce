@@ -17,7 +17,9 @@ import { BULK_KEY } from "../../src/lib/quantity-prices";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { seedStore } from "../../src/lib/seed-store";
+import { PRICES_BUSY_MESSAGE } from "../../src/lib/variant-price-lock";
 import { loadAllClients } from "../helpers/clients";
+import { holdPriceLock } from "../helpers/price-lock";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -490,6 +492,59 @@ medusaIntegrationTestRunner({
         );
         expect(after).toEqual(before);
         expect(await entries()).toHaveLength(1);
+      });
+
+      it("saving and ending wait for the sale's price list, and read it again then", async () => {
+        const container = getContainer();
+        const pricing = container.resolve(Modules.PRICING);
+        const owner = await staffUser(container, "owner");
+        const body = { sale_amount: 4500, starts_at: at(-HOUR), ends_at: at(HOUR) };
+        const listId = (await post(body, owner.headers)).data.sale.sales[0].price_list_id;
+        const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+        let lock = await holdPriceLock(container, listId);
+        const saving = post({ ...body, sale_amount: 4000, flash: { quantity: 5 } }, owner.headers);
+        await wait(500);
+        expect(await cartPrice()).toBe(4500);
+        await lock.release();
+        expect((await saving).status).toBe(200);
+        expect(await cartPrice()).toBe(4000);
+
+        // The list becomes a campaign's while the end waits: it is not written any more.
+        lock = await holdPriceLock(container, listId);
+        const ending = end(owner.headers);
+        await wait(300);
+        await pricing.updatePriceLists([
+          { id: listId, metadata: { [CAMPAIGN_KEY]: { type: "percentage", value: 10 } } },
+        ]);
+        await lock.release();
+        expect((await ending).data.code).toBe("sale_list_changed");
+
+        // Ended while a save waits: the save does not touch it, and asks to load it again.
+        await pricing.updatePriceLists([{ id: listId, metadata: { [CAMPAIGN_KEY]: null } }]);
+        lock = await holdPriceLock(container, listId);
+        const late = post(
+          {
+            ...body,
+            expected: {
+              price_list_id: listId,
+              updated_at: (await get(owner.headers)).data.sale.sales[0].updated_at,
+            },
+          },
+          owner.headers,
+        );
+        await wait(300);
+        await pricing.updatePriceLists([{ id: listId, ends_at: at(-1000) }]);
+        await lock.release();
+        expect((await late).data.code).toBe("sale_changed");
+
+        // Held for too long: refused, nothing changed.
+        await pricing.updatePriceLists([{ id: listId, ends_at: at(HOUR) }]);
+        lock = await holdPriceLock(container, listId);
+        const busy = await post(body, owner.headers);
+        expect([busy.status, busy.data.message]).toEqual([409, PRICES_BUSY_MESSAGE]);
+        await lock.release();
+        expect(await cartPrice()).toBe(4000);
       });
 
       it("a campaign's list is never written, also when it says single sale (409)", async () => {

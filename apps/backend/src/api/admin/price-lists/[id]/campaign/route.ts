@@ -24,10 +24,7 @@ import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { CURRENCY } from "../../../../../lib/seed-store";
 import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
-import {
-  soldOutLock,
-  syncFlashDealSoldOutWorkflow,
-} from "../../../../../workflows/pricing/sync-flash-deal-sold-out";
+import { syncFlashDealSoldOutWorkflow } from "../../../../../workflows/pricing/sync-flash-deal-sold-out";
 import {
   AUDIT_PRICES_PER_ENTRY,
   campaignAudit,
@@ -171,8 +168,9 @@ export function refuseList(list: FlashList, prices: number) {
 }
 
 /**
- * One save of a list at a time (plan + fill), with Medusa's own price list routes. A second one
- * waits, and answers 409 with nothing changed when the first takes too long.
+ * One save of a list at a time (plan + fill), with Medusa's own price list routes and the flash
+ * deal's sold-out sync, which writes the same prices and copy. A second one waits, and answers 409
+ * with nothing changed when the first takes too long.
  */
 const withListLock = <T>(
   container: MedusaRequest["scope"],
@@ -182,8 +180,7 @@ const withListLock = <T>(
   withVariantPriceLock(
     container,
     listId,
-    // The flash deal's sold-out sync writes the same prices and copy: never at the same time.
-    () => container.resolve(Modules.LOCKING).execute(soldOutLock(listId), fn, { timeout: 10 }),
+    fn,
     "This campaign is being saved by someone else. Load it again and retry.",
   );
 

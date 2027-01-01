@@ -23,6 +23,7 @@ import {
   type StoredPrice,
 } from "../../lib/flash-deal";
 import { refreshProducts } from "../../lib/flash-deal-refresh";
+import { priceLockKey } from "../../lib/variant-price-lock";
 
 // The deal quantity is a cap (issue 1073, owner decision 7 Dec 2026). For each product of a flash
 // list: when the units ordered since the start reach its quantity, its prices are taken out of
@@ -34,7 +35,8 @@ import { refreshProducts } from "../../lib/flash-deal-refresh";
 // a failed audit write undoes it.
 //
 // Safe to run any number of times, from any process, and after a crash half way:
-// - One run at a time per list, across processes (the locking module, Redis in production).
+// - One run at a time per list, and never during another save of it, across processes (the
+//   locking module, Redis in production).
 // - The copy is written before the prices are deleted, and prices are created before their copy
 //   is dropped, so at every moment the prices exist in the list or in the copy.
 // - The prices in the list are the truth. A product with a copy *and* prices in the list (a crash
@@ -67,10 +69,12 @@ type Undo = {
   restoredProducts: string[];
 };
 
-export const soldOutLock = (listId: string) => `flash-sold-out:${listId}`;
-
+/**
+ * The price list's own lock, as every other write of it. Not `withVariantPriceLock`: the check after
+ * an order waits longer than staff do.
+ */
 const locked = <T>(container: MedusaContainer, listId: string, fn: () => Promise<T>) =>
-  container.resolve(Modules.LOCKING).execute(soldOutLock(listId), fn, { timeout: 10 });
+  container.resolve(Modules.LOCKING).execute(priceLockKey(listId), fn, { timeout: 10 });
 
 const writeSoldOut = (container: MedusaContainer, id: string, value: Saved) =>
   container

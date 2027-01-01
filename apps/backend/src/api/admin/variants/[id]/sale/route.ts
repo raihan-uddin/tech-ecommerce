@@ -85,17 +85,36 @@ export const SALE_CHANGED_MESSAGE =
   "The sale of this product changed while you were editing. Load it again, check and save again.";
 
 /**
- * Under the variant's price lock: refuses (409) when the open sale is not the one the editor was
- * filled from, or when its price list was changed in Medusa's own pages so that a write would
- * reach more than this variant's public sale.
+ * Runs `fn` under the variant's price lock and then, with an open sale, its price list's, as Medusa's
+ * own price list pages take it. Always in this order. `fn` reads everything again and gets the id
+ * of the list that is locked.
+ */
+const withSaleLock = <T>(
+  req: MedusaRequest,
+  variantId: string,
+  fn: (locked: string | null) => Promise<T>,
+) =>
+  withVariantPriceLock(req.scope, variantId, async () => {
+    const open = openSale(await ownSaleLists(req.scope, variantId), new Date());
+    return open ? withVariantPriceLock(req.scope, open.id, () => fn(open.id)) : fn(null);
+  });
+
+/**
+ * Under `withSaleLock`: refuses (409) when the open sale is not the one the editor was filled
+ * from, or another one than is locked, or when its price list was changed in Medusa's own pages so
+ * that a write would reach more than this variant's public sale.
  */
 async function checkOpen(
   req: MedusaRequest,
   base: VariantBase,
   now: Date,
   expected: ExpectedSale | undefined,
+  locked: string | null,
 ): Promise<Refusal | null> {
   const open = openSale(await ownSaleLists(req.scope, base.id), now);
+  if (open && open.id !== locked) {
+    return { type: "not_allowed", code: "sale_changed", message: SALE_CHANGED_MESSAGE };
+  }
   if (expected) {
     const same =
       (open?.id ?? null) === expected.price_list_id &&
@@ -137,10 +156,10 @@ export async function POST(req: MedusaRequest<z.infer<typeof SetSaleBody>>, res:
   if (!starts || !ends) throw invalid("Give the start and the end as a date and time.");
   if (ends <= starts) throw invalid("The sale must end after it starts.");
 
-  const outcome = await withVariantPriceLock(
-    req.scope,
+  const outcome = await withSaleLock(
+    req,
     variantId,
-    async (): Promise<Refusal | { saved: string; product_id: string }> => {
+    async (locked): Promise<Refusal | { saved: string; product_id: string }> => {
       // The clock is read once the lock is held: a save that waited must not reopen a sale that
       // was ended while it waited.
       const now = new Date();
@@ -156,7 +175,7 @@ export async function POST(req: MedusaRequest<z.infer<typeof SetSaleBody>>, res:
           `The sale price must be lower than the price customers pay now (${base.paid}).`,
         );
       }
-      const refusal = await checkOpen(req, base, now, body.expected);
+      const refusal = await checkOpen(req, base, now, body.expected, locked);
       if (refusal) return refusal;
       const margin = await marginInfo(req.scope, variantId);
       const below = isBelowMargin(amount, margin);
@@ -223,10 +242,10 @@ export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
     "price_list_id" in q || "updated_at" in q
       ? { price_list_id: text(q.price_list_id) || null, updated_at: text(q.updated_at) || null }
       : undefined;
-  const outcome = await withVariantPriceLock(req.scope, variantId, async () => {
+  const outcome = await withSaleLock(req, variantId, async (locked) => {
     const now = new Date();
     const base = await loadVariantBase(req.scope, variantId);
-    const refusal = await checkOpen(req, base, now, expected);
+    const refusal = await checkOpen(req, base, now, expected, locked);
     if (refusal) return refusal;
     const { result } = await endVariantSaleWorkflow(req.scope).run({
       input: { variant_id: variantId, now: now.toISOString(), actor: auditActor(req) },

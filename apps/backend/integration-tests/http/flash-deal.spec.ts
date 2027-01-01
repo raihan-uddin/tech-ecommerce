@@ -9,6 +9,7 @@ import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { syncFlashDealSoldOutWorkflow } from "../../src/workflows/pricing/sync-flash-deal-sold-out";
 import { placeOrder } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { holdPriceLock } from "../helpers/price-lock";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -404,6 +405,17 @@ medusaIntegrationTestRunner({
               .resolve(Modules.PRICING)
               .listPrices({ price_list_id: [id] }, { select: ["id", "amount"], take: null })
           ).length;
+
+        it("the sold-out check waits for a save of the same price list", async () => {
+          const list = await createList();
+          const lock = await holdPriceLock(getContainer(), list);
+          let done = false;
+          const checking = sync(list).then(() => (done = true));
+          await new Promise((r) => setTimeout(r, 500));
+          expect(done).toBe(false);
+          await lock.release();
+          await checking;
+        });
 
         it("a failed write half way loses nothing, and the next run finishes the job", async () => {
           const id = await createList();
