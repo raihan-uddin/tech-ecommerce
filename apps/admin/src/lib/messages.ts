@@ -992,7 +992,7 @@ export const SHELL = {
   newTab: " (opens in a new tab)",
   palette: {
     /** The top bar's search (149:2486). */
-    trigger: "Ask or jump anywhere",
+    trigger: "Search products or pages",
     shortcutMac: "⌘K",
     shortcutOther: "Ctrl K",
     title: "Jump to a page or product",
@@ -1128,7 +1128,12 @@ export const HOME = {
     days: (n: number) => `${n} ${n === 1 ? "day" : "days"} ago`,
   },
   unavailable: "Could not load these numbers. Refresh to try again.",
-  access: { title: "Your access", role: "Role", permissions: "Permissions" },
+  access: {
+    title: "Your access",
+    role: "Role",
+    // Issue 2400: what the role may do in plain words, not a count of permissions.
+    rights: "What you can do",
+  },
 } as const;
 
 /** Texts of the shared components in components/ui (issue 2360). */
@@ -1308,6 +1313,7 @@ export const PRICE_STOCK = {
     error: "Not saved. Save again; if it keeps happening, tell our support.",
   },
   loadFailed: "The stock could not be loaded, so the stock columns are hidden.",
+  reloadFailed: "The stock could not be read again, so the numbers shown may be old.",
   retry: "Try again",
   leave: "You have unsaved changes. Leave without saving them?",
 } as const;
