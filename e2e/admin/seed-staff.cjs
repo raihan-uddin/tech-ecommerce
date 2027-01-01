@@ -76,6 +76,7 @@ async function seedStaff({ container }) {
   await seedPaidWithoutOrder(container);
   await seedDeletedCustomer(container);
   await seedOrderWithoutCustomer(container);
+  await seedJoinedOrders(container);
 }
 
 // 500 taka taken online an hour ago, without an order (tests/changes/unsettled-payments.spec.ts,
@@ -161,6 +162,49 @@ async function seedOrderWithoutCustomer(container) {
     .resolve("order")
     .createOrders([order("NoRecordOne", "Dhaka"), order("NoRecordTwo", "Sylhet")]);
   console.log("orders: 2 without a customer record");
+}
+
+// Two orders that joined an account, one a language (tests/changes/order-joined-account.spec.ts,
+// issue 2112). A real join needs a link from an email, so it is written as lib/order-join.ts does:
+// the order in the account, and the entry in the activity log with the guest it came from. The
+// test moves them back, so a new pair is made each time.
+async function seedJoinedOrders(container) {
+  const customers = container.resolve("customer");
+  const email = `joined-${Date.now()}@e2e.invalid`;
+  const [account, guest] = await customers.createCustomers([
+    { email, first_name: "Joined", has_account: true },
+    { email, first_name: "Guest", has_account: false },
+  ]);
+  const [region] = await container.resolve("region").listRegions({}, { take: 1 });
+  const [channel] = await container.resolve("sales_channel").listSalesChannels({}, { take: 1 });
+  const address = { first_name: "Joined", address_1: "Road 3", city: "Dhaka", country_code: "bd" };
+  const orders = await container.resolve("order").createOrders(
+    ["en", "bn"].map((lang) => ({
+      customer_id: account.id,
+      email,
+      currency_code: "bdt",
+      region_id: region?.id,
+      sales_channel_id: channel?.id,
+      shipping_address: address,
+      billing_address: address,
+      items: [{ title: `E2E joined ${lang}`, quantity: 1, unit_price: 100 }],
+    })),
+  );
+  const sql = container.resolve("__pg_connection__");
+  for (const order of orders) {
+    await sql.raw(
+      `insert into audit_entry (id, actor_role, action, entity_type, entity_id, before, after)
+       values ('audit_' || md5('order.joined_account:' || ?::text), 'customer',
+               'order.joined_account', 'order', ?, ?::jsonb, ?::jsonb)`,
+      [
+        order.id,
+        order.id,
+        JSON.stringify({ customer_id: guest.id }),
+        JSON.stringify({ customer_id: account.id }),
+      ],
+    );
+  }
+  console.log("orders: 2 that joined an account");
 }
 
 // Ten waiting reviews for the Reviews screen (tests/changes/reviews.spec.ts, issue 326). The

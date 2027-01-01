@@ -32,7 +32,12 @@ const cod = option("cod", "Cash on Delivery");
 const bkash = option("bkash", "bKash wallet");
 
 /** The checkout as the server renders it, back from bKash or on any other visit (issue 2265). */
-const checkout = (failed: boolean, methods = [cod, bkash], locale: "en" | "bn" = "en") => {
+const checkout = (
+  failed: boolean,
+  methods = [cod, bkash],
+  locale: "en" | "bn" = "en",
+  about: { amount?: number; reason?: "cancelled" | "failed" } = {},
+) => {
   const msgs = locale === "bn" ? bn : en;
   return renderToStaticMarkup(
     createElement(NextIntlClientProvider, {
@@ -51,8 +56,15 @@ const checkout = (failed: boolean, methods = [cod, bkash], locale: "en" | "bn" =
         pickupAddress: undefined,
         payment: { delivery: methods, pickup: [] },
         legalPages: { terms: true, refund: true, privacy: true },
-        defaults: { name: "", phone: "", email: "", payment: "bkash" },
-        paymentFailed: failed ? { code: "bkash", amount: 3260 } : undefined,
+        defaults: {
+          name: "",
+          phone: "",
+          email: "",
+          payment: "bkash",
+          // The cart went to the gateway with it: the total has the delivery fee.
+          address: { division: "dhaka", district: "dhaka", area: "", line: "" },
+        },
+        paymentFailed: failed ? { code: "bkash", amount: 3260, ...about } : undefined,
       }),
     }),
   );
@@ -70,8 +82,48 @@ describe("checkout after a failed payment (issue 2265)", () => {
       "Your payment of ৳3,260 (bKash wallet) did not go through or was cancelled. Your cart is saved",
     );
     expect(checkout(true, [cod, option("bkash", "bKash")], "bn")).toContain(
-      "আপনার ৳3,260 পেমেন্টটি (bKash) সফল হয়নি অথবা বাতিল হয়েছে।",
+      "আপনার ৳3,260-এর পেমেন্টটি (bKash) সফল হয়নি অথবা বাতিল হয়েছে।",
     );
+  });
+
+  it.each([
+    [
+      "cancelled",
+      ["Payment cancelled", "You cancelled your payment of ৳3,260 (bKash wallet). Your cart"],
+      ["পেমেন্ট বাতিল হয়েছে", "আপনি ৳3,260-এর পেমেন্টটি (bKash wallet) বাতিল করেছেন। আপনার কার্ট"],
+    ],
+    [
+      "failed",
+      ["Payment failed", "Your payment of ৳3,260 (bKash wallet) did not go through. Your cart"],
+      ["পেমেন্ট ব্যর্থ হয়েছে", "আপনার ৳3,260-এর পেমেন্টটি (bKash wallet) সফল হয়নি। আপনার কার্ট"],
+    ],
+  ] as const)("%s: says that, and not the other (issue 2267)", (reason, inEn, inBn) => {
+    for (const text of inEn) expect(checkout(true, undefined, "en", { reason })).toContain(text);
+    for (const text of inBn) expect(checkout(true, undefined, "bn", { reason })).toContain(text);
+  });
+
+  it("the cart costs something else by now: the old amount is not named (issue 2267)", () => {
+    const html = (locale: "en" | "bn", reason?: "cancelled" | "failed") =>
+      checkout(true, undefined, locale, { amount: 3000, ...(reason && { reason }) });
+    expect(html("en")).toContain(
+      "Your payment (bKash wallet) did not go through or was cancelled.",
+    );
+    expect(html("en", "failed")).toContain("Your payment (bKash wallet) did not go through.");
+    expect(html("en", "cancelled")).toContain("You cancelled your payment (bKash wallet).");
+    expect(html("bn")).toContain("আপনার পেমেন্টটি (bKash wallet) সফল হয়নি অথবা বাতিল হয়েছে।");
+    expect(html("bn", "failed")).toContain("আপনার পেমেন্টটি (bKash wallet) সফল হয়নি।");
+    expect(html("bn", "cancelled")).toContain("আপনি পেমেন্টটি (bKash wallet) বাতিল করেছেন।");
+    expect(html("en")).not.toContain("৳3,000");
+  });
+
+  it("the method has a payment fee: the amount is the one with the fee (issue 2267)", () => {
+    // 1.85% of ৳3,260, rounded up: ৳61.
+    const methods = [cod, { ...bkash, feePercent: 1.85 }];
+    const html = checkout(true, methods, "en", { amount: 3321 });
+    expect(html).toContain("Payment fee (1.85%)");
+    expect(html).toContain("Your payment of ৳3,321 (bKash wallet) did not go through");
+    // Without the fee it is not what Retry Payment charges.
+    expect(checkout(true, methods)).toContain("Your payment (bKash wallet) did not go through");
   });
 
   it("keeps the agreement, so Retry Payment is not refused for it", () => {

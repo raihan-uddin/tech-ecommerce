@@ -116,6 +116,12 @@ export async function gatewayJson(
   throw new GatewayNoAnswer(`${gateway} sent an unreadable answer (HTTP ${res.status})`);
 }
 
+/**
+ * What a shopper is told of a payment that failed (issue 2267): they cancelled it, or it did not go
+ * through. Only text hangs on it. Left out when the gateway does not say which.
+ */
+export type FailedReason = "cancelled" | "failed";
+
 /** The session amount as the gateways want it: "5120.00". */
 export const money = (amount: BigNumberInput) => new BigNumber(amount).numeric.toFixed(2);
 

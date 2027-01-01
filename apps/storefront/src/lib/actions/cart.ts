@@ -463,7 +463,7 @@ export async function removePackage(_prev: LineState, form: FormData): Promise<L
     refresh();
     return { status: "idle", cart: toCartView(cart) };
   } catch (err) {
-    if (cartRefusal(err) === "open") refresh();
+    if (isHeld(err)) refresh();
     console.error("remove package failed", err);
     return { status: "error", at: Date.now() };
   }
@@ -506,6 +506,9 @@ async function addLines(
   }
 }
 
+/** A payment holds the cart: it is open, or staff decide about its money (issue 2267). */
+const isHeld = (err: unknown) => ["open", "paying"].includes(cartRefusal(err) ?? "");
+
 async function lineCall(
   form: FormData,
   call: (
@@ -525,7 +528,7 @@ async function lineCall(
   } catch (err) {
     if (isStockError(err)) return { status: "stock", at: Date.now() };
     // A payment was opened in another tab: the page now shows it, and what to do.
-    if (cartRefusal(err) === "open") refresh();
+    if (isHeld(err)) refresh();
     console.error("cart line update failed", err);
     return { status: "error", at: Date.now() };
   }
@@ -645,7 +648,7 @@ async function couponCall(
       code?: unknown;
       minimum?: unknown;
     } | null;
-    if (body?.code === "cart_payment_open") refresh();
+    if (body?.code === "cart_payment_open" || body?.code === "cart_paying") refresh();
     if (body?.code === "cart_not_yours" && !renewed) {
       const { cart_id } = await renewCart(cartId, await backendClientHeaders());
       return await couponCall(method, code, cart_id);

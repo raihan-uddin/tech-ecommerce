@@ -12,9 +12,19 @@ import {
   openExactly,
   openWhatIsOwed,
   readCash,
+  recordDueChanged,
   refuse,
 } from "./cash-payment";
-import { canHoldCash, cashMayBeOut, deliveryToCome, sentCod } from "./courier-api/booking";
+import { cashOut } from "./cash-out";
+import {
+  broughtCash,
+  canHoldCash,
+  cashOnItsWay,
+  deliveredCash,
+  deliveryToCome,
+  sentCod,
+  stillToDeliver,
+} from "./courier-api/booking";
 import { openAmount } from "./open-amount";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "./seed-store";
 
@@ -43,15 +53,34 @@ export function deliveredAt({ order }: Cash): number | null {
     : null;
 }
 
-/** The money of a cash on delivery order (`readCash`) that is not delivered; null for any other. */
+/**
+ * What is open on this cash on delivery order is money of a parcel that is not delivered yet: none was
+ * delivered, or all that the delivered ones brought is recorded, as after an exchange for a dearer
+ * product (issue 2100). The one rule for the order page, "Cash received", Medusa's own buttons and the
+ * advance. The open payment itself knows it too (`cashOut`), also when no amount was saved for a parcel.
+ */
+export function isToCome(cash: Cash): boolean {
+  const { order, provider, open } = cash;
+  if (provider !== COD_PROVIDER) return false;
+  if (deliveredAt(cash) === null || deliveredCash(order) === 0) return true;
+  return open.length === 1 && cashOut(order, open[0]!) === 0 && stillToDeliver(order);
+}
+
+/** The money of a cash on delivery order (`readCash`) that is still to come; null for any other. */
 async function beforeDelivery(container: MedusaContainer, orderId: string): Promise<Cash | null> {
   const cash = await readCash(container, orderId);
-  return cash?.provider === COD_PROVIDER && deliveredAt(cash) === null ? cash : null;
+  return cash && isToCome(cash) ? cash : null;
 }
 
 const NOT_DELIVERED =
-  "Nothing was recorded: this order is not delivered yet. If the customer paid before the delivery, use “Record an advance” under “Order handling” on this page. If the money is collected at the delivery, use “Cash received” after the delivery. / " +
-  "কিছু রেকর্ড হয়নি: অর্ডারটি এখনো ডেলিভারি হয়নি। গ্রাহক ডেলিভারির আগে টাকা দিয়ে থাকলে এই পেজের “অর্ডার হ্যান্ডলিং” অংশে “অগ্রিম রেকর্ড করুন” ব্যবহার করুন। টাকা ডেলিভারির সময় নেওয়া হলে ডেলিভারির পরে “ক্যাশ পেয়েছি” ব্যবহার করুন।";
+  "Nothing was recorded: the parcel this money is for is not delivered yet. If the customer paid before the delivery, use “Record an advance” under “Order handling” on this page. If the money is collected at the delivery, use “Cash received” after the delivery. / " +
+  "কিছু রেকর্ড হয়নি: যে পার্সেলের জন্য এই টাকা, সেটি এখনো ডেলিভারি হয়নি। গ্রাহক ডেলিভারির আগে টাকা দিয়ে থাকলে এই পেজের “অর্ডার হ্যান্ডলিং” অংশে “অগ্রিম রেকর্ড করুন” ব্যবহার করুন। টাকা ডেলিভারির সময় নেওয়া হলে ডেলিভারির পরে “ক্যাশ পেয়েছি” ব্যবহার করুন।";
+
+/** Why nothing is recorded as received yet (`isToCome`), and what staff can do instead. */
+export const notDelivered = (cash: Cash) => ({
+  code: "not_delivered",
+  message: noAdvance(cash)?.message ?? NOT_DELIVERED,
+});
 
 /**
  * After `holdOrderLock` on Medusa's "Capture payment" and "Mark as paid": 409 for a cash on delivery
@@ -69,8 +98,8 @@ export async function refuseBeforeDelivery(
     .flatMap((c) => c.payments ?? [])
     .find((p) => p.id === req.params.id);
   if (!cash || (asked && !BY_HAND.includes(asked.provider_id))) return next();
-  const message = noAdvance(cash)?.message ?? NOT_DELIVERED;
-  res.status(409).json({ type: "not_allowed", code: "not_delivered", message });
+  const { code, message } = notDelivered(cash);
+  refuse(res, code, message);
 }
 
 /** `amount` null = our records do not say what the parcel collects. */
@@ -148,7 +177,7 @@ export async function refuseOtherAmount(
 
 /** Why no advance can be recorded on an order that is not delivered; null when one can. */
 function noAdvance(cash: Cash): { code: string; message: string } | null {
-  if (cashMayBeOut(cash.order)) {
+  if (cashOnItsWay(cash.order)) {
     const out = cashOutBefore(cash);
     return { code: "parcel_sent", message: alreadySent(out === null ? null : Math.round(out)) };
   }
@@ -162,32 +191,34 @@ type Booked = { amount: unknown; created_at?: string | Date };
 
 /**
  * For the card on the order page, of a cash on delivery order; null for any other:
- * - `received`: what was recorded before the delivery, less what was refunded before it.
+ * - `received`: what was recorded before the delivery, less what was refunded before it. For a parcel
+ *   still to come after a first one: all but what the delivered ones brought.
  * - `open`: what is still to pay; not certain when `refunded`: online money was given back.
- * - `packed`: a label may show an older amount.
+ * - `packed`: the label of a parcel not delivered yet may show an older amount.
  * - `can`: an advance can be recorded now: not delivered, and nothing in `noAdvance`.
  */
 export async function advanceState(container: MedusaContainer, orderId: string) {
   const cash = await readCash(container, orderId);
   if (cash?.provider !== COD_PROVIDER) return null;
   const { order } = cash;
-  const delivered = deliveredAt(cash);
+  const toCome = isToCome(cash);
+  const brought = toCome ? broughtCash(order) : null;
+  const delivered = brought === null ? deliveredAt(cash) : null;
   const before = (rows?: Booked[] | null) =>
     (rows ?? [])
       .filter((r) => +new Date(r.created_at!) < (delivered ?? Infinity))
       .reduce((n, r) => n + Number(r.amount), 0);
+  const received = paymentsOf(cash).reduce(
+    (n, p) => n + before(p.captures as Booked[]) - before(p.refunds as Booked[]),
+    0,
+  );
   return {
     open: Math.round(cash.owed),
     refunded: onlineRefunded(cash),
-    received: Math.round(
-      paymentsOf(cash).reduce(
-        (n, p) => n + before(p.captures as Booked[]) - before(p.refunds as Booked[]),
-        0,
-      ),
-    ),
-    packed: (order.fulfillments ?? []).some((f) => !f.canceled_at),
-    delivered: delivered !== null,
-    can: delivered === null && !noAdvance(cash),
+    received: Math.max(0, Math.round(received - (brought ?? 0))),
+    packed: (order.fulfillments ?? []).some((f) => !f.canceled_at && !f.delivered_at),
+    delivered: !toCome,
+    can: toCome && !noAdvance(cash),
   };
 }
 
@@ -212,7 +243,12 @@ export async function recordAdvance(
   if (no) return no;
   const owed = Math.round(cash.owed);
   if (open !== owed || amount > owed) return changed;
-  const payment = (await openExactly(container, orderId, 0))?.open[0];
+  const opened = await openExactly(container, orderId, 0);
+  // The amount that a parcel left with must stay known: it may be delivered after all.
+  if (opened && Math.round(opened.openTotal) !== Math.round(cash.openTotal)) {
+    await recordDueChanged(container, orderId, cash, opened, actor);
+  }
+  const payment = opened?.open[0];
   if (!payment) return changed;
   const money = {
     payment_id: payment.id,

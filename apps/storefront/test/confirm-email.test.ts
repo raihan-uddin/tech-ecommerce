@@ -25,8 +25,6 @@ const EMAILS = "/store/customers/me/email-preferences";
 const QUOTE = "/store/builder/cctv/quote/email";
 type Answer = [status: number, body: unknown, headers?: Record<string, string>];
 let answers: Record<string, Answer> = {};
-/** What a POST changes on the backend, for the read after it. */
-let onPost: () => void = () => undefined;
 let calls: { key: string; body: string; headers: Headers }[] = [];
 
 beforeEach(() => {
@@ -40,7 +38,6 @@ beforeEach(() => {
     const key = `${init.method ?? "GET"} ${new URL(url).pathname}`;
     calls.push({ key, body: String(init.body ?? ""), headers: new Headers(init.headers) });
     const [status, body, headers] = answers[key] ?? [500, {}];
-    if (init.method === "POST") onPost();
     return new Response(JSON.stringify(body), {
       status,
       headers: { "content-type": "application/json", ...headers },
@@ -69,8 +66,8 @@ const confirm = (t = token) => confirmEmail(idle, form({ token: t }));
 
 describe("confirmEmail: the button on the page an email link opens", () => {
   it("names the kind of link: confirmed, or an email change with its fresh session", async () => {
-    answers[`POST ${CONFIRM}`] = [200, { ok: true, kind: "confirmed" }];
-    expect(await confirm()).toEqual({ status: "confirmed" });
+    answers[`POST ${CONFIRM}`] = [200, { ok: true, kind: "confirmed", holder: false }];
+    expect(await confirm()).toEqual({ status: "confirmed", holder: false });
     expect(JSON.parse(calls[0]!.body)).toEqual({ token });
     expect(cookies.has("tn_auth")).toBe(false);
 
@@ -84,16 +81,17 @@ describe("confirmEmail: the button on the page an email link opens", () => {
     const own = (confirmed: boolean) => {
       answers[`GET ${OWN}`] = [200, { email: "a@b.co", confirmed }];
     };
-    answers[`POST ${CONFIRM}`] = [200, { ok: true, kind: "confirmed" }];
+    answers[`POST ${CONFIRM}`] = [200, { ok: true, kind: "confirmed", holder: false }];
     for (const already of [true, false]) {
       own(already);
       expect(await confirm()).toEqual({ status: "other" });
     }
-    // Their own: not confirmed before, confirmed by the link.
-    own(false);
-    onPost = () => own(true);
-    expect(await confirm()).toEqual({ status: "confirmed" });
-    onPost = () => undefined;
+    // Their own, also when it was confirmed before from somewhere else (issue 2112).
+    answers[`POST ${CONFIRM}`] = [200, { ok: true, kind: "confirmed", holder: true }];
+    for (const already of [true, false]) {
+      own(already);
+      expect(await confirm()).toEqual({ status: "confirmed", holder: true });
+    }
 
     answers[`POST ${CONFIRM}`] = [200, { ok: true, kind: "changed" }];
     expect(await confirm()).toEqual({ status: "other" });
@@ -101,8 +99,8 @@ describe("confirmEmail: the button on the page an email link opens", () => {
     expect(await confirm()).toEqual({ status: "changed" });
     // An ended session is nobody: the plain answer.
     answers[`GET ${OWN}`] = [401, {}];
-    answers[`POST ${CONFIRM}`] = [200, { ok: true, kind: "confirmed" }];
-    expect(await confirm()).toEqual({ status: "confirmed" });
+    answers[`POST ${CONFIRM}`] = [200, { ok: true, kind: "confirmed", holder: false }];
+    expect(await confirm()).toEqual({ status: "confirmed", holder: false });
   });
 
   it("a cut-off token is not sent at all", async () => {

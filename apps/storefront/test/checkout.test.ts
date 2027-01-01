@@ -293,6 +293,18 @@ describe("failedPayment (issue 2265)", () => {
       payment_collection: { payment_sessions: [{ provider_id, amount: 3260 }] },
     });
     expect(failedPayment(cart("pp_bkash_default"))).toEqual({ code: "bkash", amount: 3260 });
+    const told = (failed_reason: unknown) => {
+      const [session] = cart("pp_bkash_default").payment_collection.payment_sessions;
+      const payment_sessions = [{ ...session!, data: { failed_reason } }];
+      return failedPayment({ payment_collection: { payment_sessions } })?.reason;
+    };
+    // The backend says which it was, when the gateway told it (issue 2267).
+    expect(["cancelled", "failed", null, "other"].map(told)).toEqual([
+      "cancelled",
+      "failed",
+      undefined,
+      undefined,
+    ]);
     expect(failedPayment(cart("pp_system_default"))).toBeUndefined();
     expect(failedPayment({ payment_collection: null })).toBeUndefined();
   });

@@ -495,3 +495,59 @@ test("signed in as someone else: the link confirms its own account, without nami
   expect(await isConfirmed(request, owner.session)).toBe(true);
   expect(await isConfirmed(request, visitor.session)).toBe(false);
 });
+
+// Issue 2112: an email that is confirmed, but not from inside the account, can be confirmed
+// again on My Orders; that is what adds orders placed without signing in to the account.
+for (const locale of ["en", "bn"] as const) {
+  test(`${locale}: My Orders offers the link that adds earlier orders; opened signed in, it says so`, async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const bn = locale === "bn";
+    const at = (path: string) => (bn ? `/bn${path}` : path);
+    const c = await customer(request);
+    await request.post(`${MOCK}/__mock/confirm-email?email=${c.email}&holder=0`);
+    await signedIn(page, c.session, baseURL!);
+    const main = page.locator("main");
+    const notice = page.getByTestId("confirm-email-notice");
+
+    // Confirmed: the other account pages ask for nothing.
+    await page.goto(at("/account"));
+    await expect(main.getByRole("heading", { level: 1 })).toBeAttached();
+    await expect(notice).toHaveCount(0);
+
+    await page.goto(at("/account/orders"));
+    await expect(notice).toContainText(bn ? "আপনার আগের অর্ডার যোগ করুন" : "Add your earlier orders");
+    await expect(notice).toContainText(c.email);
+    await notice
+      .getByRole("button", { name: bn ? "আমাকে লিংক পাঠান" : "Send me the link" })
+      .click();
+    await expect(notice.getByRole("status")).toContainText(TEXT[locale].sent);
+    await noOverflow(page);
+
+    const link = await linkFor(request, c.email);
+    await page.goto(at(`/account/confirm-email#token=${link.token}`));
+    await page.getByRole("button", { name: TEXT[locale].button }).click();
+    await expect(main.getByRole("status")).toContainText(
+      bn ? "সেগুলো “আমার অর্ডার” পেজে দেখা যাবে" : "those orders will appear under My Orders",
+    );
+
+    await page.goto(at("/account/orders"));
+    await expect(main.getByRole("heading", { level: 1 })).toBeAttached();
+    await expect(notice).toHaveCount(0);
+  });
+}
+
+test("a link opened without a sign-in confirms the email and says how earlier orders are added", async ({
+  page,
+  request,
+}) => {
+  const c = await customer(request);
+  const link = await linkFor(request, c.email);
+  await page.goto(`/account/confirm-email#token=${link.token}`);
+  await page.getByRole("button", { name: TEXT.en.button }).click();
+  await expect(page.locator("main").getByRole("status")).toContainText(
+    "sign in and ask for a new link there",
+  );
+});

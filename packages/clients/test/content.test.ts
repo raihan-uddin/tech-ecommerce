@@ -940,6 +940,23 @@ describe("product details patch (issue 297)", () => {
     expect(bad("product_details", { is_featured: true })).toContain("is_featured");
     expect(bad("product_details", {})).toContain("at least one");
   });
+
+  it("MPN follows the feeds' rule, as on the SEO card (issue 2386)", () => {
+    expect(ok("product_details", { mpn: " DH-IPC-HFW1230S/0280B " })).toEqual({
+      mpn: "DH-IPC-HFW1230S/0280B",
+    });
+    expect(ok("product_details", { mpn: "x".repeat(70) })).toEqual({ mpn: "x".repeat(70) });
+    expect(bad("product_details", { mpn: "x".repeat(71) })).toContain("mpn");
+    // Brackets are part of real part numbers (owner, 1 Jan 2027).
+    for (const mpn of ["DS-2CD1023G2-LIU(F)", "CS-H8c (1080p)"]) {
+      expect(ok("product_details", { mpn })).toEqual({ mpn });
+      expect(ok("product_seo", { mpn })).toEqual({ mpn });
+    }
+    for (const mpn of ["-DH-IPC", ".5MP", "(F)", "DH-IPC#2", "IPC [2.8mm]", "ক্যামেরা"]) {
+      expect(bad("product_seo", { mpn })).toContain("letter or digit first");
+      expect(bad("product_details", { mpn })).toContain("letter or digit first");
+    }
+  });
 });
 
 // Issue 304: the product SEO widget's canonical, Merchant Center, GTIN and MPN fields.

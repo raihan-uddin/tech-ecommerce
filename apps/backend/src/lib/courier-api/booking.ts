@@ -12,6 +12,7 @@ import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/rec
 import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS, isOwnDelivery, parcelBooking } from "../couriers";
 import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-status-emails";
+import type { PaidLess } from "../cash-payment";
 import { notArrivedOf } from "../not-arrived";
 import { didNotArrive } from "../parcel-state";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
@@ -145,8 +146,6 @@ export type PackLine = {
   detail?: {
     fulfilled_quantity?: number | null;
     written_off_quantity?: number | null;
-    /** Units of accepted returns that have not arrived. */
-    return_requested_quantity?: number | null;
   } | null;
   id?: string;
   unit_price?: unknown;
@@ -159,7 +158,14 @@ export type ReturnRow = {
   status: string;
   exchange_id?: string | null;
   claim_id?: string | null;
-  items?: { item_id: string }[] | null;
+  /** `quantity`: asked for; `received_quantity`: arrived, the damaged units too. */
+  items?:
+    | {
+        item_id: string;
+        quantity: unknown;
+        received_quantity?: unknown;
+      }[]
+    | null;
 };
 export type OrderRow = {
   id: string;
@@ -175,7 +181,18 @@ export type OrderRow = {
       captured_at?: unknown;
       canceled_at?: unknown;
       payment_session_id?: string;
-      captures?: { amount: unknown }[] | null;
+      /**
+       * What cash-payment.ts and late-cash.ts keep there about the cash. Read by those and the cash list
+       * only (`PARCEL_COD_FIELDS`); without it more counts as not recorded, so an exchange's money says "Check".
+       */
+      payment_session?: {
+        metadata?: {
+          paid_less?: PaidLess;
+          cash_settled_at?: string;
+          late_for?: string;
+        } | null;
+      } | null;
+      captures?: { amount: unknown; created_at?: unknown }[] | null;
       refunds?: { amount: unknown }[] | null;
     }[];
     payment_sessions?:
@@ -194,7 +211,10 @@ export type OrderRow = {
   summary?: { pending_difference?: unknown } | null;
 };
 
-/** What `parcelCod` reads, for query.graph on "order". */
+/**
+ * What `parcelCod` reads, for query.graph on "order". Never a payment's `payment_session` here: with it
+ * Medusa leaves out every payment whose session was deleted, as of an online payment the customer gave up.
+ */
 export const PARCEL_COD_FIELDS = [
   "id",
   "version",
@@ -211,7 +231,6 @@ export const PARCEL_COD_FIELDS = [
   "items.metadata",
   "items.detail.fulfilled_quantity",
   "items.detail.written_off_quantity",
-  "items.detail.return_requested_quantity",
   "items.id",
   "items.unit_price",
   "items.is_tax_inclusive",
@@ -221,12 +240,14 @@ export const PARCEL_COD_FIELDS = [
   "returns.status",
   "returns.exchange_id",
   "returns.claim_id",
-  "returns.items.item_id",
+  // All of it: Medusa leaves out a return's `items.quantity` when the order's is read too.
+  "returns.items.*",
   "payment_collections.payments.amount",
   "payment_collections.payments.provider_id",
   "payment_collections.payments.captured_at",
   "payment_collections.payments.canceled_at",
   "payment_collections.payments.captures.amount",
+  "payment_collections.payments.captures.created_at",
   "payment_collections.payments.refunds.amount",
   "payment_collections.payments.payment_session_id",
   "payment_collections.payment_sessions.id",
@@ -517,6 +538,9 @@ const hasCashOut = (order: CodOrder, f: FulfilmentRow): boolean =>
 /** The parcels that are out with cash, or may be, or brought it in. */
 export const cashParcels = (order: CodOrder) =>
   (order.fulfillments ?? []).map(inShop).filter((f) => hasCashOut(order, f));
+/** One of them is not delivered yet: its courier has been told an amount, so no advance any more. */
+export const cashOnItsWay = (order: CodOrder): boolean =>
+  cashParcels(order).some((f) => !f.delivered_at);
 export const cashMayBeOut = (order: CodOrder): boolean => cashParcels(order).length > 0;
 
 /**
@@ -540,14 +564,18 @@ const parcelsOf = (order: CodOrder) =>
  * them. Not for a plain return: nothing is sent out for it, and its cash stays as it was.
  */
 function valueComingBack(order: Pick<CodOrder, "items" | "returns" | "version">): number {
-  const lines = new Set(
-    (order.returns ?? [])
-      .filter((r) => r.exchange_id || r.claim_id)
-      .filter((r) => ["requested", "partially_received"].includes(r.status))
-      .flatMap((r) => (r.items ?? []).map((i) => i.item_id)),
-  );
+  // Counted from these returns: a line can have units of a plain return beside them.
+  const units = new Map<string, number>();
+  for (const r of order.returns ?? []) {
+    if (!r.exchange_id && !r.claim_id) continue;
+    if (!["requested", "partially_received"].includes(r.status)) continue;
+    for (const i of r.items ?? []) {
+      const coming = Number(i.quantity) - Number(i.received_quantity ?? 0);
+      units.set(i.item_id, (units.get(i.item_id) ?? 0) + coming);
+    }
+  }
   return (order.items ?? [])
-    .filter((i) => lines.has(i.id!))
+    .filter((i) => units.has(i.id!))
     .reduce((sum, i) => {
       const discount = (i.adjustments ?? [])
         .filter((a) => a.version === order.version)
@@ -556,7 +584,7 @@ function valueComingBack(order: Pick<CodOrder, "items" | "returns" | "version">)
         ? 0
         : (i.tax_lines ?? []).reduce((n, l) => n + Number(l.rate), 0);
       const unit = (Number(i.unit_price) - discount / Number(i.quantity)) * (1 + tax / 100);
-      return sum + unit * Number(i.detail?.return_requested_quantity ?? 0);
+      return sum + unit * units.get(i.id!)!;
     }, 0);
 }
 
@@ -644,6 +672,97 @@ const hasDelivery = (order: CodOrder) =>
 export const canHoldCash = (order: CodOrder, f: FulfilmentRow) =>
   delivers(f) || !!sentCod(f) || !hasDelivery(order);
 
+/** Something with cash is still to be delivered: a parcel that may collect it, or products to pack. */
+export const moreToCome = (order: CodOrder): boolean =>
+  deliveryToCome(order) ||
+  (order.fulfillments ?? [])
+    .map(inShop)
+    .some(
+      (f) =>
+        !f.canceled_at &&
+        !f.delivered_at &&
+        canHoldCash(order, f) &&
+        sentCod(f) !== 0 &&
+        !comingBack(f),
+    );
+
+/**
+ * The same, and also a parcel that comes back: what it was to collect never came in, so "Cash received"
+ * does not record it. The cash list leaves an order out only for `moreToCome`: with such a parcel it says
+ * "Check" (issue 499). One whose booking was cancelled in the shop (`inShop`) is in both, as never booked.
+ */
+export const stillToDeliver = (order: CodOrder): boolean =>
+  deliveryToCome(order) ||
+  (order.fulfillments ?? []).some(
+    (f) => !f.canceled_at && !f.delivered_at && canHoldCash(order, f) && sentCod(inShop(f)) !== 0,
+  );
+
+/**
+ * The cash of the delivered parcels, while more is still to be delivered (issue 2100). `amount`: what
+ * they brought, `unrecorded`: what of it is not recorded yet. null = no cash on delivery order, nothing
+ * more is to come, no parcel is delivered, or our records do not say.
+ *
+ * In the order of time, as money recorded while nothing is unrecorded is an advance for a later parcel:
+ * a parcel left with its amount; then cash was recorded, staff said that the customer paid less, or an
+ * online payment was counted instead. Later money (`late_for`) belongs to such an answer.
+ */
+function brought(
+  order: CodOrder,
+  more = stillToDeliver(order),
+): { amount: number; unrecorded: number } | null {
+  const cod = (order.payment_collections ?? [])
+    .flatMap((c) => c.payments ?? [])
+    .filter((p) => p.provider_id === COD_PROVIDER);
+  // At the showroom the customer pays at the counter, before or after a product is handed over.
+  if (!cod.length || !more) return null;
+  const done = (order.fulfillments ?? []).filter(
+    (f) => !f.canceled_at && !!f.delivered_at && canHoldCash(order, f),
+  );
+  if (!done.length || done.some((f) => sentCod(f) === null || carriedBy(f)?.sandbox)) return null;
+  const time = (at: unknown) => +new Date(at as string);
+  // Some are marked as shipped only after the delivery.
+  const parcels = done.map((f) => ({
+    at: Math.min(time(f.delivered_at), time(f.shipped_at ?? f.delivered_at)),
+    sum: sentCod(f)!,
+  }));
+  const recorded: { at: number; sum: number }[] = [];
+  const notPaid: { at: number; sum: number }[] = [];
+  let late = 0;
+  for (const p of cod) {
+    const { paid_less, cash_settled_at, late_for } = p.payment_session?.metadata ?? {};
+    const captures = (p.captures ?? []).map((c) => ({
+      at: time(c.created_at),
+      sum: Number(c.amount),
+    }));
+    const got = captures.reduce((n, c) => n + c.sum, 0);
+    if (late_for) late += got;
+    else recorded.push(...captures);
+    if (paid_less) {
+      notPaid.push({ at: time(paid_less.at), sum: paid_less.to_collect - paid_less.paid });
+    } else if (cash_settled_at) {
+      notPaid.push({ at: time(cash_settled_at), sum: Number(p.amount) - got });
+    }
+  }
+  const total = (rows: { sum: number }[]) => rows.reduce((n, r) => n + r.sum, 0);
+  const unrecorded = [...parcels, ...[...recorded, ...notPaid].map((r) => ({ ...r, sum: -r.sum }))]
+    .sort((a, b) => a.at - b.at)
+    .reduce((n, step) => Math.max(0, n + step.sum), 0);
+  return {
+    amount: Math.max(0, total(parcels) - total(notPaid) + late),
+    unrecorded: Math.round(unrecorded),
+  };
+}
+
+/**
+ * What of the delivered parcels' cash is not recorded yet; null as in `brought`. 0 = what is open now
+ * is for a parcel that is still to come, as after an exchange for a dearer product.
+ */
+export const deliveredCash = (order: CodOrder, more?: boolean): number | null =>
+  brought(order, more)?.unrecorded ?? null;
+
+/** What the delivered parcels of such an order brought in; null as in `brought`. */
+export const broughtCash = (order: CodOrder): number | null => brought(order)?.amount ?? null;
+
 /**
  * The one rule for "the cash this parcel's courier must collect" (read `PARCEL_COD_FIELDS`): the
  * labels, the order page, the courier booking and the emails all ask here. 0 = nothing. null = our
@@ -730,7 +849,8 @@ export function deliveredCod(
   order: CodOrder,
 ): { parcel: FulfilmentRow; amount: number | null } | null {
   const { due, advance } = openCod(order);
-  if (due === 0) return null;
+  // Also nothing yet when what is open belongs to a parcel that is still to come.
+  if (due === 0 || deliveredCash(order, moreToCome(order)) === 0) return null;
   const parcels = parcelsOf(order).filter((f) => !carriedBy(f)?.sandbox);
   const delivered = parcels.filter((f) => f.delivered_at && !f.canceled_at).sort(oldestFirst);
   if (!delivered.length) return null;
@@ -749,6 +869,8 @@ export function deliveredCod(
     (f) => f !== parcel && (sent === null || left(f) ? sentCod(f) !== 0 : collects(f)),
   );
   const certain =
+    // 0: this parcel's cash is recorded, and what is open is for one that did not bring it.
+    deliveredCash(order) !== 0 &&
     !comingBack(parcel) &&
     !cancelUnclear(parcel) &&
     (sent === null
@@ -1173,6 +1295,8 @@ async function recordLateDelivery(
     after: {
       fulfillment_id: f.id,
       state: "delivered",
+      // What the courier may have collected; null = our records do not say.
+      cod_amount: sentCod(f),
       courier,
       consignment_id,
       tracking_number,

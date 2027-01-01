@@ -136,7 +136,14 @@ export function stockRow(
   };
 }
 
-export type StockQuery = { q: string; low: boolean; limit: number; offset: number };
+export type StockQuery = {
+  q: string;
+  /** Only this product's rows (issue 2335). */
+  product_id?: string;
+  low: boolean;
+  limit: number;
+  offset: number;
+};
 
 /** Product name, variant name or SKU contains `q` (any case). An empty search matches all. */
 function matches(row: StockRow, q: string): boolean {
@@ -153,7 +160,10 @@ export function queryStock<T extends StockRow & { reorder_reached?: unknown[] }>
   query: StockQuery,
 ) {
   const matching = rows.filter(
-    (r) => matches(r, query.q) && (!query.low || r.status !== "in" || !!r.reorder_reached?.length),
+    (r) =>
+      (!query.product_id || r.product_id === query.product_id) &&
+      matches(r, query.q) &&
+      (!query.low || r.status !== "in" || !!r.reorder_reached?.length),
   );
   return {
     rows: matching.slice(query.offset, query.offset + query.limit),

@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import {
+  type FailedReason,
   GatewayError,
   GatewayKeysRefused,
   GatewayNoAnswer,
@@ -84,7 +85,9 @@ const FAILED = new Set(["FAILED", "CANCELLED", "UNATTEMPTED", "EXPIRED"]);
 const OPEN = new Set(["PENDING"]);
 
 export type SslVerdict =
-  { state: "paid"; data: Record<string, unknown> } | { state: "mismatch" | "failed" | "pending" };
+  | { state: "paid"; data: Record<string, unknown> }
+  | { state: "failed"; reason: FailedReason | undefined }
+  | { state: "mismatch" | "pending" };
 
 /**
  * Reads the answer of "transaction query by tran_id". Paid = a VALID/VALIDATED row for our
@@ -129,7 +132,13 @@ export function verdict(res: Record<string, unknown>, tranId: string, amount: st
     );
   }
   // A shopper may try several cards in one session: failed only when every attempt failed.
-  if (rows.length && rows.every((e) => FAILED.has(String(e.status)))) return { state: "failed" };
+  if (rows.length && rows.every((e) => FAILED.has(String(e.status)))) {
+    const all = (...of: string[]) => rows.every((e) => of.includes(String(e.status)));
+    return {
+      state: "failed",
+      reason: all("CANCELLED") ? "cancelled" : all("FAILED", "EXPIRED") ? "failed" : undefined,
+    };
+  }
   return { state: "pending" };
 }
 

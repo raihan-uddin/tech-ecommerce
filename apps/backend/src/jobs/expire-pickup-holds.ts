@@ -5,6 +5,7 @@ import { openOrderChange } from "../lib/order-return";
 import { holdBlock, loadHold, pickupHold } from "../lib/pickup-hold";
 import { SHOWROOM_PROVIDER } from "../lib/seed-store";
 import { expirePickupHoldWorkflow, lateHoldBlock } from "../workflows/orders/expire-pickup-hold";
+import { failureOf } from "../lib/db-failure";
 
 /** Orders one run cancels at most; the rest wait for the next run. */
 export const HOLD_BATCH = 100;
@@ -115,9 +116,7 @@ export async function expirePickupHolds(container: MedusaContainer, now = new Da
       if (done) cancelled++;
     } catch (err) {
       failedHolds.set(id, now.getTime());
-      logger.error(
-        `[pickup hold] order ${id} not cancelled, next try in a day: ${(err as Error).message}`,
-      );
+      logger.error(`[pickup hold] order ${id} not cancelled, next try in a day: ${failureOf(err)}`);
     }
   }
   return cancelled;
@@ -134,7 +133,7 @@ export default async function expirePickupHoldsJob(container: MedusaContainer) {
     const n = await expirePickupHolds(container);
     if (n) logger.info(`[pickup hold] ${n} unpaid pickup order(s) cancelled after the hold time`);
   } catch (err) {
-    logger.error(`[pickup hold] expiry failed: ${(err as Error).message}`);
+    logger.error(`[pickup hold] expiry failed: ${failureOf(err)}`);
   }
 }
 
