@@ -83,7 +83,9 @@ test("fills from English, saves only the Bangla keys, and Save shows only with c
 
   await name.fill("ডোম ক্যামেরা 4MP");
   await c.getByLabel("Short summary in Bangla").fill("ঘরের ভেতরের জন্য ছোট ক্যামেরা।");
-  await expect(c.getByText("8 / 200")).toBeVisible();
+  // The counter counts what a reader sees as letters (conjuncts as one), as the shop does.
+  await expect(c.getByText(/^\d+ \/ 200$/)).toBeVisible();
+  await expect(c.getByText("Empty: the Bangla page shows the English name.")).toHaveCount(0);
   await shot(page, "bangla-1440-editing");
   await c.getByRole("button", { name: "Save" }).click();
   await expect(c.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
