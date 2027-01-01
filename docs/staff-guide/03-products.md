@@ -125,6 +125,17 @@ A new product is not linked to a location yet. In **Inventory → Stock by locat
 
 Many new products at once? Use the stock count sheet ([chapter 2](02-stock.md)). It links them by itself.
 
+### Start counting a product that was not counted
+
+**Pack its open orders first.** For orders placed while a product was not counted, no units are held, and they cannot be packed once it is counted. Then open the variant, press **Edit**, tick **Managed inventory** and press **Save**. Was it counted before? Its last numbers come back: count the shelf and correct them.
+
+Is it counted already, and does packing such an order fail with "No stock reservation found"? Do this (Owner, Manager):
+
+1. Open the variant, press **Edit**, take the tick away from **Managed inventory** and press **Save**.
+2. Pack the order.
+3. Tick **Managed inventory** again at once and press **Save**. Until then customers can order any number.
+4. Count the shelf and correct the number. The units you just packed were not taken off it.
+
 ## Take a product off the shop
 
 Press **Edit** in the menu of the first box, set **Status** to **Draft** and press **Save**. The product leaves the shop. Texts, stock and history stay. Do not delete it.
