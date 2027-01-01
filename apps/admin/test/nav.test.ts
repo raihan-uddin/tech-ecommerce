@@ -140,6 +140,12 @@ describe("paletteEntries", () => {
     expect(ids([])).not.toContain("products");
     expect(ids(["catalogue.view"], ["/products"])).not.toContain("products");
     expect(ids([], ["/order-queue"])).not.toContain("orders");
+    const parcels = ["shipments", "courier-performance"];
+    expect(ids(["orders.view"])).toEqual(expect.arrayContaining(parcels));
+    for (const id of parcels) {
+      expect(ids([])).not.toContain(id);
+      expect(ids(["orders.view"], ["/order-queue"])).not.toContain(id);
+    }
   });
 });
 

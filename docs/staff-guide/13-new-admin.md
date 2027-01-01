@@ -29,9 +29,10 @@ The new admin is in English only for now.
 | Stock of one product | New admin |
 | Sale of one product, campaigns, flash deals, coupons | New admin: the card **Sale**, or **Promotions** |
 | Look at orders and customers | New admin |
+| See where the parcels are, print parcel labels, compare the couriers | New admin: **Orders**, then **Shipments** |
 | **Stock of many products at once**, the stock count sheet, moving stock to another location | Old admin ([chapter 2](02-stock.md)) |
 | Goods on the way, reorder points, low stock level, discontinued products | Old admin ([chapter 2](02-stock.md)) |
-| Work on an order: call, pack, courier, invoice, cash, returns | Old admin ([chapter 1](01-orders.md)) |
+| Work on an order: call, pack, book a courier, tracking number, what happened to a parcel, invoice, cash, returns | Old admin ([chapter 1](01-orders.md)) |
 | Import or change products with a CSV file | Old admin ([chapter 3](03-products.md)) |
 | Add a variant, **Sold by** metre or piece, **Our notes on this product**, PDF documents, door fields | Old admin ([chapter 3](03-products.md)) |
 | Remove a special price, for example of a customer group | Old admin ([chapter 3](03-products.md#change-a-price)) |
@@ -193,6 +194,22 @@ Owner, Manager and Warehouse / Stock can change it. This is for one product.
 - **"The stock changed meanwhile"**: somebody packed or changed it just now. Check your number and save again. **"Someone else counted here first"** means the same. **"Not saved: the stock is being changed"**: try again in a moment.
 - **A kit or bundle** has no number of its own. Change the stock of its parts.
 
+## Shipments and couriers
+
+Open **Orders** and press **Shipments**. The list shows every packed parcel, last packed first. Store pickups are not in it.
+
+- **The tabs** say where the parcels are, for example **Waiting for a courier**, **On the way** or **Failed attempt**. Choose a **Courier** or the days the parcels were packed to see fewer.
+- **The cash** at the top is what customers still have to pay for parcels that are out: once for the couriers, once for your own team. A parcel whose amount is not certain is not in it.
+- Press an order number to see the order. Press a tracking number to open the courier's page.
+- **Print labels:** tick the parcels and choose the paper. The PDF opens in a new tab. It has every packed parcel of these orders.
+- **"Booking not certain"**: the courier may have the parcel already. Look on the courier's website before you book it again.
+- To book a courier or to enter what happened to a parcel, press **Book and update parcels**. It opens the old admin.
+
+**Courier performance** (top right) shows, for each courier and your own team, what happened to the parcels packed in the last 30 days: how many were delivered, how long it took, and how many had a failed attempt, came back or got lost. Press a number to see these parcels. Below the table you read what each number counts.
+
+- The numbers are only as good as what staff enter. A parcel that you mark as delivered two days late makes the courier look two days slower.
+- With few parcels, look at "3 of 4", not at which courier is better.
+
 ## Activity: who changed what
 
 The card **Activity** is at the end of the product page. It shows the last 20 changes of this product, its prices and its stock: who, when and what. Press **Show … changes** to see the old and the new value. Buttons such as **Prices** and **Stock** show one kind only.
@@ -212,6 +229,7 @@ You find these links here:
 - **Menu:** the names with **↗**.
 - **Product page:** **Open in the old admin** at the top.
 - **Order:** the buttons with "old admin", for example **Pack** or **Book the courier**.
+- **Shipments:** **Book and update parcels** and **Record courier cash**.
 - **Site editor** opens the editor for pages, banners and blog posts, also in a new tab.
 
 **The other way round:** in the old admin, a product and the page **Products overview** have the link **Open in the new admin ↗**. You do not see it if your sign-in asks for a code from an app: the new admin cannot do that yet.

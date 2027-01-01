@@ -175,6 +175,26 @@ const A = SHELL.palette.actions;
 
 const EXTRAS: readonly Extra[] = [
   {
+    id: "shipments",
+    label: A.shipments,
+    href: "/orders/shipments",
+    section: A.orders,
+    kind: "page",
+    icon: "orders",
+    parent: "orders",
+    requires: ["orders.view"],
+  },
+  {
+    id: "courier-performance",
+    label: A.courierPerformance,
+    href: "/orders/shipments/performance",
+    section: A.orders,
+    kind: "page",
+    icon: "orders",
+    parent: "orders",
+    requires: ["orders.view"],
+  },
+  {
     id: "products",
     label: A.products,
     href: "/catalogue",

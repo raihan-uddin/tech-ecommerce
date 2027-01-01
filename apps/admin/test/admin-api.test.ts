@@ -128,7 +128,23 @@ describe("allowedRoute", () => {
     // The other routes still answer JSON.
     expect(ALLOWED.filter((r) => r.file).map((r) => r.path)).toEqual([
       "/admin/orders/:order/invoice.pdf",
+      "/admin/parcel-labels",
     ]);
+  });
+
+  it("lets Shipments read the parcels, the figures and the labels, and write nothing (issue 581)", () => {
+    for (const path of [
+      "/admin/shipments",
+      "/admin/shipments/performance",
+      "/admin/parcel-labels",
+    ]) {
+      expect(allowedRoute("GET", path), path).not.toBeNull();
+      expect(allowedRoute("POST", path), path).toBeNull();
+    }
+    for (const path of ["/admin/courier-bookings", "/admin/couriers", "/admin/cod-cash"]) {
+      expect(allowedRoute("GET", path), path).toBeNull();
+      expect(allowedRoute("POST", path), path).toBeNull();
+    }
   });
 
   it("matches a path only in its plain spelling", () => {

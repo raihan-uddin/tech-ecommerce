@@ -1017,6 +1017,9 @@ export const SHELL = {
       promotions: "Promotions",
       newCampaign: "New sale campaign",
       flashDeals: "Flash deals",
+      orders: "Orders",
+      shipments: "Shipments",
+      courierPerformance: "Courier performance",
     },
     sku: (sku: string) => `SKU ${sku}`,
     tooShort: "Type 2 letters or more to search products.",
@@ -2269,4 +2272,176 @@ export const APPS = {
     description: "Your role cannot see the shop's integrations. Ask the Owner if you need them.",
   },
   noneHere: "No apps in this group.",
+} as const;
+
+/** Orders → Shipments and Courier performance (issue 581, B14 176:2543). */
+export const SHIPMENTS = {
+  title: "Shipments",
+  meta: "Every packed parcel and where it is now, last packed first. Store pickups are not here.",
+  range: (from: string, to: string) =>
+    from === to ? `Parcels packed on ${from}.` : `Parcels packed ${from} – ${to}.`,
+  rangeFrom: (from: string) => `Parcels packed since ${from}.`,
+  rangeTo: (to: string) => `Parcels packed until ${to}.`,
+  rangeHelp: "Your role sees up to 31 days at a time and the first 200 parcels of a list.",
+  ownLocation: "Your role sees the parcels packed at your own location.",
+  capped:
+    "Only the newest 1,000 parcels of these days are counted and listed. Choose a shorter range of dates.",
+  tabsLabel: "Where the parcels are",
+  tabs: {
+    all: "All",
+    waiting: "Waiting for a courier",
+    booked: "Booked",
+    on_the_way: "On the way",
+    on_hold: "On hold",
+    failed: "Failed attempt",
+    returning: "Returned or cancelled",
+    delivered: "Delivered",
+  },
+  /** The exact step, where the courier or our staff said it. */
+  status: {
+    packed: "Booked, waiting for pickup",
+    handed_to_courier: "Handed to courier",
+    in_transit: "In transit",
+    at_hub: "At the courier hub",
+    out_for_delivery: "Out for delivery",
+    delivered: "Delivered",
+    failed_attempt: "Delivery attempt failed",
+    returning: "Coming back to the shop",
+    returned: "Returned to the shop",
+    cancelled: "Cancelled at the courier",
+  },
+  notArrived: { came_back: "Came back to the shop", lost: "Lost" },
+  courierSays: (words: string) => `Courier says: ${words}`,
+  test: "Test booking",
+  testHelp: "Booked on the courier's test server: no real parcel.",
+  unclear: "Booking not certain",
+  unclearHelp: "The courier may have this parcel already. Check its website before booking again.",
+  byHand: "Sent by hand",
+  carriedBy: (who: string) => `Carried by ${who}`,
+  parcelOf: (n: string, count: string) => `Parcel ${n} of ${count}`,
+  filters: {
+    label: "Filter parcels",
+    courier: "Courier",
+    courierAll: "Any courier",
+    courierNone: "No courier yet",
+    from: "Packed from",
+    to: "Packed until",
+    clear: "Clear filters",
+  },
+  cash: {
+    title: "Cash on its way",
+    couriers: "Couriers still have to collect",
+    own: "Our own team still has to collect",
+    help: "From customers, for the parcels that are booked, on the way, on hold or had a failed attempt. It follows the courier and the dates above, not the tab.",
+    unsure: (n: number, text: string) =>
+      n === 1
+        ? "1 parcel is not in it: amount not certain"
+        : `${text} parcels are not in it: amount not certain`,
+    tests: (n: number, text: string) =>
+      n === 1 ? "1 test booking is not in it" : `${text} test bookings are not in it`,
+  },
+  columns: {
+    parcel: "Order",
+    courier: "Courier or tracking",
+    customer: "Customer",
+    cash: "Cash to collect",
+    status: "Status",
+    updated: "Last change",
+  },
+  cod: { test: "Test, no cash", unsure: "Check the order", none: "No cash" },
+  track: (number: string) => `Track ${number}`,
+  select: {
+    page: "Select all parcels on this page that can have a label",
+    row: (parcel: string) => `Select parcel ${parcel}`,
+  },
+  labels: {
+    region: "Print labels",
+    selected: (n: number, text: string) =>
+      n === 1 ? "1 parcel selected" : `${text} parcels selected`,
+    small: "Labels 100 × 150 mm",
+    a4: "Labels on A4",
+    bangla: "in বাংলা",
+    help: "Prints every packed parcel of the selected orders.",
+    clear: "Clear the selection",
+  },
+  /** The tab that did not get the labels' PDF. */
+  labelsFailed: {
+    forbidden: "Your role does not print labels for one of these parcels. Close this tab.",
+    notFound: "These orders were not found, so there are no labels. Close this tab.",
+    other: "The labels could not be made just now. Close this tab and try again.",
+    refused: "Open the labels again from Shipments.",
+  },
+  more: {
+    title: "Work on parcels",
+    help: "Booking a courier, tracking numbers and what happened to a parcel are still entered in the old admin.",
+    book: "Book and update parcels",
+    cash: "Record courier cash",
+    returns: "Orders with a return",
+  },
+  empty: {
+    title: "No parcels here yet",
+    description: "A parcel appears here as soon as an order is marked as packed.",
+  },
+  emptyTab: "No parcels here.",
+  noMatch: {
+    title: "No parcels match these filters",
+    description: "Change the courier or the dates, or clear them.",
+  },
+  beyondCap: {
+    title: "Your role sees the first 200 parcels of a list",
+    description: "Choose a courier or a shorter range of dates to reach older ones.",
+    action: "Back to the first page",
+  },
+  performance: {
+    title: "Courier performance",
+    back: "Shipments",
+    range: (from: string, to: string) => `Parcels packed in the last 30 days, ${from} – ${to}.`,
+    capped:
+      "There were more than 1,000 parcels in these days. Only the newest 1,000 are counted here.",
+    columns: {
+      courier: "Courier",
+      parcels: "Parcels",
+      delivered: "Delivered",
+      days: "Time to deliver",
+      failed: "Failed attempt",
+      returned: "Returned or lost",
+    },
+    noCourier: "No courier written down",
+    outOf: (n: string, of: string) => `${n} of ${of}`,
+    percent: (p: string) => `${p}%`,
+    underOnePercent: "under 1%",
+    overNinetyNine: "over 99%",
+    open: (n: string) => `${n} not finished`,
+    allFinished: "All finished",
+    noneFinished: "None finished yet",
+    noneSent: "None sent yet",
+    lost: (n: string) => `${n} lost`,
+    days: (d: string) => (d === "1" ? "1 day" : `${d} days`),
+    underOneDay: "Under 1 day",
+    fromParcels: (n: number, text: string) => (n === 1 ? "1 parcel" : `average of ${text} parcels`),
+    notKnown: "Not known",
+    partly: "Newest status only",
+    show: (what: string, courier: string) => `${what}, ${courier}: show these parcels`,
+    meaning: {
+      title: "What is counted",
+      lines: [
+        "Parcels: packed in these 30 days and given to a courier or to our own team, or booked. Not counted: parcels that still wait for a courier, store pickups and test bookings.",
+        "Finished: delivered, or returned or lost. The rest is still booked, on the way, on hold or waits for another attempt.",
+        "Delivered: our staff marked the parcel as delivered, or the courier's system said so. Shown out of the finished parcels.",
+        "Returned or lost: it is coming back, came back, was lost, or was cancelled at the courier after it left. Products that a customer sends back after the delivery are not here.",
+        "Time to deliver: from the moment the parcel was marked as sent, or was booked through the courier's system, to delivered. A parcel marked late makes the time longer than it was.",
+        "Failed attempt: parcels with at least one failed attempt on record, out of those that left the shop. A later delivery does not remove it.",
+      ],
+      partly:
+        "Where it says “Newest status only”, parcels were booked through the courier's system. The shop keeps only the newest status of those, so a failed attempt before it is missing from the figure.",
+      percent:
+        "A percentage is shown from 10 parcels on: below that, one parcel changes it too much.",
+    },
+    tests: (n: number, text: string) =>
+      n === 1 ? "1 test booking is not counted." : `${text} test bookings are not counted.`,
+    empty: {
+      title: "No parcels sent in the last 30 days",
+      description: "The figures appear when parcels are given to a courier.",
+    },
+  },
 } as const;

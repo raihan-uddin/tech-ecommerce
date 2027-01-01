@@ -6,6 +6,7 @@ import {
   resetPromotions,
   setPromotionsFake,
 } from "./fake-promotions.mjs";
+import { resetShipments, setShipmentsFake, shipmentsRoute } from "./fake-shipments.mjs";
 
 const port = Number(process.env.PORT ?? 4011);
 const log = [];
@@ -1189,6 +1190,7 @@ const server = createServer(async (req, res) => {
     BRANDS.length = SEEDED.brands;
     CATEGORIES.length = SEEDED.categories;
     resetPromotions(); // Promotions (issue 2391)
+    resetShipments(); // Shipments (issue 581)
     fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
     staffState = freshStaff(); // Settings → Staff
@@ -1234,6 +1236,10 @@ const server = createServer(async (req, res) => {
   // Until the next reset: who is signed in, and what the overview says is missing.
   if (req.method === "POST" && url.pathname === "/fake/me") {
     me = JSON.parse(raw);
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/shipments") {
+    setShipmentsFake(JSON.parse(raw));
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/promotions") {
@@ -1447,6 +1453,15 @@ const server = createServer(async (req, res) => {
     });
     return res.end(`%PDF-1.4\n% ${url.searchParams.get("locale")} ${order.display_id}\n%%EOF\n`);
   }
+  const parcels = shipmentsRoute(req, url, me); // Shipments and its labels (issue 581)
+  if (typeof parcels?.[1] === "string") {
+    res.writeHead(200, {
+      "content-type": "application/pdf",
+      "content-disposition": 'inline; filename="parcel-labels.pdf"',
+    });
+    return res.end(parcels[1]);
+  }
+  if (parcels) return send(res, ...parcels);
   const orderAnswer = orderWriteRoute(req, url, body) ?? ordersRoute(req, url); // Orders (2360, 2405)
   if (orderAnswer) return send(res, ...orderAnswer);
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)

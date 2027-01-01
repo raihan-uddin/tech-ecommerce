@@ -127,6 +127,11 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["POST"], path: "/admin/orders/:order/notes" },
   // The order's invoice (issue 2406): a PDF, `orders.view`. The only path with a dot.
   { methods: ["GET"], path: "/admin/orders/:order/invoice.pdf", file: "application/pdf" },
+  // Shipments and courier performance (issue 581), `orders.view`: read only. The labels are a PDF
+  // of the chosen orders' parcels (each print is in the activity log).
+  { methods: ["GET"], path: "/admin/shipments" },
+  { methods: ["GET"], path: "/admin/shipments/performance" },
+  { methods: ["GET"], path: "/admin/parcel-labels", file: "application/pdf" },
   // Customers (issue 422): the list, one customer with its figures, orders, quotations and the
   // audit entries about it. Read only: changes are made in the old admin for now.
   { methods: ["GET"], path: "/admin/customers" },

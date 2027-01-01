@@ -109,7 +109,7 @@ test("⌘K offers only what the role may use", async ({ page }) => {
   await page.goto("/");
   await ready(page);
   await page.keyboard.press("ControlOrMeta+k");
-  await expect(palette(page).getByRole("option", { name: /Orders/ })).toBeVisible();
+  await expect(palette(page).getByRole("option", { name: "Orders", exact: true })).toBeVisible();
   await expect(palette(page).getByRole("option", { name: /Add product/ })).toHaveCount(0);
   await expect(palette(page).getByRole("option", { name: /Settings/ })).toHaveCount(0);
   await search(page).fill("acme");
@@ -130,7 +130,7 @@ test("⌘K finds no products when the shop hides the products menu", async ({ pa
   // What the palette asks, not what the page itself read on the server (Home's counts).
   const before = ((await (await fetch(`${fake}/log`)).json()) as string[]).length;
   await page.keyboard.press("ControlOrMeta+k");
-  await expect(palette(page).getByRole("option", { name: /Orders/ })).toBeVisible();
+  await expect(palette(page).getByRole("option", { name: "Orders", exact: true })).toBeVisible();
   await search(page).fill("TN-NVR");
   await expect(palette(page).getByRole("status")).toHaveText("Nothing matches.");
   await expect(palette(page).getByRole("option", { name: /Zenit Recorder 16/ })).toHaveCount(0);

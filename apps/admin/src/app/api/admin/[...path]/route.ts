@@ -8,7 +8,7 @@ import {
   refuse,
 } from "../../../../lib/admin-api.ts";
 import { sessionEndedPath } from "../../../../lib/admin-fetch.ts";
-import { FILE_FAILED } from "../../../../lib/messages.ts";
+import { FILE_FAILED, SHIPMENTS } from "../../../../lib/messages.ts";
 import { medusaOrigin } from "../../../../lib/medusa-auth.ts";
 import { clientIp, requestHttps } from "../../../../lib/request.ts";
 import { SESSION_COOKIE, sessionCookie } from "../../../../lib/session-cookie.ts";
@@ -30,7 +30,7 @@ async function pass(request: Request): Promise<Response> {
   const refusal = refuse(req);
   // A file tab opened again (a reload has no same-origin mark): a sentence, not JSON.
   if (refusal && allowedRoute(req.method, req.path)?.file) {
-    return plain(FILE_FAILED.refused, refusal.status);
+    return plain(failedText(req.path).refused, refusal.status);
   }
   if (refusal) return answer({ error: refusal.error }, refusal.status);
 
@@ -90,14 +90,14 @@ async function passFile(
       },
     });
   }
-  const text =
-    result.status === 403
-      ? FILE_FAILED.forbidden
-      : result.status === 404
-        ? FILE_FAILED.notFound
-        : FILE_FAILED.other;
+  const T = failedText(req.path);
+  const text = result.status === 403 ? T.forbidden : result.status === 404 ? T.notFound : T.other;
   return plain(text, result.status);
 }
+
+/** What the tab says instead of the file: the invoice's words, or the labels' (issue 581). */
+const failedText = (path: string) =>
+  path === "/admin/parcel-labels" ? SHIPMENTS.labelsFailed : FILE_FAILED;
 
 function plain(text: string, status: number): Response {
   return new Response(text, {
