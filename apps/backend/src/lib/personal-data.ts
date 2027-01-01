@@ -12,6 +12,7 @@ import { fingerprintOf, warningsOf } from "./customer-warnings";
 import { emailHash } from "./email-opt-out";
 import { moneyOfOrder, refundOpen, PAYMENT_UNCLEAR } from "./erase-refusals";
 import { withOrderMetadataLock } from "./order-metadata";
+import { realOrderNumber } from "./order-number";
 import { openRefundsOf } from "./payments/gateway-refunds";
 import { paymentWaiting } from "./payments/payment-checks";
 import { openPaymentsOf } from "./payments/staff-notes";
@@ -221,6 +222,8 @@ const KEPT_ORDER_METADATA = `jsonb_strip_nulls(jsonb_build_object(
  */
 const LEAD_MATCH: Match = (table, by = "own") =>
   PHONE_IS(`${table}.phone`, by === "any" ? "phone" : "own_phone");
+/** The number of an order (`o`), or null while it has none (issue 2271). */
+const REAL_NUMBER = `case when o.display_id > 0 then o.display_id end`;
 /** Checkout addresses (`a`) that no cart uses any more. */
 const LOOSE = `not exists (select 1 from cart c where c.shipping_address_id = a.id)
             and not exists (select 1 from cart c where c.billing_address_id = a.id)`;
@@ -407,7 +410,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     [customerId],
   );
   const emailConfirmation = await q(
-    `select email, confirmed_at, source, token_email, token_expires_at
+    `select email, confirmed_at, source, holder_email, token_email, token_expires_at
        from customer_email_confirmation where customer_id = ? and deleted_at is null`,
     [customerId],
   );
@@ -431,13 +434,13 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
   // still held, so they are listed too. Returns begun by staff hold staff notes: left out.
   const returnNotes = await q(
     `select order_number, note, min(created_at) as created_at from (
-       select o.display_id as order_number, a.internal_note as note, a.created_at
+       select ${REAL_NUMBER} as order_number, a.internal_note as note, a.created_at
          from order_change_action a
          join order_change c on c.id = a.order_change_id
          join "order" o on o.id = c.order_id
         where o.customer_id = :id and c.created_by = :id and a.action = 'RETURN_ITEM'
        union all
-       select o.display_id, ri.note, ri.created_at
+       select ${REAL_NUMBER}, ri.note, ri.created_at
          from return_item ri
          join "return" r on r.id = ri.return_id
          join "order" o on o.id = r.order_id
@@ -449,7 +452,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
   // What staff entered about the customer's parcels (issue 483), internal notes too: a note can
   // be about the person. Withdrawn ones are still held, so they are listed.
   const parcelEvents = await q(
-    `select o.display_id as order_number, e.status, e.branch, e.note, e.happened_at
+    `select ${REAL_NUMBER} as order_number, e.status, e.branch, e.note, e.happened_at
        from shipment_event e
        join order_fulfillment ofl on ofl.fulfillment_id = e.fulfillment_id
        join "order" o on o.id = ofl.order_id
@@ -458,7 +461,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
   );
   // What staff told the customer about a return (issue 1835), also one core soft-deleted.
   const returnMessages = await q(
-    `select o.display_id as order_number, n.message, n.finished_at, n.updated_at
+    `select ${REAL_NUMBER} as order_number, n.message, n.finished_at, n.updated_at
        from return_notice n
        join "return" r on r.id = n.return_id
        join "order" o on o.id = r.order_id
@@ -480,7 +483,10 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     customer: { id, email, phone, first_name, last_name, company_name, has_account, created_at },
     logins,
     addresses,
-    orders,
+    orders: orders.map((o) => ({
+      ...o,
+      display_id: realOrderNumber(o.display_id as unknown as number),
+    })),
     reviews,
     questions,
     review_blocks: reviewBlocks,

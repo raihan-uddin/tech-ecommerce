@@ -129,6 +129,87 @@ export const PRODUCT = {
   },
 } as const;
 
+/** Stock on the product screen (issue 2317). */
+export const STOCK = {
+  title: "Stock",
+  canBeSold: "Can be sold",
+  // 0 places: a kit whose parts lie at different locations.
+  total: (units: number, places: number) =>
+    places ? `${units} in ${places} ${places === 1 ? "location" : "locations"}` : `${units}`,
+  open: "Stock per location",
+  panelTitle: "Stock per location",
+  state: { in: "In stock", low: "Low", out: "Out" },
+  stateLabel: "In the shop",
+  onHand: "On hand",
+  reserved: "Reserved",
+  reservedHelp: "for orders not packed yet",
+  notStocked: "–",
+  notSold: "Not sold in the shop",
+  notSoldHelp: "Stock here does not count for the shop.",
+  onHandAt: (place: string) => `On hand at ${place}`,
+  quantityError: "Enter a whole number from 0 to 1,000,000.",
+  changed: {
+    title: "The stock changed meanwhile",
+    body: (now: number) => `It is now ${now}. Check your number and save again.`,
+  },
+  started: {
+    title: "Someone else counted here first",
+    body: (now: number) => `It is now ${now}. Check your number and save again.`,
+  },
+  unclear: {
+    title: "The stock changed meanwhile",
+    body: "The new number could not be read. Your number is not saved.",
+  },
+  busy: {
+    title: "Not saved: the stock is being changed",
+    body: "Someone else is changing this stock right now. Try again in a moment.",
+  },
+  notSaved: {
+    title: "Not saved",
+    body: "What you typed is still here. Try again; if it keeps happening, tell our support.",
+  },
+  unread: {
+    title: "The stock of this product could not be loaded",
+    body: "Try again, or check it in the old admin.",
+  },
+  oldNumbers:
+    "The numbers below may be old, so saving is off until they are read again. What you typed is still here.",
+  unsaved: "A number you typed is not saved yet. Open the stock per location to save it.",
+  notCounted: "Stock is not counted: customers can order any number.",
+  notCountedFor: (what: string) => `${what}: stock is not counted: customers can order any number.`,
+  countOn: "Count stock",
+  countOnTitle: (what: string | null) => `Count the stock of ${what ?? "this product"}?`,
+  countOnBody: (what: string | null, backorder: boolean) => [
+    `From now on the shop counts the units of ${what ?? "this product"}.`,
+    backorder
+      ? "Backorder is on for it: customers can still order any number."
+      : "Customers can buy only as many as there are at the locations the shop sells from.",
+    "Pack its open orders first: orders placed while it was not counted cannot be packed afterwards, and their units are not held.",
+    "If it was counted before, its last numbers come back: check them. If not, the shop shows it as out of stock until you enter a number.",
+  ],
+  countOnDone: "Stock is counted now. Check the number per location.",
+  countOnFailed: {
+    title: "Counting could not be switched on",
+    body: "Its stock is still not counted. Try again, or switch on Manage inventory for this variant in the old admin.",
+  },
+  countOnConfirm: "Count stock",
+  cancel: "Go back",
+  noLocation: "Not counted at any location yet.",
+  startAt: "Start counting at",
+  startDone: (units: number, place: string) => `Counting started at ${place} with ${units}.`,
+  startedElsewhere:
+    "Someone else started counting this product meanwhile. Your own first count is not saved yet: save it for its location, or clear it.",
+  clear: "Clear",
+  startQuantity: "Units on the shelf",
+  start: "Start counting",
+  chooseLocation: "Choose a location",
+  noRightToStart: "Your role cannot add stock at a location.",
+  kit: "A kit or bundle: its stock comes from its parts. Change the stock of the parts.",
+  noItem: "This product has no stock item yet. Set it up in the old admin.",
+  variant: (title: string | null, sku: string | null) =>
+    title && sku ? `${title} · ${sku}` : (title ?? sku ?? "Variant without a name"),
+} as const;
+
 export const NO_PERMISSIONS = {
   title: "No permissions yet",
   description: "Your role has no rights in this app yet. Ask the Owner.",
@@ -271,6 +352,7 @@ export const DETAILS = {
     spec_name: (name: string, max: number) =>
       `“${name}”: write a name of up to ${max} characters before the colon, without < or >.`,
     spec_value: (name: string) => `“${name}”: write a value after the colon.`,
+    mpn: "Start with a letter or digit, then use only letters, digits, spaces and - . / _ ( ) (Google and Facebook refuse other characters).",
     check: "Check this value.",
   },
   safety: (words: string[]) =>
@@ -457,7 +539,6 @@ export const PRODUCTS = {
       out: "Out of stock",
       not_counted: "Not counted",
     },
-    noPrice: "No price only",
     clear: "Clear filters",
   },
   columns: {
@@ -477,6 +558,30 @@ export const PRODUCTS = {
   stock: {
     notCounted: "Not counted",
     notSold: (name: string, units: string) => `${name} ${units} (not for sale)`,
+  },
+  needs: {
+    label: "Needs work",
+    countsHelp: "Counts cover the search and filters, not the tab.",
+    chips: {
+      no_price: "No price",
+      no_category: "No category",
+      needs_photo: "Needs photo",
+      missing_content: "Missing content",
+      needs_check: "Needs check",
+      possible_duplicates: "Possible duplicates",
+      noindex: "Hidden from Google",
+      distributor_copy: "Distributor text",
+    },
+    help: {
+      no_price: "Customers cannot buy it: no price and not call for price.",
+      no_category: "In no category: shoppers find it only by search.",
+      needs_photo: "No photo yet, or marked as needing a better one.",
+      missing_content: "It has no description yet.",
+      needs_check: "Someone asked for its data to be checked.",
+      possible_duplicates: "Another product has the same model code or name.",
+      noindex: "Marked so that Google does not show it.",
+      distributor_copy: "Its text is the distributor's, not the shop's own.",
+    },
   },
   content: { unique: "Unique", distributor_copy: "Distributor copy", missing: "No text" },
   status: {
@@ -502,6 +607,96 @@ export const PRODUCTS = {
     next: "Next page",
     page: "Page",
     showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
+  },
+} as const;
+
+// --- The B · Modern shell and shared components (issue 2360) ---
+export const SHELL = {
+  skip: "Skip to content",
+  railLabel: "Admin",
+  more: "More",
+  menuTitle: "Menu",
+  newTab: " (opens in a new tab)",
+  palette: {
+    /** The top bar's search (149:2486). */
+    trigger: "Ask or jump anywhere",
+    shortcutMac: "⌘K",
+    shortcutOther: "Ctrl K",
+    title: "Jump to a page or product",
+    input: "Search pages and products",
+    placeholder: "Type a page, a product name or a SKU",
+    pages: "Pages",
+    products: "Products",
+    searching: "Searching products…",
+    noMatch: "Nothing matches.",
+    productsFailed: "Products could not be searched. Try again.",
+    hint: "↑ ↓ to move · Enter to open · Esc to close",
+    close: "Close",
+    recent: "Recent",
+    actionsGroup: "Actions",
+    actions: {
+      catalogue: "Catalogue",
+      products: "Products",
+      newProduct: "Add product",
+      noPrice: "Find products with no price",
+      drafts: "Show draft products",
+      outOfStock: "Show products out of stock",
+    },
+    sku: (sku: string) => `SKU ${sku}`,
+    tooShort: "Type 2 letters or more to search products.",
+  },
+  shop: {
+    open: "Open the shop",
+  },
+  user: {
+    button: "Account",
+    role: (role: string) => `Signed in as ${role}`,
+  },
+  toast: { region: "Notifications", close: "Dismiss" },
+} as const;
+
+export const HOME = {
+  title: "Home",
+  meta: (role: string) => `Signed in as ${role}`,
+  catalogue: {
+    title: "Catalogue",
+    description: "Products, prices, stock and photos.",
+    action: "Open products",
+  },
+  newProduct: {
+    title: "Add a product",
+    description: "A short form; the rest follows on the product's page.",
+    action: "Add product",
+  },
+  access: { title: "Your access", role: "Role", permissions: "Permissions" },
+  later: {
+    title: "More comes here",
+    description: "Orders, customers and the day's numbers move here as their screens are built.",
+  },
+} as const;
+
+/** Texts of the shared components in components/ui (issue 2360). */
+export const UI = {
+  save: "Save",
+  saving: "Saving…",
+  saved: "Saved",
+  unsaved: "Unsaved changes",
+  suggestions: "Suggestions",
+  combobox: {
+    noMatch: "Nothing matches.",
+    remove: (label: string) => `Remove ${label}`,
+    clear: "Clear",
+    recent: "Recent",
+    suggested: "Suggested",
+    all: "All",
+    create: (query: string) => `Create “${query}”`,
+    more: (shown: number) => `Showing the first ${shown}. Type to narrow.`,
+    selected: (n: number) => (n === 1 ? "1 chosen" : `${n} chosen`),
+  },
+  listEditor: {
+    add: "Add a row",
+    remove: (n: number) => `Remove row ${n}`,
+    row: (n: number) => `Row ${n}`,
   },
 } as const;
 
@@ -617,6 +812,103 @@ export const PRICE_TABLE = {
   noPhoto: "No photo",
 } as const;
 
+/** The product screen's SEO card (issue 2362, A05 143:414). */
+export const SEO = {
+  title: "Search appearance (SEO)",
+  help: "Leave a field empty to use the product's name and description.",
+  titleEn: "Search title (English)",
+  titleBn: "Search title (বাংলা)",
+  descriptionEn: "Search description (English)",
+  descriptionBn: "Search description (বাংলা)",
+  counter: (count: number, shown: number) => `${count} / ${shown}`,
+  counterHelp: {
+    ok: "Fits in a search result.",
+    warn: "Google cuts it about here: the rest may not show.",
+    error: "Too long to save.",
+  },
+  fallbackBn: "Empty: the English text is used.",
+  suggest: "Suggest",
+  suggestion: (text: string) => `Use suggestion: ${text}`,
+  problems: {
+    too_long: "Too long to save: shorten it.",
+    html: "Plain text only, no HTML tags.",
+    og_image: "Use an https:// link, or a path on this shop such as /media/photo.jpg.",
+  },
+  fixFirst: "Fix the fields marked in red, then save.",
+  image: {
+    label: "Sharing image",
+    help: "Shown when the page is shared on Facebook or WhatsApp. Empty: the first product photo is used.",
+    none: "No sharing image of its own",
+    current: "Current sharing image",
+    noPreview: "Preview not available. The link is kept; check it opens the photo.",
+    fromPhotos: "Use one of the product's photos",
+    usePhoto: (n: number) => `Use photo ${n}`,
+    library: "Pick from library",
+    link: "Or paste a link",
+    clear: "Remove",
+  },
+  library: {
+    title: "Pick a sharing image",
+    search: "Search name, tag or product",
+    noMatch: "No photo in the library matches.",
+    use: (name: string) => `Use ${name}`,
+    previous: "Previous",
+    next: "Next",
+    cancel: "Cancel",
+  },
+  preview: {
+    title: "Search result preview",
+    en: "English",
+    bn: "বাংলা",
+  },
+} as const;
+
+/** The product screen's advanced SEO card (issue 2363, A05 143:414 "Advanced"). */
+export const SEO_ADVANCED = {
+  title: "Advanced SEO",
+  index: "Show in Google",
+  indexHelp:
+    "Off hides this page from search (noindex). Only for pages that must not appear there.",
+  indexNoRight: "Your role cannot change this.",
+  confirm: {
+    title: "Hide this page from Google?",
+    body: "Google drops the page from search results after its next visit. Turn it on again any time; it comes back after Google's next visit.",
+    hide: "Hide from Google",
+    cancel: "Keep it in Google",
+  },
+  canonical: "Canonical page",
+  canonicalHelp:
+    "Empty: this page is its own canonical. Only another page of this shop is allowed. Type a product name to find its page.",
+  canonicalPlaceholder: "Self (default)",
+  checking: "Checking the page…",
+  canonicalOk: "This page can be the canonical.",
+  problems: {
+    canonical: "A path on this shop such as /dahua-ipc-hfw1230s, without ? or #.",
+    gtin: "A GTIN of 8, 12, 13 or 14 digits with a correct check digit.",
+    too_long: "Too long to save: shorten it.",
+  },
+  warnings: {
+    noindex:
+      "This page is hidden from Google, so Google will ignore it as the canonical. Pick a page that is shown in search, or leave the field empty.",
+    redirected:
+      "This page redirects to a newer product, so Google will ignore it as the canonical. Use the newer product's page instead.",
+    missing:
+      "This page does not exist on the shop. Check the address for a typo, or leave the field empty.",
+  },
+  fallback: "Until this is fixed, the shop ignores it and uses this page's own address.",
+  feed: "List in Google Merchant Center and Meta",
+  feedHelp: "Off: the product is left out of both product feeds. The page itself is not affected.",
+  gtin: "GTIN (barcode)",
+  gtinHelp: "The EAN or UPC printed on the box. Empty if there is none.",
+  gtinOk: "Check digit is right.",
+  mpn: "MPN (maker's part number)",
+  mpnHelp: (mpn: string) =>
+    mpn
+      ? `${mpn}: change it in “Model, warranty and key specs”.`
+      : "Not set: add it in “Model, warranty and key specs”.",
+  fixFirst: "Fix the fields marked in red, then save.",
+} as const;
+
 // --- Product screen: Bangla version card (issue 2371) ---
 export const BANGLA = {
   // Figma B06 "বাংলা version"; the Bangla word carries lang="bn".
@@ -631,5 +923,106 @@ export const BANGLA = {
   summaryHelp: "A few lines near the top of the Bangla page. Empty: no summary is shown.",
   copyEnglish: "Copy English to start",
   copyEnglishHelp: "Fills the empty name and description with the English text, to translate.",
-  unsaved: "Unsaved changes",
+} as const;
+
+// --- Fallback links to the old admin (issue 384) ---
+/** Places with no screen here yet open the Medusa admin, which stays at admin.<domain> meanwhile. */
+export const OLD_ADMIN = {
+  /** ⌘K shows it beside the place's name. */
+  section: "Old admin",
+  /** The rail's tooltip and screen-reader text. */
+  railNote: "Opens the old admin in a new tab",
+  srNote: " (opens the old admin in a new tab)",
+  title: "In the old admin for now",
+  laterTitle: "Comes later",
+  note: (place: string) =>
+    `${place} is not in the new admin yet. Until it is, use the old admin: it opens in a new tab, and this one stays open.`,
+  open: (place: string) => `Open ${place} in the old admin`,
+  noHost: (place: string) =>
+    `${place} is not in the new admin yet. Use the old admin for it until then.`,
+  later: (place: string) =>
+    `${place} comes in a later step of the new admin. The old admin has no page for it, so there is nothing to do here yet.`,
+  siteEditor:
+    "Pages, banners and blog posts are edited in the site editor. It opens in a new tab, and this one stays open.",
+  openSiteEditor: "Open the site editor",
+  back: "Back to Home",
+} as const;
+
+/** An address with no page (issue 384). */
+export const NOT_FOUND = {
+  title: "Page not found",
+  heading: "Nothing at this address",
+  body: "The link may be old or mistyped. Use the menu, search with Ctrl K or ⌘K, or go back to Home.",
+  home: "Back to Home",
+  products: "Open products",
+} as const;
+
+// --- Product screen: data check banner (issue 2365) ---
+export const CHECKS = {
+  needsCheck: "Needs a check",
+  flaggedOn: (date: string) => `Flagged on ${date}. Only staff see this.`,
+  markChecked: "Mark as checked",
+  marking: "Marking…",
+  checked: "Marked as checked",
+  duplicates: "Possible duplicates",
+  duplicatesHelp:
+    "Same model code or same name as this product. Keep one, and remove or fix the other.",
+  flag: "Flag for check",
+  flagIntro: "Something wrong with this product? Flag it so someone checks it.",
+  flagging: "Flagging…",
+  flagged: "Flagged for check",
+  what: "What needs checking?",
+  suggested: "suggested",
+  note: "Note",
+  noteHelp: "Only staff see this. Say what you need to know.",
+  draft: "Also take it off the website (draft)",
+  draftHelp: "Customers cannot see or buy it until it is published again.",
+  cancel: "Cancel",
+  pickReason: "Pick at least one reason.",
+  reasons: {
+    product_unclear: "Product unclear",
+    unit_unclear: "Unit unclear",
+    no_price: "No price",
+    duplicate: "Listed twice",
+    other: "Other",
+  },
+} as const;
+
+// --- Product screen: activity card (issue 2364) ---
+export const ACTIVITY = {
+  title: "Activity",
+  help: "The last 20 changes recorded for this product.",
+  empty: "No changes recorded yet.",
+  forbidden: "Your role cannot see the activity log.",
+  system: "System",
+  supportAccess: "Support access",
+  all: "All",
+  filter: "Show changes of one kind",
+  showChanges: (n: number) => (n === 1 ? "Show 1 change" : `Show ${n} changes`),
+  before: "Before",
+  after: "After",
+  fullLog: "Full activity log",
+  kinds: {
+    details: "Details",
+    text: "Texts",
+    prices: "Prices",
+    stock: "Stock",
+    photos: "Photos",
+    checks: "Data checks",
+    other: "Other",
+  },
+  actions: {
+    "products.create": "Added the product",
+    "products.update": "Changed the product",
+    "products.delete": "Deleted the product",
+    "product.attributes.update": "Changed specifications",
+    "product.content.update": "Changed product texts",
+    "product.seo.update": "Changed search texts (SEO)",
+    "product.details.update": "Changed details",
+    "product.documents.update": "Changed documents",
+    "product.discontinued.update": "Changed discontinued",
+    "product.stock_threshold.update": "Changed the low-stock level",
+    "product.check.flag": "Flagged for a data check",
+    "product.check.resolve": "Marked as checked",
+  } as Record<string, string>,
 } as const;

@@ -42,6 +42,10 @@ type Cart = {
   provider_id?: string;
   /** Of the gateway payment: a new one with every payment that starts. */
   session_id?: string;
+  /** Why it failed, when the gateway told the backend (issue 2267). */
+  failed_reason?: "cancelled" | "failed";
+  /** With "failed": money of another amount came, and staff have not settled it (issue 2267). */
+  needs_check?: boolean;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
   gateway?:
     | "unpaid"
@@ -55,7 +59,7 @@ type Cart = {
     | "other_amount"
     | "yesterday";
   /** What the gateway says of a "failed" payment when it is asked once more (issue 2101). */
-  gateway_then?: "paid" | "silent" | "problem";
+  gateway_then?: "paid" | "silent" | "problem" | "needs_check";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
   /** Options without a price for this cart (POST /__mock/carts/:id/no-price, codes). */
@@ -89,6 +93,8 @@ type Cart = {
   saved?: Record<string, number>;
   /** Applied right after the next price check: a change in the middle of placing the order. */
   today_later?: Record<string, number>;
+  /** What the installation of a package costs today, by package id (issue 2106). */
+  installations?: Record<string, number>;
   /** Variants that cannot be sold any more, and whether the price check breaks down. */
   not_sold?: string[];
   prices_down?: boolean;
@@ -191,6 +197,7 @@ const GATEWAYS: Record<string, { code: string; page: string }> = {
     page: "https://sandbox.sslcommerz.com/EasyCheckOut/mock",
   },
   pp_bkash_default: { code: "bkash", page: "https://sandbox.payment.bkash.com/mock" },
+  pp_nagad_default: { code: "nagad", page: "https://sandbox.mynagad.com/mock" },
 };
 const isGateway = (providerId: string | undefined) =>
   !!providerId && Object.hasOwn(GATEWAYS, providerId);
@@ -244,6 +251,11 @@ const PAYMENT_OPEN = {
   type: "not_allowed",
   code: "cart_payment_open",
   message: "An online payment for this cart is open.",
+};
+const PAYING = {
+  type: "not_allowed",
+  code: "cart_paying",
+  message: "A payment for this cart is in progress.",
 };
 
 export const shippingOptions = [
@@ -501,7 +513,9 @@ const PRICE_CHANGED = {
 
 /** Like the backend: a payment that failed is asked about once more. */
 function askAgain(c: Cart) {
-  if (c.gateway === "failed" && c.gateway_then) c.gateway = c.gateway_then;
+  if (c.gateway !== "failed" || !c.gateway_then) return;
+  if (c.gateway_then === "needs_check") c.needs_check = true;
+  else c.gateway = c.gateway_then;
 }
 
 /** The cart's products total, without the payment fee line. */
@@ -616,11 +630,15 @@ function serialize(c: Cart) {
                   status: isGateway(c.provider_id) && c.gateway === "failed" ? "error" : "pending",
                   amount: item_total + shipping_total,
                   ...(isGateway(c.provider_id) && {
-                    data: {
-                      redirect_url: GATEWAYS[c.provider_id!]!.page,
-                      // Kept by the backend: the gateway was asked and did not say.
-                      no_answer: c.gateway === "silent",
-                    },
+                    // Only what the backend lets through (publicSessionData).
+                    data:
+                      c.gateway === "failed"
+                        ? { failed_reason: c.failed_reason, needs_check: c.needs_check }
+                        : {
+                            redirect_url: GATEWAYS[c.provider_id!]!.page,
+                            // The gateway was asked and did not say.
+                            no_answer: c.gateway === "silent" || undefined,
+                          },
                   }),
                 },
               ]
@@ -703,7 +721,9 @@ export function handleCarts(
   // "silent" = the gateway does not say whether it was paid;
   // "other_amount" = the shop received money, but not the amount of the order.
   // "yesterday" = its order is older than 24 hours: the confirmation does not open again.
-  // {then: "paid" | "silent" | "problem"} with "failed": what it says when it is asked once more.
+  // {then: "paid" | "silent" | "problem" | "needs_check"} with "failed": what it says when it is asked once more.
+  // {reason: "cancelled" | "failed"} with "failed": which one the gateway told the backend.
+  // {needs_check: true} with "failed": money of another amount came, and staff decide about it.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
@@ -725,6 +745,8 @@ export function handleCarts(
           ] as const
         ).find((s) => s === body.state) ?? "unpaid";
       c.gateway_then = body.then as typeof c.gateway_then;
+      c.failed_reason = body.reason as typeof c.failed_reason;
+      c.needs_check = body.needs_check === true || undefined;
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
       json(res, 200, { gateway: c.gateway });
     });
@@ -841,6 +863,9 @@ export function handleCarts(
       if (!c) return json(res, 404, { type: "not_found", message: "payment collection" });
       askAgain(c);
       if (isGateway(c.provider_id) && c.gateway !== "failed") return json(res, 409, PAYMENT_OPEN);
+      if (c.needs_check) {
+        return json(res, 409, PAYING);
+      }
       const providerId = String(body.provider_id);
       if (providerId === SHOWROOM && !pickupOn) return json(res, 400, PICKUP_OFF);
       const stale = priceProblem(c);
@@ -1194,11 +1219,19 @@ export function handleCarts(
   if (held && method !== "GET" && !["renew", "complete", "cancel-payment"].includes(sub ?? "")) {
     return (json(res, 409, PAYMENT_OPEN), true);
   }
+  // Nor while staff decide about money that came for it (issue 2267).
+  if (
+    c.needs_check &&
+    method !== "GET" &&
+    !["renew", "complete", "cancel-payment"].includes(sub ?? "")
+  ) {
+    return (json(res, 409, PAYING), true);
+  }
   /** Not paid, and it can still be: also when the products are sold out meanwhile. */
   const unpaid = c.gateway === "unpaid" || c.gateway === "sold_out";
   if (sub === "open-payment" && method === "GET") {
     if (held && unpaid) return (json(res, 200, started), true);
-    const status = held && c.gateway === "silent" ? "unknown" : "settled";
+    const status = c.needs_check ? "held" : held && c.gateway === "silent" ? "unknown" : "settled";
     return (json(res, 200, { status }), true);
   }
   if (sub === "cancel-payment" && method === "POST") {
@@ -1206,13 +1239,15 @@ export function handleCarts(
       ? isGateway(c.provider_id)
         ? "paid"
         : "ordered"
-      : !held || unpaid
-        ? "cancelled"
-        : c.gateway === "silent"
-          ? "unknown"
-          : c.gateway === "other_amount"
-            ? "cancelled_paid"
-            : "paid";
+      : c.needs_check
+        ? "paid"
+        : !held || unpaid
+          ? "cancelled"
+          : c.gateway === "silent"
+            ? "unknown"
+            : c.gateway === "other_amount"
+              ? "cancelled_paid"
+              : "paid";
     if (status.startsWith("cancelled")) {
       c.provider_id = undefined;
       c.fee = undefined;
@@ -1287,7 +1322,22 @@ export function handleCarts(
         const { item_total } = serialize(c);
         return item_total - (c.fee?.amount ?? 0);
       };
-      const seen = body.seen as { items_total: number; lines: Record<string, number> } | undefined;
+      const seen = body.seen as
+        | {
+            items_total: number;
+            lines: Record<string, number>;
+            installations?: Record<string, number>;
+          }
+        | undefined;
+      // Like the backend (issue 2106): the shop's own amount, when the page showed the same one.
+      for (const l of c.items) {
+        const pkg = l.metadata?.package as Json | undefined;
+        const today = pkg && c.installations?.[String(pkg.id)];
+        if (today) {
+          const same = seen?.installations?.[String(pkg.id)] === today;
+          l.metadata = { ...l.metadata, package: { ...pkg, install_amount: same ? today : null } };
+        }
+      }
       const from = seen?.items_total ?? itemsTotal();
       const was = new Map(c.items.map((l) => [l.id, savedPrice(c, l.variant_id)]));
       const coupon = c.coupon;
@@ -1338,6 +1388,9 @@ export function handleCarts(
         }
       }
       const id = `pkg_${Date.now().toString(16)}${(seq++).toString(16).padStart(4, "0")}`;
+      if (result.installation.amount) {
+        c.installations = { ...c.installations, [id]: result.installation.amount };
+      }
       const meta = (role: string) => ({
         package: {
           id,

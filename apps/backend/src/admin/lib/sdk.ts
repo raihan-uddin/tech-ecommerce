@@ -64,6 +64,13 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // lib/order-join-undo.ts
+  "Not moved: this order is not in a customer's account because of its email and mobile number. Reload the page.":
+    "ফেরানো হয়নি: ইমেইল ও মোবাইল নম্বর মিলিয়ে অর্ডারটি কোনো গ্রাহকের অ্যাকাউন্টে যোগ করা নেই। পেজটি আবার লোড করুন।",
+  "Not moved: the customer has asked for a return on this order from the account.":
+    "ফেরানো হয়নি: গ্রাহক এই অ্যাকাউন্ট থেকে অর্ডারটির রিটার্ন চেয়েছেন।",
+  "Not moved: the guest customer record no longer exists.":
+    "ফেরানো হয়নি: গেস্ট গ্রাহকের রেকর্ডটি আর নেই।",
   // The emailed link for an account without an email, and the guards on a customer's page (#2000).
   "Another account uses this email address.": "অন্য একটি অ্যাকাউন্টে এই ইমেইল ঠিকানা আছে।",
   "This account has an email. The customer can press “Forgot password?” on the login page of the shop.":

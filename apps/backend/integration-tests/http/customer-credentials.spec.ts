@@ -4,6 +4,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { generateJwtTokenForAuthIdentity } from "@medusajs/medusa/api/auth/utils/generate-jwt-token";
 import { pruneEmailChangeTokens } from "../../src/jobs/prune-email-change-tokens";
 import { BREVO_API } from "../../src/lib/email/brevo";
+import { removeAccountEmail, startEmailRecovery } from "../../src/lib/customer-credentials";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -671,9 +672,10 @@ medusaIntegrationTestRunner({
         });
       });
 
-      describe("forgot-password reset: pending email changes and Google logins", () => {
+      describe("a new password: pending email changes and Google logins", () => {
         const PHONE = "01733331111";
         const EMAIL = "account@example.test";
+        const CHANGED = pw("changed-one");
         const auth = () => getContainer().resolve(Modules.AUTH);
 
         async function until(check: () => unknown) {
@@ -696,16 +698,23 @@ medusaIntegrationTestRunner({
               .text.match(/https?:\/\/\S+/)![0],
           );
           const token = url.searchParams.get("token");
-          return () =>
-            api.post("/auth/customer/phonepass/update", { token, password: NEW_PASSWORD }, ok);
+          return (password = NEW_PASSWORD) =>
+            api.post("/auth/customer/phonepass/update", { token, password }, ok);
         }
         async function resetPassword() {
           const res = await (await resetLink())();
           expect([res.status, res.data]).toEqual([200, { success: true }]);
         }
 
-        /** The database refuses the next `times` clean-ups while `work` runs. */
-        async function failing(times: number, work: () => Promise<void>) {
+        /**
+         * The database refuses the next `times` clean-ups (deletes from `table`) while `work` runs.
+         * Returns how many there were, at least 1.
+         */
+        async function failing(
+          times: number,
+          work: () => Promise<void>,
+          table = "email_change_token",
+        ) {
           const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
           // A sequence is not rolled back, so it counts the refused tries too.
           await pg.raw(`create sequence test_cleanups`);
@@ -714,14 +723,14 @@ medusaIntegrationTestRunner({
               if nextval('test_cleanups') <= ${times} then raise exception 'refused by the test'; end if;
               return null;
             end $$`);
-          await pg.raw(`create trigger test_refuse before delete on email_change_token
+          await pg.raw(`create trigger test_refuse before delete on ${table}
             for each statement execute function test_refuse()`);
           try {
             await work();
             const { rows } = await pg.raw(`select last_value::int as n from test_cleanups`);
             return rows[0].n as number;
           } finally {
-            await pg.raw(`drop trigger test_refuse on email_change_token`);
+            await pg.raw(`drop trigger test_refuse on ${table}`);
             await pg.raw(`drop function test_refuse()`);
             await pg.raw(`drop sequence test_cleanups`);
           }
@@ -758,6 +767,51 @@ medusaIntegrationTestRunner({
           api.post(
             "/store/customers/google",
             { terms_accepted: true },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+        /**
+         * Starts the requests one after the other while the customer's row is held, each once the
+         * one before it waits, then lets them go on. `held` runs while they all wait.
+         */
+        async function behindTheRow(
+          customerId: string,
+          requests: (() => Promise<Answer>)[],
+          held: (pg: Pg) => Promise<void> = async () => undefined,
+        ) {
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          const waiting = async () =>
+            (
+              await pg.raw(
+                `select 1 from pg_stat_activity
+                  where datname = current_database() and wait_event_type = 'Lock'`,
+              )
+            ).rows.length;
+          const running: Promise<Answer>[] = [];
+          const lock = await pg.transaction();
+          try {
+            await lock.raw(`select 1 from customer where id = ? for update`, [customerId]);
+            for (const start of requests) {
+              running.push(start());
+              expect(await until(async () => (await waiting()) >= running.length)).toBe(true);
+            }
+            await held(pg);
+          } finally {
+            await lock.rollback();
+          }
+          return (await Promise.all(running)).map((a) => [a.status, a.data.code]);
+        }
+        type Answer = { status: number; data: { code?: string } };
+        type Pg = { raw(sql: string, bindings?: unknown[]): Promise<{ rows: unknown[] }> };
+        const changePassword = (token: string) => () =>
+          api.post(
+            "/store/customers/me/password",
+            { current_password: PASSWORD, new_password: CHANGED },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+        const askEmailChange = (token: string) => () =>
+          api.post(
+            "/store/customers/me/email",
+            { current_password: PASSWORD, new_email: "after@example.test" },
             { headers: { ...store, ...bearer(token) }, ...ok },
           );
         const removals = (customerId: string) =>
@@ -854,12 +908,22 @@ medusaIntegrationTestRunner({
           await configureEmail(getContainer());
           const customer = await signUp(PHONE, EMAIL);
           const google = await googleLogin("sub-fail", "other@example.test", customer.id);
+          const logger = getContainer().resolve(ContainerRegistrationKeys.LOGGER);
+          const logs = [jest.spyOn(logger, "error"), jest.spyOn(logger, "warn")];
           const tries = await failing(2, async () => {
             const res = await (await resetLink())();
-            expect([res.status, res.data.type]).toEqual([500, "unexpected_state"]);
+            expect([res.status, res.data.code]).toEqual([500, "reset_unfinished"]);
             expect(JSON.stringify(res.data)).not.toContain("refused by the test");
           });
           expect(tries).toBe(2);
+          // The alert line names the customer by id only, like the other alerts.
+          const lines = logs.flatMap((spy) => spy.mock.calls.map(([line]) => String(line)));
+          expect(lines.filter((line) => line.includes("phonepass reset"))).toEqual([
+            `[jobs] ALERT phonepass reset not finished: ids=${customer.id}`,
+            "phonepass reset not finished, reason: P0001",
+          ]);
+          expect(lines.join()).not.toContain(EMAIL);
+          expect(lines.join()).not.toContain("refused by the test");
           expect(await auth().listAuthIdentities({ id: [google.id] })).toHaveLength(1);
           expect(notices()).toEqual([]);
 
@@ -871,40 +935,320 @@ medusaIntegrationTestRunner({
           await configureEmail(getContainer());
           const customer = await signUp(PHONE, EMAIL);
           const token = (await login(PHONE)).data.token as string;
-          const reset = await resetLink();
+          // The request has checked the password; the reset writes a new one before it goes on.
+          const answers = await behindTheRow(customer.id, [
+            askEmailChange(token),
+            await resetLink(),
+          ]);
+          expect(answers).toEqual([
+            [401, "wrong_password"],
+            [200, undefined],
+          ]);
           const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
-          const waiting = (n: number) => async () =>
-            (
-              await pg.raw(
-                `select 1 from pg_stat_activity
-                  where datname = current_database() and wait_event_type = 'Lock'`,
-              )
-            ).rows.length >= n;
-          // The request has checked the password and waits for the customer's row; the reset
-          // writes the new password and waits behind it.
-          const lock = await pg.transaction();
-          let asked, done;
-          try {
-            await lock.raw(`select 1 from customer where id = ? for update`, [customer.id]);
-            asked = api.post(
-              "/store/customers/me/email",
-              { current_password: PASSWORD, new_email: "after@example.test" },
-              { headers: { ...store, ...bearer(token) }, ...ok },
-            );
-            expect(await until(waiting(1))).toBe(true);
-            done = reset();
-            expect(await until(waiting(2))).toBe(true);
-          } finally {
-            await lock.rollback();
-          }
-          const answer = await asked;
-          expect([answer.status, answer.data.code]).toEqual([401, "wrong_password"]);
-          expect((await done).status).toBe(200);
           expect(sent.filter((m) => m.to === "after@example.test")).toEqual([]);
           const { rows } = await pg.raw(`select 1 from email_change_token where customer_id = ?`, [
             customer.id,
           ]);
           expect(rows).toEqual([]);
+        });
+
+        it("a reset whose clean-up failed is finished at the next sign-in with the password", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          const google = await googleLogin("sub-owed", "other@example.test", customer.id);
+          await failing(4, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+            // Still failing: no sign-in without it.
+            const refused = await login(PHONE, NEW_PASSWORD);
+            expect([refused.status, refused.data.code]).toEqual([500, "reset_unfinished"]);
+            expect(refused.data.token).toBeUndefined();
+          });
+          // A wrong password finishes nothing.
+          expect((await login(PHONE, WRONG)).status).toBe(401);
+          expect(await auth().listAuthIdentities({ id: [google.id] })).toHaveLength(1);
+
+          const signedIn = await login(EMAIL, NEW_PASSWORD);
+          expect(signedIn.status).toBe(200);
+          expect((await me(signedIn.data.token)).data.customer?.id).toBe(customer.id);
+          expect(await auth().listAuthIdentities({ id: [google.id] })).toEqual([]);
+          expect((await me(google.session)).status).toBe(401);
+          expect(await until(() => notices().length)).toBe(true);
+
+          // Once: the next sign-in leaves the first one signed in.
+          expect((await login(PHONE, NEW_PASSWORD)).status).toBe(200);
+          expect((await me(signedIn.data.token)).status).toBe(200);
+          expect(await removals(customer.id)).toHaveLength(1);
+        });
+
+        it("a sign-in that finishes a reset checks the password again: another reset may have changed it", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          await failing(2, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+          });
+          const again = await resetLink();
+          // The sign-in's password was right and it waits with the clean-up; then a reset
+          // writes another password.
+          const signedIn = { data: {} as { token?: string } };
+          const answers = await behindTheRow(customer.id, [
+            async () => Object.assign(signedIn, await login(PHONE, NEW_PASSWORD)) as never,
+            () => again(CHANGED),
+          ]);
+          expect(answers.map(([status]) => status)).toEqual([401, 200]);
+          expect(signedIn.data.token).toBeUndefined();
+          expect((await login(PHONE, NEW_PASSWORD)).status).toBe(401);
+          expect((await login(PHONE, CHANGED)).status).toBe(200);
+        });
+
+        it("an email-change link does not work while a reset is still to be finished", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          expect((await askEmailChange((await login(PHONE)).data.token)()).status).toBe(200);
+          const link = tokenIn(sent.find((m) => m.to === "after@example.test")!.text);
+          await failing(2, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+          });
+          const confirm = await api.post(
+            "/store/customers/email-confirm",
+            { token: link },
+            { headers: store, ...ok },
+          );
+          expect([confirm.status, confirm.data.code]).toEqual([400, "invalid_token"]);
+          const now = await getContainer().resolve(Modules.CUSTOMER).retrieveCustomer(customer.id);
+          expect(now.email).toBe(EMAIL);
+        });
+
+        it("staff can still help an account whose reset was not finished: email off, then a new link", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          await failing(2, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+          });
+          await removeAccountEmail(getContainer(), customer.id, true);
+
+          await startEmailRecovery(
+            getContainer(),
+            customer.id,
+            { new_email: "recovered@example.test", called_number: true, proof: "recent_order" },
+            async () => undefined,
+          );
+          const link = tokenIn(sent.find((m) => m.to === "recovered@example.test")!.text);
+          const added = await api.post(
+            "/store/customers/email-confirm",
+            { token: link, phone: PHONE },
+            { headers: store, ...ok },
+          );
+          expect(added.status).toBe(200);
+          await resetPassword();
+          const signedIn = await login("recovered@example.test", NEW_PASSWORD);
+          expect(signedIn.status).toBe(200);
+        });
+
+        it("Google sessions are refused while a reset is still to be finished", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          // Not used before the reset: a cached time would be used for up to 30 seconds.
+          const same = await googleLogin("sub-wait-same", EMAIL, customer.id);
+          const other = await googleLogin("sub-wait-other", "other@example.test", customer.id);
+          await failing(2, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+          });
+          for (const { id, session } of [same, other]) {
+            for (const token of [session, await googleSession(id)]) {
+              expect((await me(token)).status).toBe(401);
+              const refresh = await api.post(
+                "/auth/token/refresh",
+                {},
+                { headers: bearer(token), ...ok },
+              );
+              expect(refresh.status).toBe(401);
+            }
+          }
+          // Finished at the sign-in: the login with the account's address works again.
+          expect((await login(PHONE, NEW_PASSWORD)).status).toBe(200);
+          expect((await me(await googleSession(same.id))).status).toBe(200);
+          expect(await auth().listAuthIdentities({ id: [other.id] })).toEqual([]);
+        });
+
+        it("a password change removes a Google login with another address and tells the customer", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          const google = await googleLogin("sub-change", "other@example.test", customer.id);
+          const changed = await changePassword((await login(PHONE)).data.token)();
+          expect(changed.status).toBe(200);
+          expect((await me(changed.data.token)).data.customer?.id).toBe(customer.id);
+          expect(await auth().listAuthIdentities({ id: [google.id] })).toEqual([]);
+          expect((await me(google.session)).status).toBe(401);
+          expect(await until(() => notices().length)).toBe(true);
+          expect(notices().map((m) => m.to)).toEqual([EMAIL]);
+          expect((await removals(customer.id)).map((e) => e.after)).toEqual([
+            { provider: GOOGLE, reason: "password_change" },
+          ]);
+        });
+
+        it.each([
+          ["another address, which is removed", "other@example.test", 0],
+          ["the account's address, which stays", EMAIL, 1],
+        ])("a password change made while signed in with Google: %s", async (_what, email, left) => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          const google = await googleLogin("sub-caller", email, customer.id);
+          const changed = await changePassword(google.session)();
+          expect(changed.status).toBe(200);
+          expect((await me(changed.data.token)).data.customer?.id).toBe(customer.id);
+          expect((await me(google.session)).status).toBe(401);
+          expect(await auth().listAuthIdentities({ id: [google.id] })).toHaveLength(left);
+          expect(await removals(customer.id)).toHaveLength(1 - left);
+          expect(changed.data.google_removed).toBe(left === 0);
+        });
+
+        it("a password change of an account without an email says that Google was removed", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE);
+          const google = await googleLogin("sub-no-email", "other@example.test", customer.id);
+          const changed = await changePassword((await login(PHONE)).data.token)();
+          expect([changed.status, changed.data.google_removed]).toEqual([200, true]);
+          expect((await me(changed.data.token)).data.customer?.id).toBe(customer.id);
+          expect(await auth().listAuthIdentities({ id: [google.id] })).toEqual([]);
+          expect(await removals(customer.id)).toHaveLength(1);
+          expect((await login(PHONE, CHANGED)).status).toBe(200);
+          expect(sent).toEqual([]); // nowhere to send it: the answer is how the customer knows
+        });
+
+        it("keeps a login that has the mobile number and Google together", async () => {
+          const customer = await signUp(PHONE, EMAIL);
+          const [phone] = await auth().listProviderIdentities({ entity_id: PHONE });
+          await auth().createProviderIdentities([
+            {
+              auth_identity_id: phone!.auth_identity_id!,
+              provider: GOOGLE,
+              entity_id: "sub-together",
+              user_metadata: { email: "other@example.test", email_verified: true },
+            },
+          ]);
+          const changed = await changePassword((await login(PHONE)).data.token)();
+          expect([changed.status, changed.data.google_removed]).toEqual([200, false]);
+          expect((await login(PHONE, CHANGED)).status).toBe(200);
+          expect(await removals(customer.id)).toEqual([]);
+        });
+
+        it("a password change that waited also ends a session from while it waited", async () => {
+          const customer = await signUp(PHONE, EMAIL);
+          const token = (await login(PHONE)).data.token as string;
+          let meanwhile = "";
+          const answers = await behindTheRow(customer.id, [changePassword(token)], async () => {
+            await new Promise((r) => setTimeout(r, 3000)); // longer than a stamp is ahead
+            meanwhile = (await login(PHONE)).data.token;
+            expect((await me(meanwhile)).status).toBe(200);
+          });
+          expect(answers).toEqual([[200, undefined]]);
+          expect((await me(meanwhile)).status).toBe(401);
+        });
+
+        it("the sign-out time never moves back, and the caller's new session works", async () => {
+          const customer = await signUp(PHONE, EMAIL);
+          const token = (await login(PHONE)).data.token as string;
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          const later = new Date((Math.floor(Date.now() / 1000) + 5) * 1000).toISOString();
+          await pg.raw(
+            `update provider_identity
+                set provider_metadata = provider_metadata || jsonb_build_object('sessions_revoked_at', ?::text)
+              where entity_id = ?`,
+            [later, PHONE],
+          );
+          // The sign-up just now read the old time, which is used for up to 30 seconds.
+          const changed = await changePassword(token)();
+          expect(changed.status).toBe(200);
+          const [stored] = await auth().listProviderIdentities({ entity_id: PHONE });
+          expect(stored!.provider_metadata!.sessions_revoked_at).toBe(later);
+          expect((await me(changed.data.token)).data.customer?.id).toBe(customer.id);
+        });
+
+        it("two sign-ins at once finish a reset once, and both stay signed in", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          await failing(2, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+          });
+          const tokens: string[] = [];
+          const signIn = async () => {
+            const res = await login(PHONE, NEW_PASSWORD);
+            tokens.push(res.data.token);
+            return res;
+          };
+          const cleanUps = await failing(0, async () => {
+            const answers = await behindTheRow(customer.id, [signIn, signIn]);
+            expect(answers.map(([status]) => status)).toEqual([200, 200]);
+          });
+          expect(cleanUps).toBe(1);
+          for (const token of tokens) expect((await me(token)).status).toBe(200);
+        });
+
+        it("taking an email off changes nothing when a Google login cannot be deleted", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          const google = await googleLogin("sub-stuck", EMAIL, customer.id);
+          await failing(2, async () => {
+            expect((await (await resetLink())()).status).toBe(500);
+          });
+          await failing(
+            1,
+            async () => {
+              await expect(removeAccountEmail(getContainer(), customer.id, true)).rejects.toThrow();
+            },
+            "auth_identity",
+          );
+          const email = async () =>
+            (await getContainer().resolve(Modules.CUSTOMER).retrieveCustomer(customer.id)).email;
+          expect(await email()).toBe(EMAIL);
+          expect((await me(await googleSession(google.id))).status).toBe(401);
+
+          await removeAccountEmail(getContainer(), customer.id, true);
+          expect(await email()).toBeNull();
+          expect(await auth().listAuthIdentities({ id: [google.id] })).toEqual([]);
+          expect(await auth().listProviderIdentities({ entity_id: PHONE })).toHaveLength(1);
+        });
+
+        it("a password change waits for the customer's row before it takes the login's", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          const token = (await login(PHONE)).data.token as string;
+          expect((await askEmailChange(token)()).status).toBe(200);
+          const link = tokenIn(sent.find((m) => m.to === "after@example.test")!.text);
+          const confirm = () =>
+            api.post("/store/customers/email-confirm", { token: link }, { headers: store, ...ok });
+          const answers = await behindTheRow(
+            customer.id,
+            [changePassword(token), confirm],
+            async (pg) => {
+              // Neither holds the login while it waits, so they cannot wait for each other.
+              const { rows } = await pg.raw(
+                `select 1 from provider_identity where entity_id = ? for update nowait`,
+                [PHONE],
+              );
+              expect(rows).toHaveLength(1);
+            },
+          );
+          expect(answers).toEqual([
+            [200, undefined],
+            [400, "invalid_token"],
+          ]);
+        });
+
+        it("a password change asked for during a reset does not replace the reset's password", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp(PHONE, EMAIL);
+          const token = (await login(PHONE)).data.token as string;
+          const answers = await behindTheRow(customer.id, [
+            changePassword(token),
+            await resetLink(),
+          ]);
+          expect(answers).toEqual([
+            [401, "wrong_password"],
+            [200, undefined],
+          ]);
+          expect((await login(PHONE, CHANGED)).status).toBe(401);
+          expect((await login(PHONE, NEW_PASSWORD)).status).toBe(200);
         });
 
         it("a Google-only account has no password to reset and keeps its login", async () => {

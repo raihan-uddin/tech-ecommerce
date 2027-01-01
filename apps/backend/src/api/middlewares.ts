@@ -70,6 +70,7 @@ import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
 import { SetQuantityPricesBody } from "./admin/variants/[id]/quantity-prices/route";
 import { SetShopPriceBody } from "./admin/variants/[id]/shop-price/route";
 import { SetSaleUnitBody } from "./admin/variants/[id]/sale-unit/route";
+import { SetSaleBody } from "./admin/variants/[id]/sale/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { OrderTrackingBody } from "./admin/orders/[id]/tracking/route";
@@ -130,12 +131,16 @@ import {
   orderOfReturn,
   refuseCancelWhileBooking,
   refuseOpenChange,
+  refuseUnnumbered,
+  marksPacked,
+  marksPickupReady,
   refuseUnusedOrderRoute,
   refuseWhileBooking,
   requireSessionOfOrder,
   stepOfOpenChange,
 } from "../lib/order-route-guards";
 import { checkProductStaleWrite } from "../lib/product-stale-write";
+import { countAgainWithOwnItems } from "../lib/count-again";
 import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { packFromReservedLocation } from "../lib/packing-location";
@@ -219,7 +224,12 @@ import { staffRegisterLimit } from "../lib/staff/invite-limit";
 import { hideInviteToken } from "../lib/staff/invite-link";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
 import { noNewRecoveryCodes, oldRecoveryCodesOut } from "../lib/staff/two-factor";
-import { attachLoginPhone, loginPhoneOf, finishAfterReset } from "../lib/customer-credentials";
+import {
+  attachLoginPhone,
+  finishAfterReset,
+  finishResetAtSignIn,
+  loginPhoneOf,
+} from "../lib/customer-credentials";
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { DeletionRequestBody } from "./store/customers/me/deletion-request/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
@@ -1196,6 +1206,17 @@ export default defineMiddlewares({
         auditCoreWrites,
       ],
     },
+    // Counting switched on again: the variant's own stock items come back (issue 2317).
+    {
+      matcher: "/admin/products/:id/variants/:variant_id",
+      methods: ["POST"],
+      middlewares: [countAgainWithOwnItems],
+    },
+    {
+      matcher: "/admin/products/:id/variants/batch",
+      methods: ["POST"],
+      middlewares: [countAgainWithOwnItems],
+    },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
     // … and one whose session is over; every staff token gets its session id (issue 288).
@@ -1649,6 +1670,11 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(SetQuantityPricesBody)],
     },
     {
+      matcher: "/admin/variants/:id/sale",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SetSaleBody)],
+    },
+    {
       matcher: "/admin/variants/:id/sale-unit",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetSaleUnitBody)],
@@ -1772,6 +1798,7 @@ export default defineMiddlewares({
       middlewares: [
         dropServerParcelKeys,
         ...nextOrderStep(orderInPath),
+        refuseUnnumbered(),
         refuseOpenChange,
         refuseQueuePackOfRefunded,
       ],
@@ -1825,6 +1852,11 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/transfer/guest",
       methods: ["POST"],
+      middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],
+    },
+    {
+      matcher: "/admin/orders/:id/joined-account",
+      methods: ["DELETE"],
       middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],
     },
     {
@@ -1900,6 +1932,11 @@ export default defineMiddlewares({
         middlewares: nextOrderStep(orderInBody),
       }),
     ),
+    {
+      matcher: "/admin/order-edits",
+      methods: ["POST"],
+      middlewares: [refuseUnnumbered(orderInBody)],
+    },
     {
       matcher: "/admin/returns/:id/receive",
       methods: ["POST"],
@@ -2542,6 +2579,7 @@ export default defineMiddlewares({
           countStatuses: [401],
           identifiers: bodyKey("identifier"),
         }),
+        finishResetAtSignIn,
       ],
     },
     {
@@ -2910,12 +2948,20 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/tracking",
       methods: ["POST"],
-      middlewares: [validateAndTransformBody(OrderTrackingBody)],
+      middlewares: [
+        validateAndTransformBody(OrderTrackingBody),
+        refuseUnnumbered(orderInPath, marksPacked),
+      ],
     },
     {
       matcher: "/admin/orders/:id",
       methods: ["POST"],
-      middlewares: [normalEmailBody, guardServerOrderMetadata, holdOrderMetadataLock],
+      middlewares: [
+        normalEmailBody,
+        guardServerOrderMetadata,
+        holdOrderMetadataLock,
+        refuseUnnumbered(orderInPath, marksPickupReady),
+      ],
     },
     {
       matcher: "/admin/draft-orders/:id",

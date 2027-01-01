@@ -1,5 +1,5 @@
 import type { IPaymentModuleService } from "@medusajs/framework/types";
-import { closeSession, openByHand } from "../cash-payment";
+import { cashOutBefore, closeSession, openByHand, type Cash } from "../cash-payment";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 
 const taka = { amount: 5080, currency_code: "bdt" };
@@ -40,5 +40,43 @@ describe("a payment opened or closed by hand (issue 1845)", () => {
       await close(provider_id);
       expect(payments.updatePaymentSession).toHaveBeenCalledTimes(1);
     }
+  });
+});
+
+describe("cashOutBefore: a booking cancelled before its parcel left (issue 1925)", () => {
+  const at = (day: number) => `2026-12-0${day}T05:00:00.000Z`;
+  const sent = {
+    id: "b",
+    created_at: at(2),
+    shipped_at: at(4),
+    metadata: { courier: "Pathao", cod_amount: 5080 },
+  };
+  const cancelled = {
+    id: "a",
+    created_at: at(1),
+    metadata: {
+      cod_amount: 5080,
+      courier_booking: {
+        courier: "pathao",
+        consignment_id: "C1",
+        tracking_number: "T1",
+        status: "cancelled",
+        status_at: at(3),
+      },
+    },
+  };
+  /** An order that an edit left without its payment. */
+  const out = (...fulfillments: object[]) =>
+    cashOutBefore({
+      order: { fulfillments },
+      provider: COD_PROVIDER,
+      open: [],
+      openTotal: 0,
+      owed: 4000,
+    } as unknown as Cash);
+
+  it("does not count the old amount of the parcel that is still in the shop", () => {
+    expect(out(sent)).toBe(5080);
+    expect(out(cancelled, sent)).toBeNull();
   });
 });

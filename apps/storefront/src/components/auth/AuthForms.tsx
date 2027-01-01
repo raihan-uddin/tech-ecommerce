@@ -151,9 +151,11 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
       ? t("denied")
       : f.state.status === "rate"
         ? t("rate", { minutes: String(f.state.minutes) })
-        : f.state.status === "error"
-          ? t("error")
-          : null;
+        : f.state.status === "unfinished"
+          ? t("unfinished")
+          : f.state.status === "error"
+            ? t("error")
+            : null;
   return (
     <form action={f.dispatch} onSubmit={f.onSubmit} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="next" value={next} />
@@ -473,11 +475,11 @@ export function ResetForm({ token }: { token: string }) {
     );
   }
   // No token in the link (opened without one): the form could only fail, so say so now.
-  if (f.state.status === "expired" || !token) {
+  if (f.state.status === "expired" || f.state.status === "unfinished" || !token) {
     return (
       <div className="flex flex-col gap-4">
         <Alert variant="error" live>
-          {t("expired")}
+          {t(f.state.status === "unfinished" ? "unfinished" : "expired")}
         </Alert>
         <Link href={routes.forgotPassword} className={linkClass}>
           {t("requestNew")}

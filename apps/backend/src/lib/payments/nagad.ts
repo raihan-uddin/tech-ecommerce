@@ -9,7 +9,14 @@ import {
   randomBytes,
   type KeyObject,
 } from "node:crypto";
-import { cutText, GatewayError, GatewayUnclear, gatewayJson, sameAmount } from "./gateways";
+import {
+  type FailedReason,
+  cutText,
+  GatewayError,
+  GatewayUnclear,
+  gatewayJson,
+  sameAmount,
+} from "./gateways";
 
 /**
  * Nagad online payment (merchant checkout), from "Nagad Online Payment API Integration Guide"
@@ -243,7 +250,9 @@ const FAILED = new Set([
 const OPEN = new Set(["OrderInitiated", "Ready", "InProgress"]);
 
 export type NagadVerdict =
-  { state: "paid"; data: Record<string, unknown> } | { state: "mismatch" | "failed" | "pending" };
+  | { state: "paid"; data: Record<string, unknown> }
+  | { state: "failed"; reason: FailedReason | undefined }
+  | { state: "mismatch" | "pending" };
 
 /**
  * Check Payment Status. Paid = "Success" for our merchant, our order id, this payment reference
@@ -275,7 +284,12 @@ export async function checkPayment(
       },
     };
   }
-  if (FAILED.has(res.status)) return { state: "failed" };
+  if (FAILED.has(res.status)) {
+    // The guide does not say who aborted an "Aborted" one.
+    const reason =
+      res.status === "Cancelled" ? "cancelled" : res.status === "Aborted" ? undefined : "failed";
+    return { state: "failed", reason };
+  }
   if (OPEN.has(res.status)) return { state: "pending" };
   throw new GatewayUnclear(
     `Nagad could not report the payment (status ${cutText(res.status, 20)})`,

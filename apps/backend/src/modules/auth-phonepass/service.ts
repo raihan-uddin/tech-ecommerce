@@ -9,7 +9,13 @@ import { randomBytes, scrypt, type ScryptOptions, timingSafeEqual } from "node:c
 import { promisify } from "node:util";
 import { AbstractAuthModuleProvider, MedusaError } from "@medusajs/framework/utils";
 import { normalizeBdMobile } from "../../lib/bd-mobile";
-import { isStrongPassword, PHONE_TAKEN, PHONEPASS, WRONG_CREDENTIALS } from "./policy";
+import {
+  isStrongPassword,
+  PHONE_TAKEN,
+  PHONEPASS,
+  RESET_UNFINISHED,
+  WRONG_CREDENTIALS,
+} from "./policy";
 import { credentialsTime } from "../../lib/session-revocation";
 
 // Node's own scrypt: the ESM-only scrypt-kdf (used by emailpass) cannot be loaded from our
@@ -151,6 +157,7 @@ class PhonePassAuthService extends AbstractAuthModuleProvider {
         ...this.identity(found)?.provider_metadata,
         password: await this.hashPassword(password),
         password_updated_at: new Date().toISOString(),
+        [RESET_UNFINISHED]: true,
       },
     });
     return { success: true, authIdentity: this.sanitize(updated) };

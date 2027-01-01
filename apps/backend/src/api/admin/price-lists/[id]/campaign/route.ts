@@ -19,6 +19,7 @@ import {
   planCampaign,
 } from "../../../../../lib/price-campaign";
 import { BULK_KEY } from "../../../../../lib/quantity-prices";
+import { SINGLE_SALE_KEY } from "../../../../../lib/variant-sale";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { CURRENCY } from "../../../../../lib/seed-store";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
@@ -157,8 +158,8 @@ export function refuseList(list: FlashList, prices: number) {
   if (meta[BULK_KEY] === true) {
     refuse("This is the shop's bulk price list. It cannot be a campaign.");
   }
-  // One variant's own sale (issue 2390, lib/variant-sale.ts SINGLE_SALE_KEY), even sold out.
-  if (meta.single_sale) refuse("This is one product's own sale. It cannot be a campaign.");
+  // One variant's own sale (issue 2390), even sold out.
+  if (meta[SINGLE_SALE_KEY]) refuse("This is one product's own sale. It cannot be a campaign.");
   if (hasRules(list)) {
     refuse("This price list is for some customers only. It cannot be a campaign.");
   }

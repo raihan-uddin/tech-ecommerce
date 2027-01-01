@@ -243,6 +243,7 @@ test("call for price per row: on warns and deletes the price; off needs a price 
     amount: 25000,
     remove_region: true,
     call_for_price: false,
+    expected: expect.objectContaining({ call_for_price: true }),
   });
   expect(await variant(NVR)).toMatchObject({ cfp: false, shop: 25000 });
 });
@@ -332,6 +333,7 @@ test("a price the card price no longer fits: a card field with the suggestion, s
     amount: 2000,
     remove_region: true,
     card_amount: 2800,
+    expected: expect.objectContaining({ call_for_price: false }),
   });
   expect(await variant(BUL2)).toMatchObject({ shop: 2000, card: 2800 });
 });
@@ -375,11 +377,11 @@ test("filters live in the URL; changing page with unsaved changes asks first; Di
   await expect(page).toHaveURL(/\/catalogue\/prices$/);
 
   await page.getByLabel("No price only").click();
-  await expect(page).toHaveURL(/noprice=1/);
+  await expect(page).toHaveURL(/needs=no_price/);
   await expect(price(page, "Clearview Cable")).toBeVisible();
   await expect(price(page, "Acme Dome 4MP")).toHaveCount(0);
   await page.getByLabel("No price only").click();
-  await expect(page).not.toHaveURL(/noprice/);
+  await expect(page).not.toHaveURL(/needs=/);
 
   await price(page, "Acme Dome 4MP").fill("5100");
   let asked = 0;

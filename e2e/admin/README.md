@@ -51,8 +51,12 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   `tests/changes/stop-emails.spec.ts`: the form under the customer list starts with nothing ticked.
   `tests/changes/customer-email-recovery.spec.ts`: the Owner's card for an account without an email
   (issue 2000).
+  `tests/changes/order-joined-account.spec.ts`: the card on an order that joined an account, moving
+  it back to the guest and both refusals, EN and বাংলা (issue 2112); the seed writes the join.
   `tests/changes/support-access.spec.ts`: the Developer's sign-in is refused without support
   access and works with it (issue 291).
+  `tests/changes/order-cards.spec.ts`: our cards on the order page follow Medusa's own buttons
+  without a reload, and an exchange with a product still to send is in the queue (issue 2090).
   `tests/changes/shipments.spec.ts`: the Shipments screen (issues 492 and 856) with a parcel sent
   by hand, and booking, areas and price with couriers made up in the browser: none is contacted.
 

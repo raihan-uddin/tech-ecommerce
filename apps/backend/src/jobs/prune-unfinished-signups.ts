@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { PHONEPASS } from "../modules/auth-phonepass/policy";
+import { failureOf } from "../lib/db-failure";
 
 /**
  * A sign-up makes the phone login first and the customer account second. A login whose account
@@ -76,7 +77,7 @@ export default async function pruneUnfinishedSignupsJob(container: MedusaContain
       );
     }
   } catch (err) {
-    logger.error(`[sign-up] clean-up of unfinished sign-ups failed: ${(err as Error).message}`);
+    logger.error(`[sign-up] clean-up of unfinished sign-ups failed: ${failureOf(err)}`);
   }
 }
 

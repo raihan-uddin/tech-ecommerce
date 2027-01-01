@@ -926,6 +926,25 @@ medusaIntegrationTestRunner({
           expect(await orders()).toHaveLength(0);
         });
 
+        it.each(["not_paid", "send_back"])(
+          "%s, for a payment that had failed: gone from the cart, which can order (issue 2267)",
+          async (outcome) => {
+            const cart = await withSsl();
+            cart.ssl.attempt(cart.ref, { status: "FAILED", amount: cart.amount });
+            expect((await cart.complete()).type).toBe("refused");
+            expect((await cart.session()).status).toBe("error");
+            cart.ssl.attempt(cart.ref, { status: "SOMETHING_NEW", amount: cart.amount });
+            expect(await run(cart.ref, 73)).toBe("unclear");
+            expect((await cart.session()).status).toBe("error");
+            expect((await notes())[0].kind).toBe("payment_unclear");
+
+            expect((await settle({ outcome, confirmed: true })).data).toEqual({ ok: true });
+            expect(await cart.session()).toBeUndefined();
+            expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+            expect((await cart.complete()).type).toBe("order");
+          },
+        );
+
         it("the gateway says paid: not closed as unpaid, and the payment stays on the cart", async () => {
           const { paid, session } = await unclear();
           for (const amount of [undefined, "12.00"]) {

@@ -103,7 +103,11 @@ The sequence is switched to count down from -1, so Medusa itself hands out the t
 | `last_number` | integer, not null | Highest number given. `>= first_number - 1` |
 | `spare` | integer[], not null, default `{}` | Numbers that came back (§5.4). `check (first_number <= all(spare) and last_number >= all(spare))` and no null inside |
 
-And Medusa's usual `created_at`, `updated_at`, `deleted_at`. A `CHECK` cannot see a number that is in `spare` twice. The one function that writes `spare` refuses that, while it holds the counter row.
+And `created_at`, `updated_at` (plain SQL sets `updated_at` itself).
+
+**Migration only, no Medusa model.** All access is plain SQL. A model would force `deleted_at`: a soft-deleted counter is gone for Medusa's readers, but SQL still counts with it and the primary key blocks a new one. It would also add service methods that write without the locks of §5.3. And it knows no `integer[]`. The table's `down` refuses while the row exists.
+
+A `CHECK` cannot see a number that is in `spare` twice. The one function that writes `spare` refuses that, while it holds the counter row.
 
 On Medusa's `order` table: a unique index `UX_order_real_number` on `display_id` `where display_id > 0`, deleted orders included. The name is unlike Medusa's own `IDX_order_display_id`, which is not unique. It is the second lock against duplicates. Nothing is stored twice: the number lives on the order only. The counter knows the last one, not which order has it.
 
@@ -111,13 +115,13 @@ On Medusa's `order` table: a unique index `UX_order_real_number` on `display_id`
 
 `giveOrderNumber(orderId)` opens **its own short transaction**, on its own connection:
 
-1. `set local lock_timeout = '2s'`.
+1. `set local statement_timeout = '1s'`.
 2. Lock the order's row. It has a number above 0 already: answer that one, change nothing.
 3. Lock the counter row. No row: the switch is not made yet, change nothing.
 4. Take the smallest number in `spare`, else `last_number + 1`.
 5. Save the counter, then `display_id` and `updated_at` of the order. Commit.
 
-There are 3 tries, so one stuck session cannot hold up every checkout for long. **Never call it inside a transaction that already holds the order's row:** it would wait for its own caller. `noteCounted` runs in such a transaction, so it does not call it.
+There are 3 tries, so one stuck session cannot hold up every checkout for long: about 3 seconds when the counter is held, about 6 when the order's row is as well. `lock_timeout` is not enough: it counts per wait, and a row that others wait for too is two waits (2.9 s at a limit of 2 s in the review of PR 2). **Never call it inside a transaction that already holds the order's row:** it would wait for its own caller. `noteCounted` runs in such a transaction, so it does not call it.
 
 | Case | Result |
 |---|---|
@@ -126,7 +130,7 @@ There are 3 tries, so one stuck session cannot hold up every checkout for long. 
 | Server stops after the commit | The order is there and has its number. Today's repairs go on from there |
 | Called twice for one order | The same number |
 
-**One lock order, for every statement that touches both:** turn → cart → refund → **order → counter**. The counter is last, and nothing else is asked while it is held. Giving a number and taking it back lock the order's row, then the counter. "On" and "off" lock the whole `order` table (`exclusive` mode, reading stays possible), then the counter. That mode also waits for row locks, so they first let every number under way finish.
+**One lock order, for every statement that touches both:** turn → cart → refund → **order → counter**. The counter is last, and nothing else is asked while it is held. Giving a number and taking it back lock the order's row, then the counter. "On" and "off" lock the whole `order` table ("on" in `exclusive` mode, where reading stays possible; "off" in `access exclusive`), then the counter. Both modes also wait for row locks, so they first let every number under way finish.
 
 **No event is sent.** Medusa's Index module copies orders when it hears an event. It is off here. If somebody switches it on, its copy would keep the temporary number: `order.updated` must then be sent after the commit.
 
@@ -152,8 +156,8 @@ These six and no others (the job through the subscriber):
 - the customer sees the order as placed, with "we will send you the order number";
 - the job sends `order.placed` again, and the subscriber's first line gives the number. So the number and the messages cannot come apart: a job that stops half way finds the order again, and after the number the event queue repeats the messages, as for every order. Each message has a key, so nobody gets it twice;
 - that subscriber writes `order.numbered_late` with the number into the order's activity log, for staff;
-- `order-paid-without-stock` never gives the number. If it did after the email had stopped, the job would skip the order and the email would be lost. Without a number it fails, and the event queue tries it again. The other two subscribers (stock lines, flash deals) show no number and always run;
-- an order still without a number after 30 minutes gives one `[jobs] ALERT`.
+- `order-paid-without-stock` never gives the number. If it did after the email had stopped, the job would skip the order and the email would be lost. Without a number it still runs: its activity entry leaves the number out, and its email to staff says "No number yet". The other two subscribers (stock lines, flash deals) show no number and always run;
+- an order still without a number after 30 minutes gives one `[jobs] ALERT`, and an email to the order-alert addresses.
 
 **"Finished"** means: not a draft, not deleted, and with a payment record **that is not cancelled**, or nothing to pay. Medusa's undo leaves a cancelled payment behind, so `NO_PAYMENT` in `unfinished-orders.ts` alone is not enough. The job also leaves out cancelled orders; they do not need it, because cancelling numbers a finished order first.
 
@@ -169,20 +173,21 @@ One helper, `realOrderNumber(n)`, answers the number or nothing. No customer, em
 
 | Place | How it is closed |
 |---|---|
-| Store API: orders, cart completion, tracking, lookup, and an order **inside** another answer (`fields=order.display_id` on a cart, a customer's orders) | One middleware for all `/store` answers, at any depth: `display_id: null` |
+| Store API: orders, cart completion, tracking, lookup, and an order **inside** another answer | One filter for all `/store` answers, at any depth (`customerFacing`): `display_id: null`. Medusa itself also refuses `fields=order.display_id` on a cart or a customer |
 | The customer's personal-data file (`personal-data.ts`) | The order is in it, with an empty number |
 | Storefront: confirmation, account list and detail, return, warranty, cancel | Show the text above, or no number. They must not print "null" |
 | Google Analytics and Meta purchase, browser and server copy | Nothing is sent. Such a purchase is not counted |
 | Guest tracking, account search | A number below 0 is refused or finds nothing, as today |
-| Order emails and texts to customers | Not built without a number. **Also "order cancelled":** a never finished order that staff cancel sends none |
+| Order emails and texts to customers | Not built without a number. **Also "order cancelled":** a never finished order that staff cancel sends none. One that was queued all the same is tried again for a day and goes out when the number is there |
+| Emails to staff about one order (too little stock; the customer cancels or asks for a return) | Sent, with "No number yet", the time and the link. The customer's cancel answer says that the shop was told, and the email about unfinished orders covers only pending orders without a payment record. Only "new order" waits for the number: it goes out with the customer's email (§5.5) |
 | Email to staff about unfinished orders | "No number yet", with the time and the link |
-| Packing (`POST /admin/orders/:id/fulfillments`) | 409 "this order is not finished". So there is no parcel, label, delivery email or cash list for it. Courier booking (`parcelOf`) refuses as well: the second lock |
-| Invoice PDF, one or many | 409. In a batch, the message names the orders by time |
+| Packing (`POST /admin/orders/:id/fulfillments`) | 409 "this order is not finished", inside the order's lock. The same for "packed", "ready for pickup" and beginning an order edit, whose emails would be lost. So there is no parcel, label, delivery email or cash list for it. Courier booking and the label (`parcelReference`) refuse as well: the second lock. `parcelOf` itself does not, so that a list for staff never breaks over one order |
+| Invoice PDF, one or many | 409. The message names the orders by time |
 | Files for staff | Order queue CSV: empty field. Medusa's own export is not changed and shows drafts below 0 |
 | Admin screens, ours and Medusa's | Staff only: `#-12`. Short, clearly not an order number |
 | Gateway and refund reference; server log | The payment session's id; the order's id |
 
-**The activity log can only be added to,** so a temporary number would stay for ever. Entries written before the number exists leave it out: `order.late_payment_found` from the repair and from `noteCounted`, `order.paid_without_stock`, and staff entries about unsettled money. The order's id is in every entry. `order.finished_late` reads the number again after `giveOrderNumber`.
+**The activity log can only be added to,** so a temporary number would stay for ever. Entries written before the number exists leave it out: `order.late_payment_found` from the repair and from `noteCounted`, `order.paid_without_stock`, and staff entries about unsettled money (these never had it). The order's id is in every entry. `order.finished_late` reads the number again after `giveOrderNumber`.
 
 ## 6. Existing orders, switch and way back
 
@@ -196,16 +201,19 @@ One helper, `realOrderNumber(n)`, answers the number or nothing. No customer, em
 
 1. Counter row there: change nothing (but see the floor in §6.3).
 2. `lock_timeout` 5 seconds. `lock table "order" in exclusive mode`, then the counter. Look for the counter row again: another run may have written it meanwhile.
-3. Stop if a number above 0 is there twice. Create `UX_order_real_number`.
+3. Stop if a number above 0 is there twice, deleted orders included. Create `UX_order_real_number`.
 4. Write the counter row: `last_number` = the highest `display_id`, **deleted orders included**; `first_number` = the next one.
-5. Let the sequence count down from -1.
+5. Let the sequence count down from -1, or from below the lowest number in use.
+6. Always print the floor and the next number. A mistyped name of the setting is no error for Postgres: it shows as "floor: none".
+
+Both files are one `DO` statement that sets its own time limit and `search_path`. So they are all or nothing, also when somebody runs them without `--single-transaction`.
 
 It runs as the superuser, so the rights of the shop's role do not matter. `ALTER SEQUENCE … RESTART` is transactional ([docs, 17](https://www.postgresql.org/docs/17/sql-altersequence.html)). A checkout under way keeps its old number. If it fails, that is the last old gap. **Do the first "on" at a quiet hour:** checkouts wait up to 5 seconds for the table lock.
 
 ### 6.2 Off: `infra/postgres/order-numbers-off.sql`, before an older release
 
-1. `lock_timeout` 5 seconds. `lock table "order" in exclusive mode`, **then** the counter row. The other way round, the reviewer's test ended in a deadlock. If a lock does not come, nothing has changed: run it again.
-2. Every order below 0 gets a real number, oldest first: numbers in `spare`, then upwards. Drafts and unfinished orders too, because the old code cannot handle them.
+1. `lock_timeout` 5 seconds. `lock table "order" in access exclusive mode` (reading waits too), **then** the counter row. Dropping the index needs this mode. With `exclusive` first and more later, a transaction that had read an order and then changed it was killed as a deadlock (tried in PR 2). With the counter first, the reviewer's test ended in a deadlock. If a lock does not come, nothing has changed: run it again.
+2. Every order below 0 that is not deleted gets a real number, oldest first: numbers in `spare`, then upwards. Drafts and unfinished orders too, because the old code cannot handle them. Deleted orders stay below 0: a real number on one would look like a gap. The unique index ignores them, and the next "on" starts below them.
 3. The sequence counts up again from the highest number. The counter row and the index go.
 
 Numbers that customers have stay. The newer release keeps working after "off", as before the switch. The next deploy of a release with this feature switches on again; `first_number` is then a new one.
@@ -220,7 +228,7 @@ The server's own copy of the scripts is not taken back with the release, so the 
 
 Line for `docs/runbooks/rollback.md`:
 
-> **Order numbers (issue 2271).** Before you go back to a release from before gap-free numbers, run `order-numbers-off.sql` (`deploy.sh` prints the command and refuses until then), and deploy the older release right after it. Never delete the counter row by hand. The table's `down` only after "off". While the newer release still runs after "off", the `[jobs] ALERT` "counter row is missing" comes: that is expected.
+> **Order numbers (issue 2271).** Before you go back to a release from before gap-free numbers, run `order-numbers-off.sql` (`deploy.sh` prints the command and refuses until then), and deploy the older release right after it. Never during a backup: it waits for `pg_dump` too, and every checkout waits behind it. Never delete the counter row by hand. The table's `down` only after "off". While the newer release still runs after "off", the `[jobs] ALERT` "counter row is missing" comes: that is expected.
 
 ### 6.3 Restore
 
@@ -273,12 +281,21 @@ The design review ran 20 clients and 10,000 numbers: no gap, no duplicate, about
 
 | PR | Content | Tests |
 |---|---|---|
-| 1 | Migration and model of `order_number_counter`, alone; `data-model.md` | Up, down, every constraint |
+| 1 | Migration of `order_number_counter`, alone (no model); `data-model.md` | Up, down, every constraint |
 | 2 | The files "on" and "off"; `giveOrderNumber`, `takeBackOrderNumber`, `realOrderNumber`; test helper | Many at once, time limit, `spare` twice, on, off, floor, locks |
 | 3 | Backend part of §5.7: store answers, messages, personal-data file, packing, courier, invoice, CSV, Meta, activity log | One per row of §5.7 |
 | 4 | Storefront part of §5.7; new English and Bangla text (Bangla review) | Each page; no purchase sent |
 | 5 | The callers of §5.5 and the check of §5.6, without the alert "counter row is missing". Too large: the job and the check become 5b | Payments, drafts, repair, cancel, job, alerts; the payment specs we have |
-| 6 | `deploy.sh`: "on" and the guard; the alert "counter row is missing" (earlier it would fire although nothing is wrong); `restore.sh`: the floor; local demo; runbooks | Shell tests of both scripts |
+| 6 | `deploy.sh`: "on" and the guard; the alert "counter row is missing" (earlier it would fire although nothing is wrong); `restore.sh`: the floor, and an empty floor is refused on a restore; local demo; runbooks | Shell tests of both scripts |
+
+**Conditions for PR 5** (reviews of PR 3):
+
+- A paid order must never be silent. The numbering job covers orders whose payment is saved but whose number step failed. Its 30-minute alert also emails the shop's staff (the order-alert addresses), not only the log. With no such address set, nobody in the shop is told: only the log alert reaches us, and the order shows `#-12` in the admin. Say so in the runbook.
+- `announce` (`finish-paid-order.ts`) reads the status first and stops when the order is cancelled. Then it calls `giveOrderNumber`, and logs the number that this returns. (Number first would number a cancelled order.)
+- Without a number, `announce` stops: no `order.placed` and no `order.finished_late`, so that the repair sends them later. Its callers answer `unclear` then. Today its `false` means `not_for_order`, so it needs a third answer.
+- `order-number-readers.spec.ts` expects that the checkout gives no number. PR 5 must block the counter in it.
+
+**Condition for PR 6:** PR 4 is live before the switch, because `/store` answers will carry `null`.
 
 Order: 1, 2, then 3 and 4 side by side, 5, 6. Database review for 1, 2, 5 and 6; security review for 3 and 5. Before PR 6 is released: on, off and a restore on staging.
 

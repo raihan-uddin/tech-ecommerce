@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { deletePrivateFiles, listPrivateFiles } from "../lib/private-files";
+import { failureOf } from "../lib/db-failure";
 
 /**
  * Contact tickets are kept for this long after they are closed (#851 security review L3), then
@@ -75,7 +76,7 @@ export default async function eraseOldContactTicketsJob(container: MedusaContain
       );
     }
   } catch (err) {
-    logger.error(`[contact tickets] retention erase failed: ${(err as Error).message}`);
+    logger.error(`[contact tickets] retention erase failed: ${failureOf(err)}`);
   }
   try {
     const n = await eraseOldBuilderLeads(container);
@@ -85,7 +86,7 @@ export default async function eraseOldContactTicketsJob(container: MedusaContain
       );
     }
   } catch (err) {
-    logger.error(`[builder leads] retention erase failed: ${(err as Error).message}`);
+    logger.error(`[builder leads] retention erase failed: ${failureOf(err)}`);
   }
 }
 

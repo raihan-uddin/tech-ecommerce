@@ -81,6 +81,13 @@ export function assertCardForSave(
   if (sent !== null) assertSaneCardAmount(sent, after);
 }
 
+/** Refused: call for price is on and this save was not asked to switch it off. */
+const callForPriceOn = () =>
+  new MedusaError(
+    MedusaError.Types.NOT_ALLOWED,
+    "Call for price is on for this variant. Switch it off first (Price info on the variant), then set the price.",
+  );
+
 type Row = { id: string; sku: string | null; prices?: VariantPrice[] };
 
 /** The audit's snapshot of a variant's prices, as the core-write audit takes it. */
@@ -113,12 +120,7 @@ const planStep = createStep(
       .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
       .listVariantPriceInfos({ variant_id });
     const switchOff = !!info?.call_for_price;
-    if (switchOff && !call_for_price_off) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_ALLOWED,
-        "Call for price is on for this variant. Switch it off first (Price info on the variant), then set the price.",
-      );
-    }
+    if (switchOff && !call_for_price_off) throw callForPriceOn();
     // What customers pay before and after: the region's price when there is one (lib/shop-price).
     const read = readShopPrice(variant.prices);
     const paid = (remove_region ? null : read.region) ?? amount;
@@ -134,7 +136,12 @@ const planStep = createStep(
   },
 );
 
-type InfoInput = { variant_id: string; card_amount?: number | null; actor: AuditActor };
+type InfoInput = {
+  variant_id: string;
+  card_amount?: number | null;
+  call_for_price_off?: boolean;
+  actor: AuditActor;
+};
 /** What the step changed, for the audit entry. */
 type InfoDone = {
   switched: boolean;
@@ -158,10 +165,12 @@ type Undo = SavedMark & {
  */
 const priceInfoStep = createStep(
   "set-variant-price-info-with-price",
-  async ({ variant_id, card_amount, actor }: InfoInput, { container }) => {
+  async ({ variant_id, card_amount, call_for_price_off, actor }: InfoInput, { container }) => {
     const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
     const [current] = await pricing.listVariantPriceInfos({ variant_id });
     const switched = !!current?.call_for_price;
+    // Switched on since the plan (issue 2377): writing the card price must not switch it off.
+    if (switched && !call_for_price_off) throw callForPriceOn();
     const cardSent = card_amount !== undefined;
     if (!switched && !cardSent) {
       return new StepResponse<InfoDone, Undo | null>({ switched: false, card: null }, null);
@@ -213,6 +222,7 @@ export const setVariantShopPriceWorkflow = createWorkflow(
         transform({ input }, ({ input }) => ({
           variant_id: input.variant_id,
           ...(input.card_amount === undefined ? {} : { card_amount: input.card_amount }),
+          call_for_price_off: !!input.call_for_price_off,
           actor: input.actor,
         })),
       ),

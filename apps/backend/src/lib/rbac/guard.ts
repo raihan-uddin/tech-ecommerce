@@ -17,22 +17,10 @@ import { sessionProblem } from "../staff/sessions";
 import { OWNER_ROLE } from "./matrix";
 import { missingRights } from "./product-write";
 import { fileNeed, findRule, paramsOf, resolveNeed, type ResolvedNeed } from "./route-table";
-import { maySelectBy, visibleFields } from "./answer-fields";
+import { COST_FIELDS, maySelectBy, visibleFields } from "./answer-fields";
 
-/**
- * Response fields that carry cost price or margin. They are removed from every admin response
- * (at any depth) for a role without `cost.view` (#285). Core Medusa never returns them (cost has
- * no module link); this is the safety net for our own routes and anything added later.
- */
-export const COST_FIELDS = new Set([
-  "cost_amount",
-  "margin_pct",
-  "margin",
-  "variant_cost",
-  // A sale campaign's settings (lib/price-campaign.ts CAMPAIGN_KEY): only for roles that can use
-  // campaigns, which need cost.view (rbac/route-table.ts).
-  "price_campaign",
-]);
+// Response fields for cost.view only (answer-fields.ts), removed from answers by stripCost.
+export { COST_FIELDS };
 
 /**
  * List limits for roles without `customers.export` (#285, product-owner decision M2): at most

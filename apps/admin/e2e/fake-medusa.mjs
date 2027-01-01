@@ -38,6 +38,27 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
 );
+// Stock counts (issue 2317): one stock item behind the product's variant, three locations.
+const ITEM_ID = "iitem_01JG3Z8Q4W5E6R7T8Y9W0V1K01";
+const LOCATIONS = [
+  { id: "sloc_01JG3Z8Q4W5E6R7T8Y9W0V1M01", name: "Agargaon showroom", sells: true },
+  { id: "sloc_01JG3Z8Q4W5E6R7T8Y9W0V1M02", name: "Uttara showroom", sells: true },
+  { id: "sloc_01JG3Z8Q4W5E6R7T8Y9W0V1M03", name: "Service room", sells: false },
+];
+const freshStock = () => ({
+  // Where this staff member may change stock (the API's `editable`, with `stock.edit`).
+  own: [LOCATIONS[0].id],
+  kit: false,
+  slowMs: 0,
+  // The stock items counting was switched off with: they come back when it is switched on.
+  unlinked: [],
+  levels: {
+    [LOCATIONS[0].id]: { stocked: 8, reserved: 2 },
+    [LOCATIONS[1].id]: { stocked: 4, reserved: 0 },
+    [LOCATIONS[2].id]: { stocked: 3, reserved: 0 },
+  },
+});
+let stock = freshStock();
 const DEFAULT_ME = {
   role: "sales",
   permissions: ["orders.view"],
@@ -302,7 +323,15 @@ function freshProduct() {
       features: ["Night vision"],
     },
     updated_at: "2026-12-30T10:00:00.000Z",
-    variants: [{ id: VARIANT_ID, title: "Default", sku: "DC-4MP-01" }],
+    variants: [
+      {
+        id: VARIANT_ID,
+        title: "Default",
+        sku: "DC-4MP-01",
+        manage_inventory: true,
+        inventory_items: [{ inventory_item_id: ITEM_ID, required_quantity: 1 }],
+      },
+    ],
     categories: [{ id: CATEGORIES[2].id, name: CATEGORIES[2].name }],
     brand: { ...BRANDS[0] },
   };
@@ -328,8 +357,20 @@ const rightPassword = "right-password";
 // the card price within 1–1.5 × it, or bring one that fits (or null). All or nothing.
 function setShopPrice(v, body) {
   const bad = (message) => [400, { type: "invalid_data", message }];
-  const known = ["amount", "remove_region", "call_for_price", "card_amount"];
+  const known = ["amount", "remove_region", "call_for_price", "card_amount", "expected"];
   if (Object.keys(body).some((k) => !known.includes(k))) return bad("Unrecognized fields");
+  // `expected`: the prices the screen showed; changed meanwhile → 409, nothing saved (#2377).
+  if (body.expected) {
+    const now = {
+      shop_amount: v.cfp ? null : v.shop,
+      region_amount: v.cfp ? null : v.region,
+      card_amount: v.cfp ? null : v.card,
+      call_for_price: !!v.cfp,
+    };
+    if (Object.keys(now).some((k) => (body.expected[k] ?? null) !== now[k])) {
+      return [409, { type: "conflict", code: "price_changed", message: "changed meanwhile" }];
+    }
+  }
   const { amount, card_amount: sent } = body;
   if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_SHOP_PRICE) {
     return bad("The price must be a whole number of taka above 0.");
@@ -568,6 +609,8 @@ const products = [
     brand_id: ACME.id,
     category_paths: [`${SECURITY}.${CAMERAS}`],
     content_status: "distributor_copy",
+    needs_check: true,
+    possible_duplicates: true,
     missing_seo: true,
     no_price: false,
     stock_not_counted: false,
@@ -602,6 +645,8 @@ const products = [
     id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2E",
     title: "Zenit Cable",
     handle: "zenit-cable",
+    noindex: true,
+    possible_duplicates: true,
     status: "published",
     thumbnail: null,
     skus: ["TN-CBL-0001"],
@@ -654,6 +699,14 @@ const TABS = [
   "no_price",
   "missing_seo",
   "unique_content",
+  // "Needs work" chips (issue 2367).
+  "no_category",
+  "needs_photo",
+  "missing_content",
+  "needs_check",
+  "possible_duplicates",
+  "noindex",
+  "distributor_copy",
 ];
 // Only for roles with stock.view, as in the real route. "In stock" also lists products whose
 // stock is not counted, as the shop does (issue 2353, lead decision).
@@ -665,7 +718,13 @@ const inTab = (p, tab) =>
   (tab === "low_stock" && p.stock_state === "low") ||
   (tab === "out_of_stock" && p.stock_state === "out") ||
   (tab === "unique_content" && p.content_status === "unique") ||
-  (["stock_not_counted", "no_price", "missing_seo"].includes(tab) && p[tab] === true);
+  (["stock_not_counted", "no_price", "missing_seo"].includes(tab) && p[tab] === true) ||
+  // As lib/products-overview.ts: derived from the row, or flagged on it.
+  (tab === "no_category" && p.category_paths.length === 0) ||
+  (tab === "needs_photo" && !p.thumbnail) ||
+  (tab === "missing_content" && p.content_status === "missing") ||
+  (tab === "distributor_copy" && p.content_status === "distributor_copy") ||
+  (["needs_check", "possible_duplicates", "noindex"].includes(tab) && p[tab] === true);
 
 function overview(params) {
   const stock = me.permissions.includes("stock.view");
@@ -741,12 +800,14 @@ const server = createServer(async (req, res) => {
     me = DEFAULT_ME;
     brand = DEFAULT_BRAND;
     product = freshProduct();
+    stock = freshStock();
     attrValues = freshValues();
     doorProduct = false;
     uploads = 0;
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
     made = new Map(); // Add a new product (issue 2318)
+    resetChecks(); // Data check banner (issue 2365)
     resetPrices();
     pricesOn = false;
     priceCatalogue = freshPriceCatalogue();
@@ -822,6 +883,25 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
     slowMs = JSON.parse(raw).ms;
+    return send(res, 204);
+  }
+  // The product's stock: `manage_inventory` and `allow_backorder`, `kit`, `missed` (no row), `own`
+  // locations, `levels` (replaced whole), `slowMs` per count saved. `items: "unlinked"`: counted
+  // before and switched off; `items: "never"`: no stock item was ever made.
+  if (req.method === "POST" && url.pathname === "/fake/stock") {
+    const { items, title, manage_inventory, allow_backorder, ...next } = JSON.parse(raw);
+    const variant = product.variants[0];
+    if (title) product.title = title; // someone else renames the product
+    if (manage_inventory !== undefined) variant.manage_inventory = manage_inventory;
+    if (allow_backorder !== undefined) variant.allow_backorder = allow_backorder;
+    stock = { ...stock, ...next };
+    // A bundle: two units of the one item make one sold.
+    if ("kit" in next) variant.inventory_items[0].required_quantity = next.kit ? 2 : 1;
+    if (items) {
+      stock.unlinked = items === "unlinked" ? variant.inventory_items : [];
+      if (items === "never") stock.levels = {};
+      variant.inventory_items = [];
+    }
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/gaps") {
@@ -906,6 +986,7 @@ const server = createServer(async (req, res) => {
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)
   if (madeAnswer) return send(res, ...madeAnswer);
   if (pricesRoute(req, url, body, res)) return;
+  if (await seoRoute(req, url, body, res)) return;
   if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
     if (req.method === "POST") {
       if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
@@ -922,6 +1003,8 @@ const server = createServer(async (req, res) => {
       for (const key of ["title", "description", "handle", "status"]) {
         if (key in body) product[key] = body[key];
       }
+      // Hide from Google (issue 2363): Medusa merges metadata keys.
+      if (body.metadata) product.metadata = { ...product.metadata, ...body.metadata };
       if (Array.isArray(body.categories)) {
         product.categories = body.categories.map(({ id }) => {
           const c = CATEGORIES.find((x) => x.id === id);
@@ -983,6 +1066,11 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/admin/product-categories") {
     return send(res, 200, { product_categories: CATEGORIES, count: CATEGORIES.length });
   }
+  if (stock.slowMs && req.method === "POST" && url.pathname.startsWith("/admin/inventory-items/")) {
+    await new Promise((r) => setTimeout(r, stock.slowMs));
+  }
+  const stockAnswer = stockRoutes(req.method, url, body);
+  if (stockAnswer) return send(res, stockAnswer[0], stockAnswer[1]);
   // Specifications (issue 2316).
   if (url.pathname === `/admin/products/${PRODUCT_ID}/attributes`) {
     if (req.method === "POST") {
@@ -1014,6 +1102,13 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === `/admin/products/${PRODUCT_ID}/content`) {
     return send(res, ...contentRoute(body));
   }
+  if (checksRoute(req, url, body, res)) return; // Data check banner (issue 2365)
+  // The activity card (issue 2364): the audit log, filtered to one record.
+  if (req.method === "GET" && url.pathname === "/admin/audit") {
+    if (!can("audit.view")) return send(res, 403, { type: "not_allowed", message: "Not allowed" });
+    const entries = url.searchParams.get("entity_id") === PRODUCT_ID ? AUDIT : [];
+    return send(res, 200, { entries, count: entries.length, limit: 20, offset: 0 });
+  }
   const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
   // A product id the fake does not hold, as Medusa: not found.
   if (other && other[1].endsWith("404")) return send(res, 404, { message: "not found" });
@@ -1024,6 +1119,106 @@ const server = createServer(async (req, res) => {
 
   send(res, 404, { message: "not found" });
 });
+
+/** The stock routes as the API answers them (backend lib/stock-by-location.ts, stock-edit-check.ts). */
+function stockRoutes(method, url, body) {
+  const variant = product.variants[0];
+  if (method === "GET" && url.pathname === "/admin/stock-by-location") {
+    if (!can("stock.view")) return [403, { message: "forbidden" }];
+    const asked = url.searchParams.get("product_id");
+    if (!asked) return [400, { message: "the card asks for one product" }];
+    const levels = stock.kit
+      ? Object.fromEntries(
+          Object.entries(stock.levels).map(([id, l]) => [
+            id,
+            { stocked: Math.floor(l.stocked / 2), reserved: Math.floor(l.reserved / 2) },
+          ]),
+        )
+      : stock.levels;
+    const free = LOCATIONS.filter((l) => l.sells && levels[l.id]).map(
+      (l) => levels[l.id].stocked - levels[l.id].reserved,
+    );
+    const best = Math.max(0, ...free);
+    const status = best >= 4 ? "in" : best > 0 ? "low" : "out";
+    const rows =
+      variant.manage_inventory && !stock.missed && asked === product.id
+        ? [
+            {
+              variant_id: variant.id,
+              product_id: product.id,
+              product_title: product.title,
+              variant_title: null,
+              sku: variant.sku,
+              inventory_item_id: stock.kit ? null : ITEM_ID,
+              levels,
+              available: free.reduce((a, b) => a + b, 0),
+              status,
+            },
+          ]
+        : [];
+    return [
+      200,
+      {
+        locations: LOCATIONS.map((l) => ({
+          ...l,
+          skus_in_stock: 0,
+          editable: can("stock.edit") && stock.own.includes(l.id),
+        })),
+        rows,
+        count: rows.length,
+        offset: 0,
+        limit: 100,
+        product_status: variant.manage_inventory ? status : "in",
+      },
+    ];
+  }
+  const level = url.pathname.match(
+    /^\/admin\/inventory-items\/(iitem_\w+)\/location-levels(?:\/(sloc_\w+))?$/,
+  );
+  if (method === "POST" && level) {
+    const location = level[2] ?? body.location_id;
+    if (!can("stock.edit") || !stock.own.includes(location)) {
+      return [403, { message: "forbidden" }];
+    }
+    const q = body.stocked_quantity;
+    if (!Number.isInteger(q) || q < 0 || q > 1_000_000) return [400, { message: "quantity" }];
+    if (level[2]) {
+      const now = stock.levels[location];
+      if (!now) return [404, { message: "no level" }];
+      if ("expected_quantity" in body && body.expected_quantity !== now.stocked) {
+        return [
+          409,
+          { message: `This stock changed while you were editing: it is now ${now.stocked}.` },
+        ];
+      }
+      now.stocked = q;
+      log.push(`audit stock.adjust ${location} ${q}`);
+      return [200, { inventory_item: { id: ITEM_ID } }];
+    }
+    // Medusa refuses a second number for one location.
+    if (stock.levels[location]) return [400, { message: "Inventory level already exists." }];
+    stock.levels = { ...stock.levels, [location]: { stocked: q, reserved: 0 } };
+    log.push(`audit inventory-items.location-levels ${location} ${q}`);
+    return [200, { inventory_item: { id: ITEM_ID } }];
+  }
+  const variantPath = `/admin/products/${product.id}/variants/${variant.id}`;
+  if (method === "POST" && url.pathname === variantPath) {
+    if (!can("catalogue.edit") || !can("stock.edit")) return [403, { message: "forbidden" }];
+    if ("manage_inventory" in body) variant.manage_inventory = body.manage_inventory;
+    // The items it was counted with come back with their numbers (backend lib/count-again.ts);
+    // else Medusa makes a new one, at no location.
+    if (body.manage_inventory === true && !variant.inventory_items.length) {
+      const before = stock.unlinked;
+      if (!before.length) stock.levels = {};
+      variant.inventory_items = before.length
+        ? before
+        : [{ inventory_item_id: ITEM_ID, required_quantity: 1 }];
+      stock.unlinked = [];
+    }
+    return [200, { product }];
+  }
+  return null;
+}
 
 // --- Prices of the product screen (issue 2314) ---
 // GET/POST /admin/variants/:id/pricing, POST …/shop-price and …/cost, with the server's rights:
@@ -1151,9 +1346,90 @@ function pricesRoute(req, url, body, res) {
   return false;
 }
 
+// --- Search appearance of the product screen (issue 2362) ---
+// POST /admin/products/:id/seo with the route table's rights; `/fake/seo {...}` sets metadata keys
+// (someone else's save, or a product that already has them).
+async function seoRoute(req, url, body, res) {
+  if (req.method === "POST" && url.pathname === "/fake/seo") {
+    product.metadata = { ...product.metadata, ...body };
+    touch();
+    send(res, 204);
+    return true;
+  }
+  // Advanced SEO (issue 2363): the canonical check and the rule for Hide from Google.
+  if (req.method === "GET" && url.pathname === "/admin/seo/canonical-check") {
+    const path = url.searchParams.get("path") ?? "";
+    // Product and category pages of the shop (a category's handle: its name in small letters).
+    const known = new Set([
+      ...products.map((p) => `/${p.handle}`),
+      ...CATEGORIES.map((c) => `/${c.name.toLowerCase()}`),
+    ]);
+    const problem =
+      path === "/hidden-page"
+        ? "noindex"
+        : path === "/old-page"
+          ? "redirected"
+          : known.has(path)
+            ? null
+            : "missing";
+    send(res, 200, { problem });
+    return true;
+  }
+  if (
+    req.method === "POST" &&
+    url.pathname === `/admin/products/${PRODUCT_ID}` &&
+    body.metadata &&
+    "seo_noindex" in body.metadata &&
+    !(can("catalogue.edit") || (can("catalogue.edit_content") && can("content.publish")))
+  ) {
+    refused(res, ["catalogue.edit"]);
+    return true;
+  }
+  if (req.method !== "POST" || url.pathname !== `/admin/products/${PRODUCT_ID}/seo`) return false;
+  if (!can("catalogue.edit") && !can("catalogue.edit_content")) {
+    refused(res, ["catalogue.edit_content"]);
+    return true;
+  }
+  const og = body.og_image;
+  if (typeof og === "string" && og && !/^(https:\/\/|\/(?![/\\]))\S+$/.test(og)) {
+    send(res, 400, { type: "invalid_data", message: "og_image" });
+    return true;
+  }
+  if (typeof body.canonical_url === "string" && /^https?:/.test(body.canonical_url)) {
+    // As sameSiteCanonical: a link to another site is refused, one of this shop saved as its path.
+    const u = new URL(body.canonical_url);
+    if (u.hostname !== "shop.example") {
+      send(res, 400, { type: "invalid_data", message: "canonical_url" });
+      return true;
+    }
+    body.canonical_url = u.pathname;
+  }
+  if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+  // As the server: text is stored with its spaces tidied, and "" removes the key.
+  const next = { ...product.metadata };
+  for (const [key, value] of Object.entries(body)) {
+    const v =
+      typeof value === "string" && key.startsWith("seo_")
+        ? value.replace(/\s+/g, " ").trim()
+        : key === "gtin" && typeof value === "string"
+          ? value.replace(/[\s-]/g, "")
+          : value;
+    if (v === "") delete next[key];
+    else next[key] = v;
+  }
+  product.metadata = next;
+  touch();
+  send(res, 200, { seo: body });
+  return true;
+}
+
 // --- Product content (issue 2371): POST /admin/products/:id/content ---
 // Only the keys sent change; "" clears one. The warranty terms need `catalogue.edit`.
 const CONTENT_MAX = { title_bn: 200, description_bn: 10000, summary_bn: 600 };
+/** Approximately content-rules.ts `fitsChars`: code units, or graphemes within 4 units each (without its hasanta join). */
+const fitsChars = (text, max) =>
+  text.length <= max ||
+  (text.length <= max * 4 && [...new Intl.Segmenter().segment(text)].length <= max);
 function contentRoute(body) {
   const warranty = "warranty_text" in body || "warranty_text_bn" in body;
   const mayWrite = warranty
@@ -1164,7 +1440,7 @@ function contentRoute(body) {
   for (const [key, value] of Object.entries(body)) {
     if (typeof value !== "string") return [400, { type: "invalid_data", message: key }];
     const text = value.trim();
-    if (key in CONTENT_MAX && [...text].length > CONTENT_MAX[key]) {
+    if (key in CONTENT_MAX && !fitsChars(text, CONTENT_MAX[key])) {
       return [400, { type: "invalid_data", message: `${key}: too long` }];
     }
     if (text) meta[key] = text;
@@ -1174,5 +1450,118 @@ function contentRoute(body) {
   touch();
   return [200, { content: body }];
 }
+
+// --- Data check banner (issue 2365): GET /admin/product-checks, POST …/check and …/resolve ---
+// `/fake/check {check?, twins?}` sets the fixed product's check and its possible duplicates.
+let productCheck = null;
+let twins = [];
+function resetChecks() {
+  productCheck = null;
+  twins = [];
+}
+const REASONS = ["product_unclear", "unit_unclear", "no_price", "duplicate", "other"];
+
+function checksRoute(req, url, body, res) {
+  if (req.method === "POST" && url.pathname === "/fake/check") {
+    if ("check" in body) productCheck = body.check;
+    if ("twins" in body) twins = body.twins;
+    send(res, 204);
+    return true;
+  }
+  // The fixed product's status, as if it had been published before.
+  if (req.method === "POST" && url.pathname === "/fake/product/status") {
+    product.status = body.status;
+    send(res, 204);
+    return true;
+  }
+  if (req.method === "GET" && url.pathname === "/admin/product-checks") {
+    if (!can("catalogue.view")) return (refused(res, ["catalogue.view"]), true);
+    const mine = url.searchParams.get("product_id") === PRODUCT_ID;
+    send(res, 200, { check: mine ? productCheck : null, twins: mine ? twins : [] });
+    return true;
+  }
+  const flag = url.pathname === `/admin/products/${PRODUCT_ID}/check`;
+  const resolve = url.pathname === `/admin/products/${PRODUCT_ID}/check/resolve`;
+  if (req.method !== "POST" || !(flag || resolve)) return false;
+  // The route table: the draft needs catalogue.edit; the rest a content or catalogue right.
+  const mayWrite =
+    flag && body.draft === true
+      ? can("catalogue.edit")
+      : can("catalogue.edit") || can("catalogue.edit_content");
+  if (!mayWrite) return (refused(res, ["catalogue.edit"]), true);
+  if (resolve) {
+    if (productCheck?.status !== "open")
+      return (send(res, 404, { message: "No open check" }), true);
+    productCheck = { ...productCheck, status: "checked", checked_at: new Date().toISOString() };
+    send(res, 200, { check: productCheck });
+    return true;
+  }
+  const reasons = Array.isArray(body.reasons) ? body.reasons : [];
+  if (!reasons.length || !reasons.every((r) => REASONS.includes(r))) {
+    send(res, 400, { type: "invalid_data", message: "Pick at least one reason." });
+    return true;
+  }
+  if (typeof body.note === "string" && body.note.trim().length > 500) {
+    send(res, 400, { type: "invalid_data", message: "The note is too long." });
+    return true;
+  }
+  productCheck = {
+    product_id: PRODUCT_ID,
+    reasons,
+    note: body.note ?? null,
+    status: "open",
+    flagged_by: "user_1",
+    flagged_at: new Date().toISOString(),
+    checked_by: null,
+    checked_at: null,
+  };
+  if (body.draft === true) {
+    product.status = "draft";
+    touch();
+  }
+  send(res, 200, { check: productCheck });
+  return true;
+}
+// --- Activity (issue 2364): the fixed product's audit entries, newest first ---
+const audit = (n, action, actor, at, before, after) => ({
+  id: `audit_01JG3Z8Q4W5E6R7T8Y9W0V1E0${n}`,
+  actor_user_id: actor ? `user_${n}` : null,
+  actor_email: actor?.email ?? null,
+  actor_role: actor?.role ?? null,
+  breakglass: false,
+  action,
+  entity_type: action.startsWith("products.") ? "products" : "product",
+  entity_id: PRODUCT_ID,
+  before,
+  after,
+  created_at: at,
+});
+const AUDIT = [
+  audit(
+    4,
+    "product.check.flag",
+    { email: "writer@example.com", role: "writer" },
+    "2026-12-31T04:30:00.000Z",
+    null,
+    { reasons: ["unit_unclear"], note: "Is it one camera or a pair?" },
+  ),
+  audit(
+    3,
+    "product.content.update",
+    { email: "writer@example.com", role: "writer" },
+    "2026-12-30T12:15:00.000Z",
+    { title_bn: null },
+    { title_bn: "ডোম ক্যামেরা 4MP" },
+  ),
+  audit(
+    2,
+    "products.update",
+    { email: "manager@example.com", role: "manager" },
+    "2026-12-30T10:00:00.000Z",
+    { title: "Dome Cam 4MP", metadata: { warranty: 6 } },
+    { title: "Dome Camera 4MP", metadata: { warranty: 12 } },
+  ),
+  audit(1, "products.create", null, "2026-12-29T08:00:00.000Z", null, null),
+];
 
 server.listen(port, "127.0.0.1");

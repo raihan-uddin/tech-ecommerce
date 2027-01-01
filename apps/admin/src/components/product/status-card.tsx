@@ -2,7 +2,7 @@
 
 import { Button, Modal, Radio } from "@technova/ui";
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { PRODUCT } from "../../lib/messages.ts";
 import { gapsOf, OVERVIEW_Q_MAX, SECTION, statusOf, type Gap } from "../../lib/product.ts";
@@ -39,6 +39,26 @@ export function StatusCard() {
       return true;
     },
   });
+
+  // Another write on this screen changed the status (a data check flag that also takes it off
+  // the website, #2365): follow it. A pick made here stays picked, unless it is what the product
+  // now has. This card's own save moves `saved` itself first, so it is not taken for another's.
+  const current = statusOf(product.status);
+  const [seen, setSeen] = useState<Status>(current);
+  const [synced, setSynced] = useState(0);
+  if (current !== seen && !mutation.isPending) {
+    setSeen(current);
+    if (current !== saved) {
+      setSaved(current);
+      if (value === saved) setValue(current);
+      setSynced((n) => n + 1);
+    }
+  }
+  // "Saved" was about this card's last save, which another write has since replaced.
+  const { reset } = mutation;
+  useEffect(() => {
+    if (synced) reset();
+  }, [synced, reset]);
 
   function pick(next: Status) {
     setValue(next);

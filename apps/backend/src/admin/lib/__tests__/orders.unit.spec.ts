@@ -1,7 +1,9 @@
+import { QueryClient } from "@tanstack/react-query";
 import {
   dhakaToday,
   etaText,
   milestones,
+  orderCardKey,
   timelineClosed,
   callBy,
   cashChange,
@@ -12,6 +14,7 @@ import {
   COURIER_STATUS,
   courierName,
   courierStatus,
+  sandboxNumber,
   courierToSave,
   defaultCourier,
   earlierParcel,
@@ -230,6 +233,7 @@ describe("cashChange (issue 1845)", () => {
     owed,
     record: { kind, amount },
     waiting: false,
+    on_its_way: false,
     give_up: null,
   });
   it("no change of the total after the parcel left: the usual texts", () => {
@@ -303,6 +307,16 @@ describe("courier API booking (order page)", () => {
         metadata: { courier_booking: { status: "in_transit", raw_status: "In_Transit" } },
       }),
     ).toEqual({ label: COURIER_STATUS.in_transit, raw: "In_Transit" });
+  });
+  it("shows nothing of a booking that was cancelled before the parcel left by hand (issue 1925)", () => {
+    const at = "2026-12-20T05:00:00.000Z";
+    const booking = { status: "cancelled", status_at: at, sandbox: true, tracking_number: "T1" };
+    const f = { id: "f1", metadata: { courier: "Sundarban Courier", courier_booking: booking } };
+    const left = { ...f, shipped_at: "2026-12-21T05:00:00.000Z" };
+    expect([courierStatus(left), sandboxNumber(left)]).toEqual([null, null]);
+    const before = { ...f, shipped_at: "2026-12-19T05:00:00.000Z" };
+    expect(courierStatus(before)).toMatchObject({ label: COURIER_STATUS.cancelled });
+    expect(sandboxNumber(before)).toBe("T1");
   });
 });
 
@@ -387,5 +401,27 @@ describe("earlierParcel: a cancelled parcel the courier may still hold", () => {
     ["not cancelled here", f({ ...booked("packed"), canceled_at: null }), null],
   ])("%s", (_name, one, expected) => {
     expect(earlierParcel([one])).toBe(expected);
+  });
+});
+
+describe("query keys of our cards on the order page (issue 2090)", () => {
+  it("Medusa's own order buttons make our cards load again; another order's page does not", () => {
+    const qc = new QueryClient();
+    const key = orderCardKey("order_1", "helper");
+    const stale = () => qc.getQueryState(key)?.isInvalidated;
+    // Medusa's dashboard does not export its keys, so these are copied: an upgrade that changes
+    // them fails e2e/admin/tests/changes/order-cards.spec.ts, not this test.
+    // What the dashboard refreshes: parcels all of "orders"; payments, edits, returns, claims and
+    // exchanges every order's details; a cancelled order its own.
+    for (const refreshed of [["orders"], ["orders", "detail"], ["orders", "detail", "order_1"]]) {
+      qc.setQueryData(key, {});
+      expect(stale()).toBe(false);
+      void qc.invalidateQueries({ queryKey: refreshed });
+      expect(stale()).toBe(true);
+    }
+    qc.setQueryData(key, {});
+    void qc.invalidateQueries({ queryKey: ["orders", "detail", "order_2"] });
+    expect(stale()).toBe(false);
+    qc.clear();
   });
 });

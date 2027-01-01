@@ -1,3 +1,5 @@
+import { OLD_ADMIN, SHELL } from "./messages.ts";
+
 export type RailItem = {
   id: string;
   label: string;
@@ -7,6 +9,13 @@ export type RailItem = {
   external?: boolean;
   /** Shown only to a role with all these rights (the screen asks again; the API decides). */
   permissions?: readonly string[];
+  /**
+   * No screen here yet: the Medusa admin page that does the job (`/orders` → admin.<domain>/app/
+   * orders). The rail opens it in a new tab (issue 384, "fallback link").
+   */
+  old?: string;
+  /** Set by `withFallbacks`: this link opens the old admin. */
+  oldAdmin?: boolean;
 };
 
 /**
@@ -18,7 +27,14 @@ export type RailItem = {
  */
 export const RAIL: readonly RailItem[] = [
   { id: "home", label: "Home", href: "/" },
-  { id: "orders", label: "Orders", href: "/orders", menu: "/orders" },
+  // The old admin's daily order list (as on Home), hidden with it (issue 384 review).
+  {
+    id: "orders",
+    label: "Orders",
+    href: "/orders",
+    menu: "/order-queue",
+    old: "/order-queue",
+  },
   { id: "catalogue", label: "Catalogue", href: "/catalogue", menu: "/products" },
   {
     id: "prices",
@@ -27,14 +43,38 @@ export const RAIL: readonly RailItem[] = [
     menu: "/products",
     permissions: ["prices.view", "catalogue.view"],
   },
-  { id: "promotions", label: "Promotions", href: "/promotions", menu: "/promotions" },
+  {
+    id: "promotions",
+    label: "Promotions",
+    href: "/promotions",
+    menu: "/promotions",
+    old: "/promotions",
+  },
   { id: "automations", label: "Automations", href: "/automations" },
   { id: "site-editor", label: "Site editor", href: "/site-editor" },
-  { id: "seo", label: "SEO & growth", href: "/seo", menu: "/seo" },
-  { id: "customers", label: "Customers", href: "/customers", menu: "/customers" },
+  { id: "seo", label: "SEO & growth", href: "/seo", menu: "/seo", old: "/seo" },
+  {
+    id: "customers",
+    label: "Customers",
+    href: "/customers",
+    menu: "/customers",
+    old: "/customers",
+  },
   { id: "insights", label: "Insights", href: "/insights" },
-  { id: "apps", label: "Apps", href: "/apps" },
-  { id: "settings", label: "Settings", href: "/settings", menu: "/settings/store" },
+  {
+    id: "apps",
+    label: "Apps",
+    href: "/apps",
+    menu: "/settings/business",
+    old: "/settings/business",
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    href: "/settings",
+    menu: "/settings/store",
+    old: "/settings",
+  },
 ];
 
 export function visibleRail(
@@ -59,8 +99,134 @@ export function currentItem(items: readonly RailItem[], path: string): string | 
   return hits.sort((a, b) => b.href.length - a.href.length)[0]?.id ?? null;
 }
 
+/**
+ * A page of the Medusa admin, which stays at admin.<domain> during the switch-over (issue 384), or
+ * null without a valid host. `path` is the admin's own path, such as `/orders`.
+ */
+export function oldAdminPage(storeHost: string, path: string): string | null {
+  if (!/^[a-z0-9.-]+$/.test(storeHost) || storeHost.includes("..")) return null;
+  return `https://admin.${storeHost}/app${path}`;
+}
+
+/**
+ * The rail with each item that has no screen here pointing at its old-admin page, in a new tab.
+ * Without a valid host the item keeps its own page, which says where the job is done.
+ */
+export function withFallbacks(items: readonly RailItem[], storeHost: string): RailItem[] {
+  return items.map((item) => {
+    const href = item.old ? oldAdminPage(storeHost, item.old) : null;
+    return href ? { ...item, href, external: true, oldAdmin: true } : item;
+  });
+}
+
 /** Payload's admin is served on admin.<domain> only (infra/caddy/Caddyfile), never on the shop's address. */
 export function siteEditorHref(storeHost: string): string | null {
   if (!/^[a-z0-9.-]+$/.test(storeHost)) return null;
   return `https://admin.${storeHost}/cms`;
+}
+
+/** A ⌘K entry that opens a page: a rail item, a sub-page or an action (issue 2360). */
+export type PaletteEntry = {
+  id: string;
+  label: string;
+  href: string;
+  /** Where it lives, shown beside the label ("Catalogue"). */
+  section?: string;
+  kind: "page" | "action";
+  external?: boolean;
+  /** The rail icon it uses. */
+  icon: string;
+};
+
+type Extra = Omit<PaletteEntry, "kind"> & {
+  kind: PaletteEntry["kind"];
+  /** The rail item it belongs to: hidden with it. */
+  parent: string;
+  requires: readonly string[];
+};
+
+/** Sub-pages and actions. Each needs every right in `requires`; the API still decides. */
+const A = SHELL.palette.actions;
+
+const EXTRAS: readonly Extra[] = [
+  {
+    id: "products",
+    label: A.products,
+    href: "/catalogue",
+    section: A.catalogue,
+    kind: "page",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.view"],
+  },
+  {
+    id: "new-product",
+    label: A.newProduct,
+    href: "/catalogue/products/new",
+    section: A.catalogue,
+    kind: "action",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.edit", "prices.edit"],
+  },
+  {
+    id: "no-price",
+    label: A.noPrice,
+    href: "/catalogue?noprice=1",
+    section: A.catalogue,
+    kind: "action",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.view"],
+  },
+  {
+    id: "drafts",
+    label: A.drafts,
+    href: "/catalogue?tab=draft",
+    section: A.catalogue,
+    kind: "action",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.view"],
+  },
+  {
+    id: "out-of-stock",
+    label: A.outOfStock,
+    href: "/catalogue?tab=out_of_stock",
+    section: A.catalogue,
+    kind: "action",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.view", "stock.view"],
+  },
+];
+
+/** What ⌘K offers: the visible rail, then the sub-pages and actions the role's rights allow. */
+export function paletteEntries(
+  rail: readonly RailItem[],
+  permissions: readonly string[],
+): PaletteEntry[] {
+  const has = new Set(permissions);
+  const shown = new Set(rail.map((item) => item.id));
+  return [
+    ...rail.map((item): PaletteEntry => ({
+      id: item.id,
+      label: item.label,
+      href: item.href,
+      kind: "page",
+      icon: item.id,
+      ...(item.external ? { external: true } : {}),
+      ...(item.oldAdmin ? { section: OLD_ADMIN.section } : {}),
+    })),
+    ...EXTRAS.filter((e) => shown.has(e.parent) && e.requires.every((r) => has.has(r))).map(
+      (e): PaletteEntry => ({
+        id: e.id,
+        label: e.label,
+        href: e.href,
+        kind: e.kind,
+        icon: e.icon,
+        ...(e.section ? { section: e.section } : {}),
+      }),
+    ),
+  ];
 }

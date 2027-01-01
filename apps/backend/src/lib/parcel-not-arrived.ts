@@ -7,14 +7,15 @@ import {
 } from "@medusajs/framework/utils";
 import { stockChanged } from "../workflows/stock/stock-changed";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "./audit/record";
-import { openWhatIsOwed, readCash } from "./cash-payment";
+import { cashOutBefore, openWhatIsOwed, readCash, wentDown } from "./cash-payment";
 import {
   activeProvider,
   bookingOf,
   bookingUnderWay,
-  cashMayBeOut,
+  saysLost,
   type FulfilmentRow,
 } from "./courier-api/booking";
+import { JOB_ALERT } from "./job-alerts";
 import {
   LOCATION_GONE,
   LOCATION_UNKNOWN,
@@ -135,8 +136,7 @@ async function reserve(
 async function courierStillBrings(container: MedusaContainer, f: Pick<FulfilmentRow, "metadata">) {
   const booking = bookingOf(f);
   if (!booking || ["returning", "returned", "cancelled"].includes(booking.status)) return false;
-  // No courier's status list has "lost": it stays in the courier's own words.
-  if (/lost|damage|missing/i.test(booking.raw_status ?? "")) return false;
+  if (saysLost(booking.raw_status)) return false;
   return !!(await activeProvider(container, booking.courier));
 }
 
@@ -163,19 +163,35 @@ export async function closeNotArrived(container: MedusaContainer, input: Input) 
   return closed;
 }
 
+/** The owner gets this line by email (infra/scripts/log-alerts.sh): the record id only. */
+export const notLowered = (orderId: string) =>
+  `${JOB_ALERT} cash payment not lowered after a parcel was closed or cancelled: ids=${orderId}`;
+
 /**
- * The order's total may have gone down while the parcel was out with more to collect. That amount
- * stayed open; now the next parcel collects what is owed. Not while another parcel is out with cash
- * or brought it: then staff say what came in. Never throws: the parcel is closed by now.
+ * After a parcel was closed, or its booking cancelled at the courier: the order's total may have gone
+ * down while it was out with more to collect. That amount stayed open; now the next parcel collects what
+ * is owed. Not while another parcel is out with cash, or brought cash that is not recorded yet: then staff
+ * say what came in. Is the amount still too high after it (our records or an online payment are not clear,
+ * or an error), then the owner gets an email. The caller holds the order's lock. Never throws: the
+ * change before it is saved by now.
  */
-async function openWhatNextParcelCollects(container: MedusaContainer, { order_id, actor }: Input) {
+export async function openWhatNextParcelCollects(
+  container: MedusaContainer,
+  { order_id, actor }: Pick<Input, "order_id" | "actor">,
+) {
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   try {
     const cash = await readCash(container, order_id);
-    if (cash && !cashMayBeOut(cash.order)) await openWhatIsOwed(container, order_id, actor);
+    if (!cash) return;
+    const out = cashOutBefore(cash);
+    if (out) return;
+    if (out === 0) await openWhatIsOwed(container, order_id, actor);
+    const after = await readCash(container, order_id);
+    if (after && wentDown(after)) logger.error(notLowered(order_id));
   } catch (err) {
-    container
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .error(`[not-arrived] cash of ${order_id} not looked at: ${(err as Error).message}`);
+    logger.error(notLowered(order_id));
+    // The name only: a database error can hold the values of the query.
+    logger.error(`[not-arrived] cash of ${order_id} not looked at: ${(err as Error).name}`);
   }
 }
 

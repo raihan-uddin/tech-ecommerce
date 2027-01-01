@@ -58,6 +58,36 @@ describe("cash out with a parcel (issue 1845)", () => {
     }
   });
 
+  it("booked with 0, cancelled, booked again without an answer: it may be out with cash (issue 1925)", () => {
+    const again = (over: Partial<FulfilmentRow> = {}) =>
+      sent("ful_1", 0, {
+        shipped_at: null,
+        metadata: {
+          cod_amount: 0,
+          courier_booking: {
+            courier: "pathao",
+            consignment_id: "C1",
+            status: "cancelled",
+            status_at: T,
+          },
+          courier_booking_pending: { courier: "pathao", reference: "42", at: T },
+        },
+        ...over,
+      });
+    expect(cashMayBeOut(order(again()))).toBe(true);
+    expect(cashMayBeOut(order(again({ canceled_at: T })))).toBe(true);
+    // The answer comes, with the amount of now: it is the same cash.
+    const answered = order(
+      sent("ful_1", 10080, {
+        metadata: {
+          cod_amount: 10080,
+          courier_booking: { courier: "pathao", consignment_id: "C2", status: "packed" },
+        },
+      }),
+    );
+    expect(cashOut(answered, pay(15080, order(again())))).toBe(10080);
+  });
+
   it("the booking was cancelled before the parcel left by hand: it says nothing about its cash", () => {
     const S = "2026-12-24T08:00:00.000Z";
     const booked = (status: string, cod: number, over: Partial<FulfilmentRow> = {}, id = "C1") =>

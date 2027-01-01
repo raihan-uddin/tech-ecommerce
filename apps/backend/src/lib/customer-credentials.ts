@@ -13,6 +13,8 @@ import {
   PASSWORD_MAX,
   PASSWORD_MIN,
   PHONEPASS,
+  RESET_UNFINISHED,
+  WRONG_CREDENTIALS,
   isStrongPassword,
 } from "../modules/auth-phonepass/policy";
 import { hashPhonepassPassword } from "../modules/auth-phonepass/service";
@@ -33,6 +35,7 @@ import {
   renderEmailRecovery,
 } from "./email/templates";
 import { notifyLoginRemoved } from "./google-connect-grant";
+import { JOB_ALERT } from "./job-alerts";
 import { hit, unhit } from "./rate-limit";
 import { forgetRevocation, SESSIONS_REVOKED_AT } from "./session-revocation";
 
@@ -43,7 +46,8 @@ import { forgetRevocation, SESSIONS_REVOKED_AT } from "./session-revocation";
  *   none: 409 `no_password`.
  * - A password change signs the customer out everywhere else: every login of the customer gets
  *   `sessions_revoked_at` (lib/session-revocation.ts refuses older tokens), and the caller gets a
- *   fresh token so this browser stays signed in.
+ *   fresh token so this browser stays signed in. It also removes a Google login that does not
+ *   belong to the account's email, as a reset does (`endOtherSignIns`).
  * - An email change sends a random single-use link (30 minutes) to the new address and a notice to
  *   the old one. Only the link's SHA-256 is stored (`email_change_token`); a new request replaces
  *   the pending one. Confirming consumes it in one conditional update, changes the email, signs
@@ -187,7 +191,9 @@ async function passwordHash(db: Trx, providerIdentityId: string, lock = false) {
 /** Every login of the customer: auth identity and provider identity ids, provider, entity id. */
 async function loginsOf(db: Trx, customerId: string) {
   const { rows } = await db.raw(
-    `select a.id as auth_identity_id, p.id as provider_identity_id, p.provider, p.entity_id
+    `select a.id as auth_identity_id, p.id as provider_identity_id, p.provider, p.entity_id,
+            coalesce(p.provider_metadata->>'${RESET_UNFINISHED}' = 'true', false) as reset_unfinished,
+            p.provider_metadata->>'${SESSIONS_REVOKED_AT}' as revoked_at
        from auth_identity a join provider_identity p on p.auth_identity_id = a.id
       where a.app_metadata->>'customer_id' = ? and a.deleted_at is null and p.deleted_at is null`,
     [customerId],
@@ -197,8 +203,14 @@ async function loginsOf(db: Trx, customerId: string) {
     provider_identity_id: string;
     provider: string;
     entity_id: string;
+    reset_unfinished: boolean;
+    revoked_at: string | null;
   }[];
 }
+
+/** The latest sign-out stamp of these logins (ms), 0 without one. */
+const lastStamp = (logins: { revoked_at: string | null }[]) =>
+  Math.max(0, ...logins.map((l) => Date.parse(l.revoked_at ?? "") || 0));
 
 /** The number the customer signs in with ("01XXXXXXXXX"), or undefined without a password login. */
 export async function loginPhoneOfCustomer(scope: MedusaContainer, customerId: string) {
@@ -257,6 +269,21 @@ async function verifyCurrentPassword(scope: MedusaContainer, phone: string, pass
 }
 
 /**
+ * Before something is saved on the strength of a password check: the password that was checked is
+ * still the account's (else 401). The customer's row is locked first, as everywhere, then the
+ * login.
+ */
+async function lockCheckedPassword(
+  trx: Trx,
+  customerId: string,
+  providerIdentityId: string,
+  checkedHash: string | undefined,
+) {
+  await trx.raw(`select 1 from customer where id = ? for update`, [customerId]);
+  if ((await passwordHash(trx, providerIdentityId, true)) !== checkedHash) throw wrongPassword();
+}
+
+/**
  * Re-authentication for a sensitive change (issue 1557): the customer's current password, or 409
  * `no_password` / 401 `wrong_password`.
  */
@@ -269,10 +296,14 @@ export async function checkCurrentPassword(
   await verifyCurrentPassword(scope, login.entity_id, password);
 }
 
-/** Stamps every login of the customer: tokens issued before `at` stop working. */
-async function signOutEverywhere(trx: Trx, customerId: string, at: string) {
+/**
+ * Stamps every login of the customer: tokens issued before `stamp` stop working. The caller holds
+ * the customer's row, so the time is taken after any wait for it; it never moves back.
+ */
+async function signOutEverywhere(trx: Trx, customerId: string) {
   const logins = await loginsOf(trx, customerId);
-  if (!logins.length) return [];
+  const stamp = Math.max(revocationStamp(), lastStamp(logins));
+  const at = new Date(stamp).toISOString();
   await trx.raw(
     `update provider_identity
         set provider_metadata = coalesce(provider_metadata, '{}'::jsonb) || ?::jsonb,
@@ -280,7 +311,13 @@ async function signOutEverywhere(trx: Trx, customerId: string, at: string) {
       where id = any(?)`,
     [JSON.stringify({ [SESSIONS_REVOKED_AT]: at }), logins.map((l) => l.provider_identity_id)],
   );
-  return [...new Set(logins.map((l) => l.auth_identity_id))];
+  return { ids: [...new Set(logins.map((l) => l.auth_identity_id))], stamp, at };
+}
+
+/** Deletes these logins in the caller's transaction. */
+async function deleteLogins(trx: Trx, ids: string[]) {
+  await trx.raw(`delete from provider_identity where auth_identity_id = any(?)`, [ids]);
+  await trx.raw(`delete from auth_identity where id = any(?)`, [ids]);
 }
 
 /** The customer's unused email-change link stops working. */
@@ -290,62 +327,124 @@ const dropPendingEmailChange = (trx: Trx, customerId: string) =>
   ]);
 
 /**
- * Deletes the customer's Google logins whose verified address is not `email`, and says whether
- * there were any. Only for a customer with a password login: that one stays.
+ * Deletes the customer's Google logins whose verified address is not `email` and returns their
+ * ids. Only for a customer with a password login: that one stays, also when it has Google on the
+ * same auth identity.
  */
-async function removeOtherGoogleLogins(trx: Trx, customerId: string, email: string | null) {
+async function removeOtherGoogleLogins(
+  trx: Trx,
+  customerId: string,
+  email: string | null,
+  reason: EndReason,
+) {
   const { rows } = await trx.raw(
     `select a.id
        from auth_identity a join provider_identity p on p.auth_identity_id = a.id
       where a.app_metadata->>'customer_id' = ? and p.provider = ?
         and a.deleted_at is null and p.deleted_at is null
         and (lower(trim(p.user_metadata->>'email')) = ?
-             and p.user_metadata->>'email_verified' = 'true') is not true`,
-    [customerId, GOOGLE, email],
+             and p.user_metadata->>'email_verified' = 'true') is not true
+        and not exists (select 1 from provider_identity own
+                         where own.auth_identity_id = a.id and own.provider = ?
+                           and own.deleted_at is null)`,
+    [customerId, GOOGLE, email, PHONEPASS],
   );
-  if (!rows.length) return false;
-  const ids = rows.map((row) => row.id);
-  await trx.raw(`delete from provider_identity where auth_identity_id = any(?)`, [ids]);
-  await trx.raw(`delete from auth_identity where id = any(?)`, [ids]);
+  if (!rows.length) return [];
+  const ids = rows.map((row) => row.id as string);
+  await deleteLogins(trx, ids);
   await recordAuditInTransaction(trx, {
     actor: PRIVACY_CUSTOMER_ACTOR,
     action: "customer.google_disconnected",
     entity_type: "customer",
     entity_id: customerId,
-    after: { provider: GOOGLE, reason: "password_reset" },
+    after: { provider: GOOGLE, reason },
   });
-  return true;
+  return ids;
+}
+
+type EndReason = "password_reset" | "password_change";
+
+/**
+ * What a new password brings with it, after a reset and after a change alike: every login of the
+ * customer (phone and Google) is signed out, a pending email change ends, and a Google login
+ * that does not belong to the account's email is removed. Tell the customer when `removed` is
+ * not empty (`notifyLoginRemoved`).
+ */
+async function endOtherSignIns(trx: Trx, customerId: string, reason: EndReason) {
+  // The customer's row first, as connecting Google and confirming an email change do.
+  const { rows } = await trx.raw(
+    `select lower(trim(email)) as email from customer where id = ? for update`,
+    [customerId],
+  );
+  const { ids, stamp, at } = await signOutEverywhere(trx, customerId);
+  await dropPendingEmailChange(trx, customerId);
+  const email = (rows[0]?.email as string | null | undefined) ?? null;
+  const removed = await removeOtherGoogleLogins(trx, customerId, email, reason);
+  await trx.raw(
+    `update provider_identity set provider_metadata = provider_metadata - ?::text
+      where provider = ? and auth_identity_id = any(?)`,
+    [RESET_UNFINISHED, PHONEPASS, ids],
+  );
+  return { ids, removed, stamp, at };
 }
 
 /**
- * After a forgot-password reset: signs the customer out on every device and every login (phone
- * and Google; issue 1557), ends a pending email change, and removes a Google login that does not
- * belong to the account's email. The customer is told by email when one was removed. Nobody gets
- * a fresh token: the reset page sends the customer to sign in again.
+ * The work after a forgot-password reset (issue 1557), tried twice. Returns the sign-out stamp.
+ * Nobody gets a fresh token from a reset: its page sends the customer to sign in again. With
+ * `ifUnfinished`, work that another request did meanwhile is not done again.
  */
-async function finishPasswordReset(scope: MedusaContainer, customerId: string) {
-  const at = new Date(revocationStamp()).toISOString();
-  const done = await pgOf(scope).transaction(async (trx) => {
-    // The customer's row first, as connecting Google and confirming an email change do.
-    const { rows } = await trx.raw(
-      `select lower(trim(email)) as email from customer where id = ? for update`,
-      [customerId],
-    );
-    const ids = await signOutEverywhere(trx, customerId, at);
-    await dropPendingEmailChange(trx, customerId);
-    const email = (rows[0]?.email as string | null | undefined) ?? null;
-    return { ids, removed: await removeOtherGoogleLogins(trx, customerId, email) };
-  });
-  forgetRevocation(done.ids);
-  if (done.removed) void notifyLoginRemoved(scope, customerId); // the answer does not wait for it
+async function finishPasswordReset(
+  scope: MedusaContainer,
+  customerId: string,
+  ifUnfinished = false,
+) {
+  const attempt = async () => {
+    const done = await pgOf(scope).transaction(async (trx) => {
+      if (ifUnfinished) {
+        await trx.raw(`select 1 from customer where id = ? for update`, [customerId]);
+        const logins = await loginsOf(trx, customerId);
+        if (!logins.some((l) => l.reset_unfinished)) {
+          return { ids: [], removed: [], stamp: lastStamp(logins) };
+        }
+      }
+      return endOtherSignIns(trx, customerId, "password_reset");
+    });
+    forgetRevocation(done.ids);
+    if (done.removed.length) void notifyLoginRemoved(scope, customerId); // nothing waits for it
+    return done.stamp;
+  };
+  return attempt().catch(attempt);
+}
+
+/**
+ * The 500 of a reset whose work failed. Its `code` tells the shop to offer a new link. While the
+ * cause lasts the customer cannot sign in with the password, so the log line is an alert. It holds
+ * the id only; the reason is on a line of its own, as the error's code or name.
+ */
+function resetUnfinished(
+  scope: MedusaContainer,
+  res: MedusaResponse,
+  err: Error & { code?: string },
+  customerId?: string,
+) {
+  const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
+  logger.error(`${JOB_ALERT} phonepass reset not finished: ids=${customerId ?? "none"}`);
+  logger.warn(`phonepass reset not finished, reason: ${err.code ?? err.name}`);
+  res.status(500);
+  return {
+    type: "unexpected_state",
+    code: RESET_UNFINISHED,
+    message: "The password reset could not be finished. Ask for a new link and try again.",
+  };
 }
 
 /**
  * Middleware on core's POST /auth/customer/phonepass/update (forgot-password reset; issue 1557).
  * Core stamps only the phone login, so a session under the customer's Google login survived a
- * reset. When the reset succeeds, `finishPasswordReset` runs before the answer goes out, twice if
- * needed. If it fails both times the answer is 500: the customer asks for a new link, and that
- * reset runs it again. Core's `validateToken` puts the customer on `req.auth_context`.
+ * reset. When the reset succeeds, `finishPasswordReset` runs before the answer goes out. If it
+ * fails the answer is 500: the customer asks for a new link, and that reset runs it again, or the
+ * next sign-in with the password does (`finishResetAtSignIn`). Core's `validateToken` puts the
+ * customer on `req.auth_context`.
  */
 export function finishAfterReset(
   req: MedusaRequest,
@@ -356,22 +455,53 @@ export function finishAfterReset(
   res.json = (body: unknown) => {
     const customerId = (req as AuthenticatedMedusaRequest).auth_context?.actor_id;
     if (res.statusCode !== 200 || !customerId) return json(body);
-    const finish = () => finishPasswordReset(req.scope, customerId);
-    void finish()
-      .catch(finish)
-      .then(
-        () => json(body),
-        (err: Error) => {
-          req.scope
-            .resolve(ContainerRegistrationKeys.LOGGER)
-            .error(`phonepass reset: sign-out and clean-up failed: ${err.message}`);
-          res.status(500);
-          json({
-            type: "unexpected_state",
-            message: "The password reset could not be finished. Ask for a new link and try again.",
-          });
-        },
-      );
+    void finishPasswordReset(req.scope, customerId).then(
+      () => json(body),
+      (err: Error) => json(resetUnfinished(req.scope, res, err, customerId)),
+    );
+    return res;
+  };
+  next();
+}
+
+/**
+ * Middleware on POST /auth/customer/phonepass, after `resolveLoginIdentifier`: when the password
+ * was right and the last reset's work is still to be done (it failed, or the server stopped), it
+ * is done before the answer. That signs out every token so far, so the answer carries a new one,
+ * after the password was checked again: another reset may have changed it meanwhile (401).
+ */
+export function finishResetAtSignIn(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const json = res.json.bind(res);
+  const { identifier, password } = req.body as { identifier: string; password: string };
+  let customerId: string | undefined;
+  const finish = async (body: unknown) => {
+    const { rows } = await pgOf(req.scope).raw(
+      `select a.id, a.app_metadata->>'customer_id' as customer_id
+         from provider_identity p join auth_identity a on a.id = p.auth_identity_id
+        where p.provider = ? and p.entity_id = ? and p.deleted_at is null
+          and a.deleted_at is null and p.provider_metadata->>'${RESET_UNFINISHED}' = 'true'`,
+      [PHONEPASS, identifier],
+    );
+    const login = rows[0] as { id: string; customer_id: string | null } | undefined;
+    if (!login?.customer_id) return body;
+    customerId = login.customer_id;
+    await untilStamp(await finishPasswordReset(req.scope, customerId, true));
+    await verifyCurrentPassword(req.scope, identifier, password);
+    return { token: await freshToken(req.scope, login.id, PHONEPASS) };
+  };
+  res.json = (body: unknown) => {
+    if (res.statusCode !== 200) return json(body);
+    void finish(body).then(json, (err: Error) => {
+      if (!(err instanceof CustomerCredentialsError)) {
+        return json(resetUnfinished(req.scope, res, err, customerId));
+      }
+      res.status(401);
+      return json({ type: "unauthorized", message: WRONG_CREDENTIALS });
+    });
     return res;
   };
   next();
@@ -414,33 +544,41 @@ export async function changeCustomerPassword(
   scope: MedusaContainer,
   authContext: { actor_id: string; auth_identity_id: string; auth_provider?: string },
   body: ChangePasswordBody,
-): Promise<{ token: string }> {
+): Promise<{ token: string; google_removed: boolean }> {
   const customerId = authContext.actor_id;
   const login = await passwordLogin(scope, customerId);
+  const checkedHash = await passwordHash(pgOf(scope), login.provider_identity_id);
   await verifyCurrentPassword(scope, login.entity_id, body.current_password);
 
   const hash = await hashPhonepassPassword(body.new_password);
-  const stamp = revocationStamp();
-  const at = new Date(stamp).toISOString();
-  const revoked = await pgOf(scope).transaction(async (trx) => {
+  const done = await pgOf(scope).transaction(async (trx) => {
+    await lockCheckedPassword(trx, customerId, login.provider_identity_id, checkedHash);
+    const ended = await endOtherSignIns(trx, customerId, "password_change");
     await trx.raw(
       `update provider_identity
           set provider_metadata = coalesce(provider_metadata, '{}'::jsonb) || ?::jsonb,
               updated_at = now()
         where id = ?`,
-      [JSON.stringify({ password: hash, password_updated_at: at }), login.provider_identity_id],
+      [
+        JSON.stringify({ password: hash, password_updated_at: ended.at }),
+        login.provider_identity_id,
+      ],
     );
-    const ids = await signOutEverywhere(trx, customerId, at);
-    // A pending email change was asked for with the old password: its link stops working.
-    await dropPendingEmailChange(trx, customerId);
     await audit(trx, customerId, "customer.password_changed");
-    return ids;
+    return ended;
   });
-  forgetRevocation(revoked);
+  forgetRevocation(done.ids);
+  if (done.removed.length) void notifyLoginRemoved(scope, customerId);
   // After the commit, and once the clock reaches the stamp, so this token is not revoked.
-  await untilStamp(stamp);
+  await untilStamp(done.stamp);
+  // Signed in through a login that was just removed: the session goes on with the password login.
+  const removed = done.removed.includes(authContext.auth_identity_id);
   return {
-    token: await freshToken(scope, authContext.auth_identity_id, authContext.auth_provider),
+    token: await (removed
+      ? freshToken(scope, login.auth_identity_id, PHONEPASS)
+      : freshToken(scope, authContext.auth_identity_id, authContext.auth_provider)),
+    // For the shop to say so: an account without an email gets no notice.
+    google_removed: done.removed.length > 0,
   };
 }
 
@@ -515,14 +653,6 @@ export async function requestCustomerEmailChange(
   const login = await passwordLogin(scope, customerId);
   const checkedHash = await passwordHash(pgOf(scope), login.provider_identity_id);
   await verifyCurrentPassword(scope, login.entity_id, body.current_password);
-  // Before a link is saved: the password that was checked is still the account's. The customer's
-  // row is locked first, as everywhere, then the login, which a password change writes.
-  const samePassword = async (trx: Trx) => {
-    await trx.raw(`select 1 from customer where id = ? for update`, [customerId]);
-    if ((await passwordHash(trx, login.provider_identity_id, true)) !== checkedHash) {
-      throw wrongPassword();
-    }
-  };
 
   const customers = scope.resolve(Modules.CUSTOMER);
   const customer = await customers.retrieveCustomer(customerId, { select: ["id", "email"] });
@@ -573,7 +703,7 @@ export async function requestCustomerEmailChange(
 
   if (await emailTaken(pgOf(scope), newEmail, customerId)) {
     await pgOf(scope).transaction(async (trx) => {
-      await samePassword(trx);
+      await lockCheckedPassword(trx, customerId, login.provider_identity_id, checkedHash);
       // As for a free address, older links stop working (issue 1595).
       await dropPendingEmailChange(trx, customerId);
       await audit(trx, customerId, "customer.email_change_requested");
@@ -587,7 +717,7 @@ export async function requestCustomerEmailChange(
     return { ok: true };
   }
   const token = await pgOf(scope).transaction(async (trx) => {
-    await samePassword(trx);
+    await lockCheckedPassword(trx, customerId, login.provider_identity_id, checkedHash);
     const t = await newChangeToken(trx, { customerId, oldEmail, newEmail, locale });
     await audit(trx, customerId, "customer.email_change_requested");
     return t;
@@ -773,24 +903,29 @@ export async function removeAccountEmail(
   }
   const login = await passwordLogin(scope, customerId);
   const unknown = await hashPhonepassPassword(randomBytes(32).toString("base64url"));
-  const stamp = revocationStamp();
-  const at = new Date(stamp).toISOString();
   const ids = await pgOf(scope).transaction(async (trx) => {
     await trx.raw(`update customer set email = null, updated_at = now() where id = ?`, [
       customerId,
     ]);
+    const { ids, at } = await signOutEverywhere(trx, customerId);
     await dropPendingEmailChange(trx, customerId);
     await trx.raw(`delete from auth_password_reset_token where auth_identity_id = ?`, [
       login.auth_identity_id,
     ]);
+    // This does all that an unfinished reset still had to do, so its mark goes too.
     await trx.raw(
       `update provider_identity
-          set provider_metadata = coalesce(provider_metadata, '{}'::jsonb) || ?::jsonb,
+          set provider_metadata = (coalesce(provider_metadata, '{}'::jsonb) - ?::text) || ?::jsonb,
               updated_at = now()
         where id = ?`,
-      [JSON.stringify({ password: unknown, password_updated_at: at }), login.provider_identity_id],
+      [
+        RESET_UNFINISHED,
+        JSON.stringify({ password: unknown, password_updated_at: at }),
+        login.provider_identity_id,
+      ],
     );
-    const signedOut = await signOutEverywhere(trx, customerId, at);
+    const others = ids.filter((id) => id !== login.auth_identity_id);
+    await deleteLogins(trx, others);
     await recordAuditInTransaction(trx, {
       actor: { user_id: null, role: null },
       action: "customer.email_removed",
@@ -798,11 +933,9 @@ export async function removeAccountEmail(
       entity_id: customerId,
       after: { fields: ["email", "password"], reason: "not_the_customer" },
     });
-    return signedOut;
+    return ids;
   });
   forgetRevocation(ids);
-  const others = ids.filter((id) => id !== login.auth_identity_id);
-  if (others.length) await scope.resolve(Modules.AUTH).deleteAuthIdentities(others);
 }
 
 /**
@@ -820,9 +953,13 @@ export async function confirmCustomerEmailChange(
   if (byStaff) await checkStaffLink(scope, token, phone);
   const invalid = () =>
     new CustomerCredentialsError("invalid_token", 400, byStaff ? REFUSED_STAFF_LINK : INVALID_LINK);
-  const stamp = revocationStamp();
-  const at = new Date(stamp).toISOString();
-  let done: { customerId: string; oldEmail: string | null; locale: "en" | "bn"; ids: string[] };
+  let done: {
+    customerId: string;
+    oldEmail: string | null;
+    locale: "en" | "bn";
+    ids: string[];
+    stamp: number;
+  };
   try {
     done = await pgOf(scope).transaction(async (trx) => {
       // The customer first, then the link: the order an erase takes them in too
@@ -838,6 +975,10 @@ export async function confirmCustomerEmailChange(
         `select email from customer where id = ? and deleted_at is null for update`,
         [seen[0]!.customer_id],
       );
+      // A reset that is still to be finished ends this link.
+      if ((await loginsOf(trx, seen[0]!.customer_id as string)).some((l) => l.reset_unfinished)) {
+        throw invalid();
+      }
       const { rows } = await trx.raw(
         `update email_change_token set consumed_at = now(), updated_at = now()
           where ${live}
@@ -858,8 +999,15 @@ export async function confirmCustomerEmailChange(
         row.customer_id,
       ]);
       // The link was opened in the new address's inbox: that address is confirmed (issue 1588).
-      await markEmailConfirmed(trx, row.customer_id, row.new_email, "email_change");
-      const ids = await signOutEverywhere(trx, row.customer_id, at);
+      // Opened while signed in to this account: confirmed by its holder (issue 2112).
+      await markEmailConfirmed(
+        trx,
+        row.customer_id,
+        row.new_email,
+        "email_change",
+        session?.actor_id === row.customer_id,
+      );
+      const { ids, stamp } = await signOutEverywhere(trx, row.customer_id);
       await audit(
         trx,
         row.customer_id,
@@ -871,6 +1019,7 @@ export async function confirmCustomerEmailChange(
         oldEmail: row.old_email,
         locale: row.locale === "bn" ? ("bn" as const) : ("en" as const),
         ids,
+        stamp,
       };
     });
   } catch (err) {
@@ -903,7 +1052,7 @@ export async function confirmCustomerEmailChange(
   }
 
   if (session?.actor_id === done.customerId && session.auth_identity_id) {
-    await untilStamp(stamp);
+    await untilStamp(done.stamp);
     return {
       ok: true,
       token: await freshToken(scope, session.auth_identity_id, session.auth_provider),

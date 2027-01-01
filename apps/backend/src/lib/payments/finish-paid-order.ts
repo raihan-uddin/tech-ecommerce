@@ -6,6 +6,7 @@ import {
   OrderWorkflowEvents,
 } from "@medusajs/framework/utils";
 import { recordAudit, recordAuditInTransaction } from "../audit/record";
+import { orderNumberFact } from "../order-number";
 import { saveOrderSaleUnits } from "../order-sale-unit";
 import { gatewayAnswer } from "./ask-gateway";
 import { EXECUTE_NOTE, executeMayBeSent } from "./execute-note";
@@ -158,7 +159,7 @@ export async function noteCounted(
     action: FOUND,
     entity_type: "order",
     entity_id: orderId,
-    after: { ...facts, order: rows[0].display_id, counted: true },
+    after: { ...facts, ...orderNumberFact(rows[0].display_id), counted: true },
     source: "system",
   });
 }
@@ -181,11 +182,8 @@ export async function announceCountedOrder(
     [orderId, orderId],
   );
   const work = async () => {
-    const { rows: orders } = await raw<{ display_id: number }>(neverAnnounced(), [
-      orderId,
-      ...ONLINE,
-    ]);
-    return !!orders[0] && announce(container, orderId, { order: orders[0].display_id });
+    const { rows: orders } = await raw(neverAnnounced(), [orderId, ...ONLINE]);
+    return !!orders[0] && announce(container, orderId, {});
   };
   // The repair takes the same lock, so only one of them sends.
   const cartId = rows[0]?.cart_id;
@@ -374,7 +372,7 @@ async function repair(
     gateway: gateway.slug,
     reference: panelReference(gateway.slug, session.data ?? {}),
     amount: money(session.amount),
-    order: order.display_id,
+    ...orderNumberFact(order.display_id),
     cart_id: cartId,
   };
   // First: when this cannot be written, nothing is saved, and the next try starts again.
@@ -456,9 +454,11 @@ async function announce(
 ) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   const { raw } = bound(container);
-  const { rows } = await raw<{ status: string }>(`select status from "order" where id = ?`, [
-    orderId,
-  ]);
+  // The number as it is now: `facts` may be from before the order had one (issue 2271).
+  const { rows } = await raw<{ status: string; display_id: number }>(
+    `select status, display_id from "order" where id = ?`,
+    [orderId],
+  );
   if (rows[0]?.status === "canceled") return false;
   const held = await stockHeld(raw, orderId);
   if (!held) {
@@ -470,7 +470,11 @@ async function announce(
     .resolve(Modules.EVENT_BUS)
     .emit({ name: OrderWorkflowEvents.PLACED, data: { id: orderId } });
   // Last: until it is there, the event is sent again.
-  await note(container, orderId, FINISHED, { ...facts, stock_held: held });
+  await note(container, orderId, FINISHED, {
+    ...facts,
+    ...orderNumberFact(rows[0]?.display_id),
+    stock_held: held,
+  });
   logger.info(`[payments] order ${orderId} was paid and is finished now`);
   return true;
 }

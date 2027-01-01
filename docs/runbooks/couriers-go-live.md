@@ -29,8 +29,10 @@ collects nothing. The amount is saved when the parcel leaves and the order page 
 While that money is due, a parcel is **refused** when the parcel that collects it was cancelled
 (or its cancel got no clear answer), is coming back or was returned, got
 no clear answer, or was booked in the other mode (sandbox or live), and when the order's total or
-payment changed: the store cannot know what this parcel must collect. Book it by hand with the
-right amount to collect. The printed label uses the same rule and then says "Check with the
+payment changed: the store cannot know what this parcel must collect. Did the other parcel come back,
+or did the courier never take it? Say on the order page that it did not arrive: then this one collects.
+Otherwise book it by hand with the right amount to collect. A packed parcel that never left the shop
+is no reason to refuse: once its booking is cancelled it counts as if it was never booked. The printed label uses the same rule and then says "Check with the
 office".
 
 When a packed parcel was cancelled in the store but may still be at the courier, booking the
@@ -65,7 +67,14 @@ goods again needs "I checked the courier portal", also when the order is paid.
   5. Follow it on the courier's website. When it is delivered, mark the parcel delivered and record
      the payment on the order, as for any parcel booked by hand.
 - **Status** comes from the courier's API: the store asks every 15 minutes about parcels that
-  are not yet delivered, returned or cancelled.
+  are not yet delivered, returned or cancelled. A parcel that staff closed as came back or lost is asked
+  about once a day, until the courier's word is delivered, returned or cancelled, at most 30 days after
+  it was sent. If the courier later says "delivered", the order's **History** gets
+  `order.parcel_delivered_late`, with what the parcel was sent to collect (`cod_amount`), and Shipments shows the courier's word on that parcel. The order does
+  not change: ask the courier where the parcel and its cash are, and record cash that came in under
+  Orders → Cash on delivery.
+  Does the order ask for no cash, or for less than the courier collected? Then record nothing and
+  tell the Owner: the amount is `cod_amount` in that entry.
 - **Switching between `Sandbox` and `Live`:** a parcel is asked about and cancelled only in the
   mode it was booked in. Before switching, finish the open parcels: until you switch back their
   status stands still and they are handled on the courier's website.
@@ -88,6 +97,10 @@ goods again needs "I checked the courier portal", also when the order is paid.
 6. Delivered on the courier's side → the parcel is marked delivered and the Cash on Delivery
    reminder starts.
 7. Cancel the test parcel (from the order page where the table says yes, else on the portal).
+   Then book one more test parcel with the same reference (the order number, "-n" from the second
+   parcel on), on the portal if the order page does not allow it: a courier that wants a new number
+   for every booking refuses it. If it does, tell the lead before you go on: staff could not book
+   again after a cancel.
 8. Only then set Mode to `Live` with the live keys, and repeat steps 2 to 4 on one real order. The
    customer now gets the shipped email with the tracking number.
 9. Book one parcel by hand as before, to see that the manual form is unchanged.

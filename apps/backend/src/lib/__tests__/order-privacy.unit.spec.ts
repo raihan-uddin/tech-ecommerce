@@ -308,6 +308,17 @@ describe("store answers carry only customer-facing order fields", () => {
     expect(publicOrderMetadata({ order: new Entity(order) })).toEqual({ order: publicOrder });
   });
 
+  it("an order without a number has display_id null, at any depth (issue 2271)", () => {
+    const body = (display_id: number | null) => ({
+      display_id,
+      cart: { id: "c1", order: { display_id } },
+      customer: { orders: [{ id: "o1", display_id }] },
+      returns: [{ display_id: 3, order: { display_id } }],
+    });
+    expect(customerFacing(body(-12))).toEqual(body(null));
+    expect(customerFacing(body(12))).toEqual(body(12));
+  });
+
   it("a public answer carries only the stock state, at any depth", () => {
     const variant = {
       id: "v1",

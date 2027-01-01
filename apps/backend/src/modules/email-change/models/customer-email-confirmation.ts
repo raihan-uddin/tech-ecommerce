@@ -14,7 +14,12 @@ export type EmailConfirmSource = (typeof EMAIL_CONFIRM_SOURCES)[number];
  * The same row holds the pending confirm-your-email link: only the SHA-256 of its token
  * (`token_hash`), the address it was sent to and when it expires. A new link replaces it; using
  * it clears it. Two check constraints keep each half whole: the confirmed address, its time and
- * its source are set together or not at all, and so are the link's three columns. Deleted by the personal-data erase and listed in docs/privacy-data-map.md.
+ * its source are set together or not at all, and so are the link's three columns.
+ *
+ * `holder_email` (issue 2112) is the address (lower case) that the account's holder confirmed:
+ * a link opened while signed in to this account, or a Google sign-in with that address. Orders
+ * placed without signing in join the account only while it equals the customer's email, so a
+ * new address never inherits it. Deleted by the personal-data erase and listed in docs/privacy-data-map.md.
  */
 export const CustomerEmailConfirmation = model
   .define("customer_email_confirmation", {
@@ -26,6 +31,7 @@ export const CustomerEmailConfirmation = model
     token_hash: model.text().nullable(),
     token_email: model.text().nullable(),
     token_expires_at: model.dateTime().nullable(),
+    holder_email: model.text().nullable(),
   })
   .checks([
     {

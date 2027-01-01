@@ -55,6 +55,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const { register, requestReset, resetPassword, signIn } =
   await import("../src/lib/actions/auth.ts");
+const { changePassword } = await import("../src/lib/actions/account.ts");
 
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -104,6 +105,28 @@ describe("auth server actions", () => {
     answers["/auth/customer/phonepass"] = [429, {}, { "retry-after": "900" }];
     expect(await signIn({ status: "idle" }, f)).toEqual({ status: "rate", minutes: 15 });
     expectShopperIp();
+  });
+
+  it("sign in: a reset the backend could not finish asks for a new link; other failures do not", async () => {
+    const send = () =>
+      signIn({ status: "idle" }, form({ identifier: "01712345678", password: pass }));
+    answers["/auth/customer/phonepass"] = [500, { code: "reset_unfinished" }];
+    expect(await send()).toEqual({ status: "unfinished" });
+    expect(setCookies.has("tn_auth")).toBe(false);
+    answers["/auth/customer/phonepass"] = [500, {}];
+    expect(await send()).toEqual({ status: "error" });
+  });
+
+  it("password change: says when Google sign-in was removed", async () => {
+    const send = () =>
+      changePassword(
+        { status: "idle" },
+        form({ current_password: pass, new_password: `${pass}2`, confirm: `${pass}2` }),
+      );
+    answers["/store/customers/me/password"] = [200, { ok: true, token: "j", google_removed: true }];
+    expect(await send()).toEqual({ status: "done", googleRemoved: true });
+    answers["/store/customers/me/password"] = [200, { ok: true, token: "j" }];
+    expect(await send()).toEqual({ status: "done", googleRemoved: false });
   });
 
   it("register: registration token → customer (no phone, email optional) → login", async () => {
@@ -220,6 +243,15 @@ describe("auth server actions", () => {
       await resetPassword({ status: "idle" }, form({ token: "t1", password: pass, confirm: pass })),
     ).toEqual({ status: "expired" });
     expectShopperIp();
+  });
+
+  it("reset: a reset the backend could not finish asks for a new link; other failures do not", async () => {
+    const send = () =>
+      resetPassword({ status: "idle" }, form({ token: "t1", password: pass, confirm: pass }));
+    answers["/auth/customer/phonepass/update"] = [500, { code: "reset_unfinished" }];
+    expect(await send()).toEqual({ status: "unfinished" });
+    answers["/auth/customer/phonepass/update"] = [500, {}];
+    expect(await send()).toEqual({ status: "error" });
   });
 
   it("register and forgot: the Turnstile token goes on the protected call only (issue 34)", async () => {

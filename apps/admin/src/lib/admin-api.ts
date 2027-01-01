@@ -27,6 +27,8 @@ type Route = { methods: Method[]; path: string; multipart?: true };
 
 export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/me/permissions" },
+  // The product screen's activity card (#2364): `audit.view`, filtered by the query.
+  { methods: ["GET"], path: "/admin/audit" },
   // Products list and its filters (R1-6, R1-7).
   { methods: ["GET"], path: "/admin/products-overview" },
   { methods: ["GET"], path: "/admin/brands" },
@@ -40,6 +42,14 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET", "POST"], path: "/admin/products/:product/attributes" },
   // The Bangla version card (#2371): the route's other content keys are not sent.
   { methods: ["POST"], path: "/admin/products/:product/content" },
+  // Search appearance (issue 2362).
+  { methods: ["POST"], path: "/admin/products/:product/seo" },
+  // The data check banner (#2365): staff-only checks and possible duplicates.
+  { methods: ["GET"], path: "/admin/product-checks" },
+  { methods: ["POST"], path: "/admin/products/:product/check" },
+  { methods: ["POST"], path: "/admin/products/:product/check/resolve" },
+  // Advanced SEO (issue 2363): does the canonical page work as one?
+  { methods: ["GET"], path: "/admin/seo/canonical-check" },
   { methods: ["POST"], path: "/admin/products/:product/variants/:variant" },
   // Prices (R1-5, R1-9).
   { methods: ["GET", "POST"], path: "/admin/variants/:variant/pricing" },

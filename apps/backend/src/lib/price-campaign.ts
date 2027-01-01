@@ -5,7 +5,7 @@ import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
 import { soldOutPrices, type FlashList } from "./flash-deal";
 import { belowMinMargin } from "./pricing-guard";
-import { loadPaidPrices } from "./shop-price";
+import { loadShopPrices } from "./shop-price";
 
 /**
  * Sale campaigns (issue 2391): one sale price list filled from a scope with one discount, e.g.
@@ -153,7 +153,7 @@ export async function planCampaign(
   const variantIds = variants.map((v) => v.id);
   const extras = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
   const [paid, infos, costs, settings] = await Promise.all([
-    loadPaidPrices(container),
+    loadShopPrices(container),
     variantIds.length
       ? extras.listVariantPriceInfos(
           { variant_id: variantIds, call_for_price: true },
@@ -180,7 +180,8 @@ export async function planCampaign(
   const firstSkip = new Map<string, { title: string; reason: Skip }>();
   let lowest: number | null = null;
   for (const v of variants) {
-    const price = paid.get(v.id) ?? null;
+    // What customers pay: "Price Bangladesh" when set, else "Price BDT".
+    const price = paid.get(v.id)?.paid ?? null;
     const cost = costOf.get(v.id) ?? 0;
     const sale = price === null ? 0 : salePrice(price, scope);
     const reason: Skip | null = callForPrice.has(v.id)

@@ -185,4 +185,21 @@ test("Owner: the card price changes with the price in one save when it no longer
     data: { amount: 3000 },
   });
   expect(refused.status()).toBe(400);
+
+  // Issue 2377: a new price brings the suggestion back; what was typed or ticked for the old one
+  // is dropped. Then "Remove the card price instead" saves the price with no card price (null).
+  const removeCard = page.getByLabel("Remove the card price instead");
+  await input.fill("3000");
+  await cardInput.fill("4000");
+  await removeCard.check();
+  await input.fill("3100");
+  await expect(removeCard).not.toBeChecked();
+  await expect(cardInput).toBeEnabled();
+  await expect(cardInput).not.toHaveValue("4000");
+  await removeCard.check();
+  await expect(cardInput).toBeDisabled();
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect.poll(saved).toEqual({ amount: 3100, card: null });
+  await expect(cardInput).toHaveCount(0);
 });

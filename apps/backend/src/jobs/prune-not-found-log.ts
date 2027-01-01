@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { NOT_FOUND_RETENTION_DAYS } from "../lib/not-found-log";
+import { failureOf } from "../lib/db-failure";
 
 type Pg = { raw: (sql: string, bindings?: unknown[]) => Promise<{ rowCount?: number }> };
 
@@ -20,7 +21,7 @@ export default async function pruneNotFoundLogJob(container: MedusaContainer) {
     const n = await pruneNotFoundLog(container);
     if (n) logger.info(`[404 log] pruned ${n} rows older than ${NOT_FOUND_RETENTION_DAYS} days`);
   } catch (err) {
-    logger.error(`[404 log] prune failed: ${(err as Error).message}`);
+    logger.error(`[404 log] prune failed: ${failureOf(err)}`);
   }
 }
 

@@ -14,6 +14,7 @@ import {
   cartId as cartInBrowser,
   cartRefusal,
   getCart,
+  getShortLines,
   hasPayment,
 } from "../cart.ts";
 import { renewCart } from "../cart-session.ts";
@@ -67,7 +68,8 @@ export type PlaceOrderState =
   | { status: "invalid"; errors: CheckoutErrors; lost?: AnswerLost }
   /** No open cart (already ordered in another tab, or the cookie expired). */
   | { status: "empty" }
-  | { status: "stock" }
+  /** `products`: the names of what there is too little of; empty when that is not known. */
+  | { status: "stock"; products: string[] }
   /** Store pickup was switched off after this page was rendered (issue 1462). */
   | { status: "pickupOff"; lost?: AnswerLost }
   /** Home delivery to this district has no price in the admin. */
@@ -103,6 +105,22 @@ export type PlaceOrderState =
 /** Medusa's "… does not have the required inventory" (add, update or complete). */
 const STOCK = /inventory|stock/i;
 const isStockError = (err: unknown) => err instanceof FetchError && STOCK.test(err.message);
+/** Refused for stock: which products of the cart, by the rule of the cart page (issue 2106). */
+async function outOfStock(): Promise<PlaceOrderState> {
+  let products: string[] = [];
+  try {
+    const cart = await getCart();
+    if (cart) {
+      const short = new Set((await getShortLines(cart.id)).map((l) => l.id));
+      products = toCartView(cart).items.flatMap((l) =>
+        short.has(l.id) ? [[l.title, l.variantTitle].filter(Boolean).join(" · ")] : [],
+      );
+    }
+  } catch (err) {
+    console.error("place order: could not name what is out of stock", err);
+  }
+  return { status: "stock", products: [...new Set(products)] };
+}
 /**
  * A price (or product) changed after this order's own check: the backend's backstop when a payment
  * starts and when the order is placed (apps/backend/src/lib/cart-price.ts). Or somebody else took
@@ -374,11 +392,13 @@ async function tryOrder(
       }
       if (payment === "failed" && ("pending" in completion || "problem" in completion)) {
         // Every method is free only when the gateway was asked and it still failed. An error may
-        // have come before the question.
-        const unknown = "problem" in completion && (await askOpenPayment(cart!.id)) === "unknown";
+        // have come before the question, and "pending" is also the answer when money came that
+        // staff decide about (issue 2267).
+        const answer = await askOpenPayment(cart!.id);
         const now = await getCart();
         closed = !now;
-        open = unknown || (!!now && gatewayPayment(now) === "pending");
+        open =
+          answer === "unknown" || answer === "held" || (!!now && gatewayPayment(now) === "pending");
       }
       if (open && "problem" in completion) logUnplaced(cart!.id, completion.problem);
     }
@@ -538,7 +558,7 @@ async function tryOrder(
         // return page says so, and that nobody should pay again (issue 1795).
         if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
         // Too little stock: no new payment was started.
-        if (isStockError(err)) return { status: "stock" };
+        if (isStockError(err)) return outOfStock();
         if (isTryAgain(err) || (err instanceof FetchError && WAITED.test(err.message)))
           return tryAgain;
         if (isCouponWait(err)) return { status: "couponWait" };
@@ -566,7 +586,7 @@ async function tryOrder(
       completing = true;
       const result = await sdk.store.cart.complete(cart.id, {}, headers);
       if (result.type !== "order") {
-        if (STOCK.test(result.error?.message ?? "")) return { status: "stock" };
+        if (STOCK.test(result.error?.message ?? "")) return outOfStock();
         console.error("cart complete refused", result.error);
         return earlierOrder(v, "error");
       }
@@ -584,7 +604,7 @@ async function tryOrder(
     if (err === ORDERED || says(COMPLETED) || cartGone(err)) return earlierOrder(v, "empty");
     // Staff are deciding about an earlier payment for this cart: no order in cash next to it.
     if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
-    if (isStockError(err)) return { status: "stock" };
+    if (isStockError(err)) return outOfStock();
     if (isTryAgain(err)) return tryAgain;
     // A payment was opened in another tab just now.
     if (cartRefusal(err) === "open") redirect(localePath(routes.checkout, v.locale));
@@ -669,6 +689,7 @@ async function confirm(locale: "en" | "bn", paying?: string): Promise<ConfirmPay
   let payment = paying;
   let replaced = false;
   let noAnswer = false;
+  let needsCheck = false;
   /** The state of this cart's gateway payment, or null when it has none. */
   const waiting = async () => {
     try {
@@ -678,6 +699,7 @@ async function confirm(locale: "en" | "bn", paying?: string): Promise<ConfirmPay
       replaced = !cart.completed_at && !!payment && !!session && session.id !== payment;
       payment ??= session?.id;
       noAnswer = !!session?.noAnswer;
+      needsCheck = !!session?.needsCheck;
       return gatewayPayment(cart);
     } catch (err) {
       if (err instanceof FetchError && err.status === 404) return null;
@@ -727,6 +749,13 @@ async function confirm(locale: "en" | "bn", paying?: string): Promise<ConfirmPay
     // Cancelled in another tab at this moment: there is no payment any more.
     if (!after) return { status: "none" };
     if (replaced) return { status: "replaced" };
+    // Not failed: money came, and staff look at it. Nobody is asked to pay again (issue 2267).
+    // Asking puts it on their list now, not at the next payment check. It never throws: without an
+    // answer the page is the same.
+    if (after === "failed" && needsCheck) {
+      await askOpenPayment(cartId);
+      return { status: "problem" };
+    }
     if (after !== "pending") redirect(failed);
     // Kept by the backend as it asked just now. Another customer's cart does not say it.
     return { status: noAnswer ? "unsure" : "pending", payment };

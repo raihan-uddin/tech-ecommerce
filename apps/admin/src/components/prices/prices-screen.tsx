@@ -847,8 +847,8 @@ function Filters({
       <Checkbox
         className="md:min-h-11"
         label={T.noPrice}
-        checked={params.noPrice}
-        onChange={(e) => go({ noPrice: e.target.checked })}
+        checked={params.needs.includes("no_price")}
+        onChange={(e) => go({ needs: e.target.checked ? ["no_price"] : [] })}
       />
       {isFiltered(params) ? (
         <Button variant="ghost" onClick={() => go(DEFAULTS)}>

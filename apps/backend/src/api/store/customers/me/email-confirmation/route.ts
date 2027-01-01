@@ -8,8 +8,9 @@ import {
 
 /**
  * GET /store/customers/me/email-confirmation (issue 1588): the signed-in customer's own email
- * and whether it is confirmed, for the account page's prompt. `{ email, confirmed }`; `email` is
- * null for an account without one.
+ * and whether it is confirmed, for the account page's prompt. `{ email, confirmed, holder }`;
+ * `email` is null for an account without one. `holder`: confirmed while signed in to this account,
+ * which adds orders placed without signing in (issue 2112).
  */
 export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   res.setHeader("Cache-Control", "private, no-store");

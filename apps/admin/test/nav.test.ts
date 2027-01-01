@@ -1,13 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { currentItem, siteEditorHref, visibleRail } from "../src/lib/nav.ts";
+import {
+  currentItem,
+  oldAdminPage,
+  paletteEntries,
+  siteEditorHref,
+  visibleRail,
+  withFallbacks,
+} from "../src/lib/nav.ts";
 
 describe("visibleRail", () => {
   it("hides a rail item whose menu path is blocked", () => {
-    const labels = visibleRail(["/orders", "/settings/store"]).map((item) => item.label);
+    const labels = visibleRail(["/order-queue", "/settings/store"]).map((item) => item.label);
     expect(labels).not.toContain("Orders");
     expect(labels).not.toContain("Settings");
     expect(labels).toContain("Home");
     expect(labels).toContain("Catalogue");
+  });
+
+  it("hides Apps and Orders with the old-admin page they open (issue 384 review)", () => {
+    const labels = (hidden: string[]) => visibleRail(hidden).map((item) => item.label);
+    expect(labels(["/settings/business"])).not.toContain("Apps");
+    expect(labels(["/settings/business"])).toContain("Settings");
+    expect(labels(["/order-queue"])).not.toContain("Orders");
+    expect(labels([])).toEqual(expect.arrayContaining(["Apps", "Orders"]));
   });
 
   it("keeps every item when nothing is hidden", () => {
@@ -42,5 +57,74 @@ describe("siteEditorHref", () => {
     expect(siteEditorHref("shop.example")).toBe("https://admin.shop.example/cms");
     expect(siteEditorHref("shop.example/cms")).toBeNull();
     expect(siteEditorHref("")).toBeNull();
+  });
+});
+
+describe("paletteEntries", () => {
+  const ids = (perms: string[], hidden: string[] = []) =>
+    paletteEntries(visibleRail(hidden), perms).map((e) => e.id);
+
+  it("offers the visible rail and the actions the rights allow", () => {
+    const all = ids(["catalogue.view", "catalogue.edit", "prices.edit", "stock.view"]);
+    expect(all).toContain("orders");
+    expect(all).toEqual(
+      expect.arrayContaining(["products", "new-product", "no-price", "drafts", "out-of-stock"]),
+    );
+  });
+
+  it("leaves out what a right or a hidden menu does not allow", () => {
+    const viewer = ids(["catalogue.view"]);
+    expect(viewer).toContain("products");
+    expect(viewer).not.toContain("new-product");
+    expect(viewer).not.toContain("out-of-stock");
+    expect(ids([])).not.toContain("products");
+    expect(ids(["catalogue.view"], ["/products"])).not.toContain("products");
+    expect(ids([], ["/order-queue"])).not.toContain("orders");
+  });
+});
+
+describe("fallback links to the old admin (issue 384)", () => {
+  it("builds the Medusa admin address on admin.<domain>, or null for a bad host", () => {
+    expect(oldAdminPage("shop.example", "/orders")).toBe("https://admin.shop.example/app/orders");
+    for (const host of ["", "shop.example/x", "Shop.example", "shop..example", "a b"]) {
+      expect(oldAdminPage(host, "/orders"), host).toBeNull();
+    }
+  });
+
+  it("points every place without a screen here at its old-admin page, in a new tab", () => {
+    const items = withFallbacks(visibleRail([], ["prices.view", "catalogue.view"]), "shop.example");
+    const links = Object.fromEntries(items.map((i) => [i.id, i.oldAdmin ? i.href : null]));
+    expect(links).toEqual({
+      home: null,
+      orders: "https://admin.shop.example/app/order-queue",
+      catalogue: null,
+      prices: null,
+      promotions: "https://admin.shop.example/app/promotions",
+      // No old-admin page: their own page says they come later.
+      automations: null,
+      "site-editor": null,
+      seo: "https://admin.shop.example/app/seo",
+      customers: "https://admin.shop.example/app/customers",
+      insights: null,
+      apps: "https://admin.shop.example/app/settings/business",
+      settings: "https://admin.shop.example/app/settings",
+    });
+    expect(items.filter((i) => i.oldAdmin).every((i) => i.external)).toBe(true);
+  });
+
+  it("keeps the places' own pages without a valid host", () => {
+    const items = withFallbacks(visibleRail([]), "");
+    expect(items.some((i) => i.oldAdmin || i.external)).toBe(false);
+    expect(items.find((i) => i.id === "orders")?.href).toBe("/orders");
+  });
+
+  it("marks them in ⌘K as the old admin", () => {
+    const entries = paletteEntries(withFallbacks(visibleRail([]), "shop.example"), []);
+    expect(entries.find((e) => e.id === "orders")).toMatchObject({
+      href: "https://admin.shop.example/app/order-queue",
+      external: true,
+      section: "Old admin",
+    });
+    expect(entries.find((e) => e.id === "home")?.section).toBeUndefined();
   });
 });

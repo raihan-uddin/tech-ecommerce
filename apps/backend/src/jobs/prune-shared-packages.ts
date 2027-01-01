@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { recordAuditWithRetry } from "../lib/audit/record";
+import { failureOf } from "../lib/db-failure";
 
 /**
  * A shared package link (`/b/{code}`, issue 600) is deleted when nobody has opened it, or shared
@@ -81,7 +82,7 @@ export default async function pruneSharedPackagesJob(container: MedusaContainer)
       );
     }
   } catch (err) {
-    logger.error(`[shared packages] prune failed: ${(err as Error).message}`);
+    logger.error(`[shared packages] prune failed: ${failureOf(err)}`);
   }
 }
 

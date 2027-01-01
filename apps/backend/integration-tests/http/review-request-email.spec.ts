@@ -323,8 +323,24 @@ medusaIntegrationTestRunner({
           NothingToReview,
         );
 
-        // On again while Brevo is down: the email is kept as failed and retried by the retry job.
         await saveSetting("theme", { flags: { reviews: true } });
+        // A shop without the switch of issue 2271: the number is there.
+        expect(asked.display_id).toBeGreaterThan(0);
+        await expect(reviewRequestData(container, { order_id: asked.id })).resolves.toMatchObject({
+          order: { display_id: asked.display_id },
+        });
+        // No email without an order number (issue 2271).
+        const turnNumber = () =>
+          container
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .raw(`update "order" set display_id = -display_id where id = ?`, [asked.id]);
+        await turnNumber();
+        await expect(reviewRequestData(container, { order_id: asked.id })).rejects.toThrow(
+          NothingToReview,
+        );
+        await turnNumber();
+
+        // On again while Brevo is down: the email is kept as failed and retried by the retry job.
         brevoDown = true;
         expect(await run()).toBe(1);
         expect((await rows()).map((r) => r.status)).toEqual(["failure"]);
@@ -521,9 +537,10 @@ medusaIntegrationTestRunner({
         reviewRequestJob.maxPerDay = 1;
         expect(await run()).toBe(1);
         expect(await run()).toBe(0);
-        // The next day there is room again.
+        // A day later there is room again. Three days after NOON: the emails carry the real time,
+        // which is more than a day after NOON when the test runs across noon.
         expect(
-          await queueReviewRequests(getContainer(), new Date(NOON.getTime() + 2 * DAY_MS)),
+          await queueReviewRequests(getContainer(), new Date(NOON.getTime() + 3 * DAY_MS)),
         ).toBe(1);
       });
 

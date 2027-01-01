@@ -120,10 +120,18 @@ export interface CheckoutFormProps {
    */
   defaults?: CheckoutDefaults | undefined;
   /** Just back from a gateway that said no (F-19 252:45935): no order, the cart is kept. */
-  paymentFailed?: { code: PaymentCode; amount: number } | undefined;
+  paymentFailed?:
+    { code: PaymentCode; amount: number; reason?: "cancelled" | "failed" } | undefined;
   /** Somebody is signed in: details kept over a reload are not shown after that changed. */
   signedIn?: boolean;
 }
+
+/** What the gateway told the shop of the payment; most of the time bKash does not say (issue 2267). */
+const FAILED_DETAIL = {
+  cancelled: "payCancelledDetail",
+  failed: "payRefusedDetail",
+  unknown: "payFailedDetail",
+} as const;
 
 export interface CheckoutDefaults {
   name: string;
@@ -592,7 +600,9 @@ function Form(
 
   const failure =
     state.status === "stock"
-      ? t("stock")
+      ? state.products.length
+        ? t("stockNamed", { products: state.products.join(", ") })
+        : t("stock")
       : state.status === "pickupOff"
         ? t("pickupOff")
         : state.status === "zoneOff" && isDelivery && state.district === district && !zoneOff
@@ -631,13 +641,16 @@ function Form(
   const total = shown?.total ?? subtotal + (fee ?? 0) + payFee;
   const discount = p.discount ?? 0;
   /** What is on screen, sent with the order: the shopper is asked before paying anything else. */
-  const seen: SeenPrices = shown ?? {
-    items_total: subtotal,
-    lines: Object.fromEntries(p.items.map((i) => [i.id, i.unitPrice])),
-    option: option?.id ?? null,
-    delivery: fee,
-    payment: paymentCode ?? null,
-    total,
+  const seen: SeenPrices = {
+    ...(shown ?? {
+      items_total: subtotal,
+      lines: Object.fromEntries(p.items.map((i) => [i.id, i.unitPrice])),
+      option: option?.id ?? null,
+      delivery: fee,
+      payment: paymentCode ?? null,
+      total,
+    }),
+    installations: p.packageInstallations ?? {},
   };
   // Not beside the price question, which has its own button.
   const failed = payChanged || state.status === "price_changed" ? undefined : p.paymentFailed;
@@ -678,7 +691,7 @@ function Form(
       {failed ? (
         <div className="col-span-full">
           <PaymentFailedCard
-            title={t("payFailedTitle")}
+            title={t(failed.reason === "cancelled" ? "payCancelledTitle" : "payFailedTitle")}
             actions={
               <>
                 {canRetry ? (
@@ -698,8 +711,9 @@ function Form(
               </>
             }
           >
-            {t("payFailedDetail", {
-              amount: formatPrice(failed.amount),
+            {t(FAILED_DETAIL[failed.reason ?? "unknown"], {
+              // Not beside another total: the cart or the delivery changed since (issue 2267).
+              amount: failed.amount === total ? formatPrice(failed.amount) : "none",
               method:
                 [...p.payment.delivery, ...p.payment.pickup].find((o) => o.code === failed.code)
                   ?.name ?? t(failed.code),

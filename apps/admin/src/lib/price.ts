@@ -92,6 +92,17 @@ export const noPrice = (published: boolean, p: Pricing): boolean =>
  * Whether the prices changed since the screen showed them. The price routes have no stale-write
  * check of their own, so a save first reads again and refuses (as 409) when anything differs.
  */
+/**
+ * The prices a save was made from, sent as `expected` with a shop price save: the server refuses
+ * it with 409 when they changed meanwhile (issue 2377), under the variant's price lock.
+ */
+export const priceBase = (p: Pricing) => ({
+  shop_amount: p.shop_amount,
+  region_amount: p.region_amount,
+  card_amount: p.card_amount,
+  call_for_price: p.call_for_price,
+});
+
 export function pricingChanged(shown: Pricing, now: Pricing): boolean {
   const keys = [
     "amount",
