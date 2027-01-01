@@ -272,6 +272,35 @@ medusaIntegrationTestRunner({
         expect(await ownerOf(three)).not.toBe(other.id);
       });
 
+      it("a password change that removes a Google login for another address joins at once", async () => {
+        const email = "password@example.test";
+        const orderId = await guestOrder(email, "01711211309");
+        const me = await signUp("01711211309", email);
+        await getContainer()
+          .resolve(Modules.AUTH)
+          .createAuthIdentities([
+            {
+              app_metadata: { customer_id: me.id },
+              provider_identities: [
+                {
+                  provider: "google",
+                  entity_id: "g-live-password",
+                  user_metadata: { email: "somebody@example.test", email_verified: true },
+                },
+              ],
+            },
+          ]);
+        await confirmed(me.id, email);
+        expect(await joinGuestOrders(getContainer(), me.id, "sign_in")).toEqual([]);
+        const changed = await api.post(
+          "/store/customers/me/password",
+          { current_password: PASSWORD, new_password: `${PASSWORD}-new` },
+          me.auth,
+        );
+        expect([changed.status, changed.data.google_removed]).toEqual([200, true]);
+        await becomes(orderId, me.id);
+      });
+
       it("a Google customer adds the mobile number: the order joins", async () => {
         const email = "google-number@example.test";
         const orderId = await guestOrder(email, "01711211303");
