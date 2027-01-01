@@ -12,6 +12,10 @@ const client = process.env.CLIENT ?? "client";
 const ASKED = "return_01JG3Z8Q4W5E6R7T8Y9W0VR012";
 const ACCEPTED = "return_01JG3Z8Q4W5E6R7T8Y9W0VR011";
 const RECEIVED = "return_01JG3Z8Q4W5E6R7T8Y9W0VR009";
+const EXCHANGE = "return_01JG3Z8Q4W5E6R7T8Y9W0VR007";
+// The order lines of orders 1094 and 1077 (index 6 and 23), as the fake gives them.
+const LINE_1094 = "ordli_01JG3Z8Q4W5E6R7T8Y9W0V0600";
+const LINE_1077 = "ordli_01JG3Z8Q4W5E6R7T8Y9W0V2300";
 const ORDER_1095 = "order_01JG3Z8Q4W5E6R7T8Y9W0V1005";
 const ORDER_1094 = "order_01JG3Z8Q4W5E6R7T8Y9W0V1006";
 
@@ -235,6 +239,187 @@ test("an order that does not answer: its return is left out, and the board says 
   ).toBeVisible();
   await expect(column(page, /^On its way back \(2\)$/)).toBeVisible();
   await expect(page.getByRole("link", { name: `Open return ${no(412)}` })).toHaveCount(0);
+});
+
+// --- The rest of the flow (issue 437) ---
+
+test("accepting a request sends Medusa's confirm with nothing in it, and the card moves", async ({
+  page,
+}) => {
+  await as(page, MANAGER);
+  await page.goto(`/orders/returns?return=${ASKED}`);
+  await drawer(page).getByRole("button", { name: "Accept return" }).click();
+  await expect(page.getByText("Accepted. It is now on its way back.")).toBeVisible();
+  await expect(
+    column(page, /^On its way back \(3\)$/).getByRole("link", { name: `Open return ${no(412)}` }),
+  ).toBeVisible();
+  expect(await writes()).toEqual([`POST /admin/returns/${ASKED}/request`]);
+  expect(await sentBody(`/admin/returns/${ASKED}/request`)).toEqual({});
+});
+
+test("receiving: good pieces and damaged ones in their own calls, then confirmed", async ({
+  page,
+}) => {
+  await as(page, MANAGER);
+  await page.goto(`/orders/returns?return=${ACCEPTED}`);
+  const d = drawer(page);
+  const receive = d.getByRole("button", { name: "Receive", exact: true });
+  // Nothing counted: nothing can be sent, and nothing goes back to stock by itself.
+  await expect(receive).toBeDisabled();
+  const good = d.getByRole("textbox", { name: /good pieces$/ });
+  const damaged = d.getByRole("textbox", { name: /damaged pieces$/ });
+  await good.fill("3");
+  await expect(d.getByText("More than is still to come, or not a whole number.")).toBeVisible();
+  await expect(receive).toBeDisabled();
+  await good.fill("1");
+  await damaged.fill("1");
+  await receive.click();
+  await expect(page.getByText("Received.")).toBeVisible();
+  expect(await writes()).toEqual([
+    `POST /admin/returns/${ACCEPTED}/receive`,
+    `POST /admin/returns/${ACCEPTED}/receive-items`,
+    `POST /admin/returns/${ACCEPTED}/dismiss-items`,
+    `POST /admin/returns/${ACCEPTED}/receive/confirm`,
+  ]);
+  expect(await sentBody(`/admin/returns/${ACCEPTED}/receive`)).toEqual({});
+  expect(await sentBody(`/admin/returns/${ACCEPTED}/receive-items`)).toEqual({
+    items: [{ id: LINE_1094, quantity: 1 }],
+  });
+  expect(await sentBody(`/admin/returns/${ACCEPTED}/dismiss-items`)).toEqual({
+    items: [{ id: LINE_1094, quantity: 1 }],
+  });
+  expect(await sentBody(`/admin/returns/${ACCEPTED}/receive/confirm`)).toEqual({});
+  await expect(
+    column(page, /^Received \(2\)$/).getByRole("link", { name: `Open return ${no(411)}` }),
+  ).toBeVisible();
+  // Everything has come back: no more receiving, only "finished".
+  await expect(d.getByRole("button", { name: "Receive", exact: true })).toHaveCount(0);
+  await expect(d.getByRole("button", { name: "Mark as finished" })).toBeVisible();
+});
+
+test("a receive refused at a later step is dropped, and the role's limit is said", async ({
+  page,
+}) => {
+  await as(page, MANAGER);
+  await fetch(`${fake}/fake/answer`, {
+    method: "POST",
+    body: JSON.stringify({
+      method: "POST",
+      path: `/admin/returns/${ACCEPTED}/receive-items`,
+      status: 403,
+      body: { message: "Not allowed" },
+    }),
+  });
+  await page.goto(`/orders/returns?return=${ACCEPTED}`);
+  const d = drawer(page);
+  await d.getByRole("textbox", { name: /good pieces$/ }).fill("2");
+  await d.getByRole("button", { name: "Receive", exact: true }).click();
+  await expect(d.getByRole("alert")).toHaveText(
+    "Not received: you can receive only at your own stock locations, and this return's location is not one of them.",
+  );
+  expect(await writes()).toEqual([
+    `POST /admin/returns/${ACCEPTED}/receive`,
+    `POST /admin/returns/${ACCEPTED}/receive-items`,
+    `DELETE /admin/returns/${ACCEPTED}/receive`,
+  ]);
+  await expect(column(page, /^On its way back \(2\)$/)).toBeVisible();
+});
+
+test("a replacement's old product will not come back: asked first, the server's figure sent", async ({
+  page,
+}) => {
+  await as(page, MANAGER);
+  await page.goto(`/orders/returns?return=${EXCHANGE}`);
+  const d = drawer(page);
+  await d
+    .getByRole("combobox", { name: "Why does it not come back?" })
+    .selectOption("customer_keeps");
+  await d.getByRole("button", { name: "Close the return" }).click();
+  // Nothing is sent before the question is answered.
+  expect(await writes()).toEqual([]);
+  const ask = d.getByRole("group", { name: "Close the return" });
+  await expect(ask).toContainText("the customer still has to pay ৳1,200");
+  await ask.getByRole("button", { name: "Yes, go ahead" }).click();
+  await expect(page.getByText("The return is closed.")).toBeVisible();
+  expect(await sentBody(`/admin/returns/${EXCHANGE}/not-coming`)).toEqual({
+    reason: "customer_keeps",
+    owed: 1200,
+  });
+
+  // It now waits in Finished with what the customer may be let off, the server's figure again.
+  await expect(
+    column(page, /^Finished \(2\)$/).getByRole("link", { name: `Open return ${no(407)}` }),
+  ).toBeVisible();
+  await d.getByRole("combobox", { name: "Why does the customer not pay?" }).selectOption("faulty");
+  await d.getByRole("button", { name: /^Take off/ }).click();
+  await d.getByRole("button", { name: "Yes, go ahead" }).click();
+  await expect(page.getByText(/was taken off\.$/)).toBeVisible();
+  expect(await sentBody(`/admin/returns/${EXCHANGE}/not-charged`)).toEqual({
+    reason: "faulty",
+    amount: 1200,
+  });
+  await expect(page.getByRole("link", { name: `Open return ${no(407)}` })).toHaveCount(0);
+});
+
+test("part of a replacement came back: the rest is given up with a reason, and reopened", async ({
+  page,
+}) => {
+  await as(page, MANAGER);
+  await page.goto(`/orders/returns?return=${EXCHANGE}`);
+  const d = drawer(page);
+  await d.getByRole("textbox", { name: /good pieces$/ }).fill("1");
+  await d.getByRole("button", { name: "Receive", exact: true }).click();
+  await expect(page.getByText("Received.")).toBeVisible();
+  expect(await sentBody(`/admin/returns/${EXCHANGE}/receive-items`)).toEqual({
+    items: [{ id: LINE_1077, quantity: 1 }],
+  });
+  await expect(d.getByRole("heading", { name: "The rest will not come back" })).toBeVisible();
+  await d.getByRole("combobox", { name: "Why does it not come back?" }).selectOption("lost");
+  await d.getByRole("button", { name: "Mark as finished" }).click();
+  await expect(page.getByText("Marked as finished.")).toBeVisible();
+  expect(await sentBody(`/admin/returns/${EXCHANGE}/notice`)).toEqual({
+    finished: true,
+    reason: "lost",
+  });
+  await d.getByRole("button", { name: "Reopen" }).click();
+  await expect(d.getByRole("heading", { name: "The rest will not come back" })).toBeVisible();
+  expect(await sentBody(`/admin/returns/${EXCHANGE}/notice`)).toEqual({ finished: false });
+});
+
+test("a figure the server no longer has is refused, and the board reads it again", async ({
+  page,
+}) => {
+  await as(page, MANAGER);
+  await fetch(`${fake}/fake/answer`, {
+    method: "POST",
+    body: JSON.stringify({
+      method: "POST",
+      path: `/admin/returns/${EXCHANGE}/not-coming`,
+      status: 409,
+      body: { type: "not_allowed", code: "changed", message: "Changed" },
+    }),
+  });
+  await page.goto(`/orders/returns?return=${EXCHANGE}`);
+  const d = drawer(page);
+  await d.getByRole("combobox", { name: "Why does it not come back?" }).selectOption("other");
+  await d.getByRole("button", { name: "Close the return" }).click();
+  await d.getByRole("button", { name: "Yes, go ahead" }).click();
+  await expect(d.getByRole("alert")).toHaveText(
+    "This return changed meanwhile. It has been read again; check it and try again.",
+  );
+  expect((await apiLog()).filter((l) => l === "GET /admin/returns").length).toBeGreaterThan(1);
+});
+
+test("no refund is made here: the old admin does it", async ({ page }) => {
+  await as(page, MANAGER);
+  await page.goto(`/orders/returns?return=${RECEIVED}`);
+  const d = drawer(page);
+  await expect(
+    d.getByText(
+      "Refunds are made on the order in the old admin for now, where the amount is checked against each payment.",
+    ),
+  ).toBeVisible();
+  await expect(d.getByRole("button", { name: /refund/i })).toHaveCount(0);
 });
 
 test("phone: one column under another, and the drawer fits", async ({ page }) => {
