@@ -120,12 +120,9 @@ async function accountOf(db: Trx, customerId: string) {
 /**
  * True when this email or this mobile number is also another account's.
  *
- * Known limit (review of PR 2278): this sees committed rows only. Another account that is saving
- * the same mobile number at this moment is not seen, and locking customers by phone would not see
- * it either (its row still has its old number). Its number is then shared after the join, as it
- * would be without one: the phone guard checks before the write, not with it. The email is still
- * this account's, confirmed by its holder, and staff can move the order back. The cure is one
- * account per number in the database, not here.
+ * This sees committed rows only (review of PR 2278). Another account saving the same mobile number
+ * at this moment is not seen here, but the database refuses its save: one live account per number
+ * (the unique index of issue 2387, lib/customer-phone-index.ts).
  */
 async function sharedWithAnotherAccount(
   db: Trx,
