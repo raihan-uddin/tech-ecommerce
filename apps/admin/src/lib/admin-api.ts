@@ -18,10 +18,15 @@ const ID: Record<string, RegExp> = {
   variant: new RegExp(`^variant_${ULID}$`),
   item: new RegExp(`^iitem_${ULID}$`),
   location: new RegExp(`^sloc_${ULID}$`),
+  price_list: new RegExp(`^plist_${ULID}$`),
+  promotion: new RegExp(`^promo_${ULID}$`),
+  campaign: new RegExp(`^procamp_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
 export const isProductId = (value: string): boolean => ID.product!.test(value);
+export const isPriceListId = (value: string): boolean => ID.price_list!.test(value);
+export const isPromotionId = (value: string): boolean => ID.promotion!.test(value);
 
 type Route = { methods: Method[]; path: string; multipart?: true };
 
@@ -53,6 +58,19 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/stock-by-location" },
   { methods: ["POST"], path: "/admin/inventory-items/:item/location-levels" },
   { methods: ["POST"], path: "/admin/inventory-items/:item/location-levels/:location" },
+  // Promotions (#2391): sale campaigns and flash deals are price lists (prices.view / .edit) ...
+  { methods: ["GET", "POST"], path: "/admin/price-lists" },
+  { methods: ["GET", "POST"], path: "/admin/price-lists/:price_list" },
+  { methods: ["GET", "POST"], path: "/admin/price-lists/:price_list/flash-deal" },
+  { methods: ["POST"], path: "/admin/price-lists/:price_list/campaign" },
+  { methods: ["POST"], path: "/admin/price-campaigns/preview" },
+  // ... coupons are promotions, Owner only on the API.
+  { methods: ["GET", "POST"], path: "/admin/promotions" },
+  { methods: ["GET", "POST"], path: "/admin/promotions/:promotion" },
+  { methods: ["POST"], path: "/admin/promotions/:promotion/rules/batch" },
+  { methods: ["POST"], path: "/admin/promotions/:promotion/activate" },
+  { methods: ["POST"], path: "/admin/campaigns" },
+  { methods: ["POST"], path: "/admin/campaigns/:campaign" },
 ];
 
 /** Plain segments only: no dots, no percent-encoding, no empty segment, no trailing slash. */

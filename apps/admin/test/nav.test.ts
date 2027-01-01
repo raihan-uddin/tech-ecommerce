@@ -26,6 +26,27 @@ describe("visibleRail", () => {
   });
 });
 
+describe("Promotions (issue 2391)", () => {
+  it("follows the price-lists menu, which is open to prices.view; coupons are a tab of it", () => {
+    const labels = (hidden: string[]) => visibleRail(hidden).map((item) => item.label);
+    // Medusa's own promotions menu is Owner only: it no longer hides the item.
+    expect(labels(["/promotions"])).toContain("Promotions");
+    expect(labels(["/price-lists"])).not.toContain("Promotions");
+    expect(currentItem(visibleRail([]), "/promotions/campaigns/new")).toBe("promotions");
+  });
+
+  it("offers a new campaign in ⌘K with prices.edit, flash deals with prices.view", () => {
+    const ids = (rights: string[]) =>
+      paletteEntries(visibleRail([], rights), rights).map((e) => e.id);
+    expect(ids(["prices.view"])).toContain("flash-deals");
+    expect(ids(["prices.view"])).not.toContain("new-campaign");
+    expect(ids(["prices.view", "prices.edit"])).toContain("new-campaign");
+    expect(
+      paletteEntries(visibleRail(["/price-lists"]), ["prices.edit"]).map((e) => e.id),
+    ).not.toContain("new-campaign");
+  });
+});
+
 describe("currentItem", () => {
   it("marks the item that matches the address most closely", () => {
     const items = visibleRail([], ["prices.view", "catalogue.view"]);

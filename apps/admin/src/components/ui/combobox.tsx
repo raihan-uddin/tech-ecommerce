@@ -37,6 +37,8 @@ type Base = {
   noMatch?: string;
   /** Most options drawn at once. Default 50. */
   limit?: number;
+  /** Told what is typed, for options searched on the server (a product by name). */
+  onQueryChange?: (query: string) => void;
 };
 
 export type ComboboxProps = Base &
@@ -66,6 +68,7 @@ export function Combobox(props: ComboboxProps) {
     suggested,
     onCreate,
     limit = 50,
+    onQueryChange,
   } = props;
   const id = useId();
   const listId = `${id}-list`;
@@ -260,6 +263,7 @@ export function Combobox(props: ComboboxProps) {
           value={query ?? (props.multiple ? "" : selectedLabel)}
           onChange={(e) => {
             setQuery(e.target.value);
+            onQueryChange?.(e.target.value);
             setOpen(true);
             setActive(e.target.value.trim() ? 0 : -1);
           }}

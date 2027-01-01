@@ -146,7 +146,10 @@ describe("allowedRoute", () => {
   it("knows the kind of every placeholder", () => {
     for (const route of ALLOWED) {
       for (const seg of route.path.split("/").filter((s) => s.startsWith(":"))) {
-        expect(["product", "variant", "item", "location"], route.path).toContain(seg.slice(1));
+        expect(
+          ["product", "variant", "item", "location", "price_list", "promotion", "campaign"],
+          route.path,
+        ).toContain(seg.slice(1));
       }
     }
   });

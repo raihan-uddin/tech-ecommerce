@@ -1,0 +1,301 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Issue 2391: Promotions (campaigns, flash deals, coupons) on the fake API (e2e/fake-promotions.mjs).
+const fake = "http://127.0.0.1:4011";
+const app = "http://127.0.0.1:3101";
+const ALL = [
+  "catalogue.view",
+  "catalogue.edit",
+  "prices.view",
+  "prices.edit",
+  "cost.view",
+  "cost.edit",
+];
+const owner = { role: "owner", permissions: ALL, hidden_menu: [] };
+// Medusa's promotions menu is Owner only, so it is hidden for everyone else.
+const manager = {
+  role: "manager",
+  permissions: ["catalogue.view", "prices.view", "prices.edit", "cost.view"],
+  hidden_menu: ["/promotions"],
+};
+const showroom = {
+  role: "sales_showroom",
+  permissions: ["catalogue.view", "prices.view"],
+  hidden_menu: ["/promotions"],
+};
+const writer = {
+  role: "writer",
+  permissions: ["catalogue.view"],
+  hidden_menu: ["/promotions", "/price-lists"],
+};
+
+function token(claims: Record<string, unknown>): string {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${part({ alg: "none", typ: "JWT" })}.${part(claims)}.sig`;
+}
+
+async function open(page: Page, as: Record<string, unknown>, path = "/promotions") {
+  await fetch(`${fake}/fake/me`, { method: "POST", body: JSON.stringify(as) });
+  await page.context().addCookies([
+    {
+      name: "__Host-tn_admin",
+      value: token({ iat: Math.floor(Date.now() / 1000), actor_id: "user_1" }),
+      url: app.replace("http:", "https:"),
+      httpOnly: true,
+      secure: true,
+      sameSite: "Strict",
+    },
+  ]);
+  await page.goto(path);
+}
+
+type State = {
+  lists: {
+    id: string;
+    title: string;
+    status: string;
+    products: string[];
+    metadata: Record<string, unknown> | null;
+  }[];
+  promotions: {
+    id: string;
+    code: string;
+    status: string;
+    application_method: { type: string; value: number };
+    rules: { attribute: string; values: { value: string }[] }[];
+    campaign: { ends_at: string | null } | null;
+  }[];
+};
+const state = async (): Promise<State> => (await fetch(`${fake}/fake/promotions`)).json();
+
+async function shot(page: Page, name: string) {
+  const dir = process.env.SHOTS_DIR;
+  if (dir) {
+    await page.screenshot({
+      path: `${dir}/${process.env.CLIENT ?? "x"}-${name}.png`,
+      fullPage: true,
+    });
+  }
+}
+
+async function noSideScroll(page: Page) {
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
+const DOME = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+const BULLET = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2C";
+
+test.beforeEach(async () => {
+  await fetch(`${fake}/log/reset`, { method: "POST" });
+});
+
+test("the Owner sees campaigns, flash deals and coupons; bulk and group lists stay out", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page, owner);
+  await expect(page.getByRole("heading", { name: "Promotions", level: 1 })).toBeVisible();
+  await expect(page.getByText("2 running · 1 scheduled")).toBeVisible();
+  await expect(page.getByText(/Offers don't add up/)).toBeVisible();
+  const table = page.getByRole("table", { name: "Sale campaigns" });
+  await expect(table.getByRole("row")).toHaveCount(5); // header + 4
+  await expect(table.getByRole("link", { name: "Eid camera sale" })).toBeVisible();
+  await expect(table.getByText("5% off")).toBeVisible();
+  await expect(table.getByText("1 brand")).toBeVisible();
+  await expect(table.getByText("Winter sale (old admin)")).toBeVisible();
+  await expect(table.getByText("Bulk pricing")).toHaveCount(0);
+  await expect(table.getByText("Dealers")).toHaveCount(0);
+  await expect(page.getByText("Midnight flash").first()).toBeVisible(); // the home-page tile
+  await shot(page, "promotions-1440");
+
+  await page.getByRole("tab", { name: "Flash deals" }).click();
+  await expect(page).toHaveURL(/tab=flash/);
+  const deals = page.getByRole("table", { name: "Flash deals" });
+  await expect(deals.getByText("1 product · 38 of 50")).toBeVisible();
+  await expect(deals.getByText("On the home page now")).toBeVisible();
+  await expect(deals.getByText("Scheduled")).toBeVisible();
+  await expect(deals.getByText(/Starts in 9d/)).toBeVisible();
+  await shot(page, "promotions-flash-1440");
+
+  await page.getByRole("tab", { name: "Coupons" }).click();
+  const coupons = page.getByRole("table", { name: "Coupons" });
+  await expect(coupons.getByRole("link", { name: "WELCOME10" })).toBeVisible();
+  await expect(coupons.getByRole("row").filter({ hasText: "EID300" })).toContainText("৳2,000");
+  // A free-delivery promotion is not a coupon this screen edits.
+  await expect(coupons.getByRole("link", { name: "FREESHIP" })).toHaveCount(0);
+  await shot(page, "promotions-coupons-1440");
+});
+
+test("a Manager makes a campaign from a brand: live preview, margin left out, saved", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page, manager);
+  // The rail follows the price-lists menu, not Medusa's Owner-only promotions menu.
+  await expect(
+    page.getByRole("navigation").getByRole("link", { name: "Promotions" }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Coupons" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "New coupon" })).toHaveCount(0);
+  await page.getByRole("link", { name: "New campaign" }).click();
+  await expect(page.getByRole("heading", { name: "New campaign", level: 1 })).toBeVisible();
+
+  const save = page.getByRole("button", { name: "Save campaign" });
+  await expect(save).toBeDisabled();
+  await page.getByRole("textbox", { name: "Name" }).fill("Acme week");
+  await save.click();
+  await expect(page.getByText("Choose at least one brand, category or product.")).toBeVisible();
+  await expect(page.getByText("Type a whole number from 1 to 90.")).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Brands" }).click();
+  await page.getByRole("option", { name: "Acme Vision" }).click();
+  await page.getByRole("textbox", { name: "Percent off (1–90)" }).fill("10");
+  const preview = page.getByRole("region", { name: "Live preview" });
+  await expect(preview.getByText("1 product on sale")).toBeVisible();
+  await expect(preview.getByText("Acme Bullet range")).toBeVisible();
+  await expect(preview.getByText("৳29,610")).toBeVisible();
+  await expect(preview.getByText("1 below your minimum margin: left out")).toBeVisible();
+  await expect(preview.getByText("Acme Dome 4MP")).toBeVisible(); // named: the Manager sees costs
+  await expect(preview.getByText("Lowest margin")).toBeVisible();
+  // Only the Owner can include them.
+  await expect(page.getByText("Include the products below the margin")).toHaveCount(0);
+  await shot(page, "campaign-new-1440");
+
+  await save.click();
+  await expect(page).toHaveURL(/\/promotions\/campaigns\/plist_/);
+  await expect(page.getByRole("heading", { name: "Acme week", level: 1 })).toBeVisible();
+  const made = (await state()).lists.find((l) => l.title === "Acme week")!;
+  expect(made.products).toEqual([BULLET]);
+  expect(made.metadata?.campaign).toMatchObject({
+    brand_ids: ["brand_01JG3Z8Q4W5E6R7T8Y9W0V1B01"],
+    type: "percentage",
+    value: 10,
+  });
+  await expect(save).toBeDisabled(); // nothing changed since the save
+});
+
+test("the Owner includes products below the margin with a reason, and makes it a flash deal", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page, owner, "/promotions/campaigns/new");
+  await page.getByRole("textbox", { name: "Name" }).fill("Clearance");
+  await page.getByRole("combobox", { name: "Also these products" }).fill("acme");
+  await page.getByRole("option", { name: /Acme Dome 4MP/ }).click();
+  await page.getByRole("radio", { name: "৳ off" }).click();
+  await page.getByRole("textbox", { name: "Taka off each product" }).fill("12000");
+  await expect(page.getByText("1 below your minimum margin: left out")).toBeVisible();
+  await page.getByRole("checkbox", { name: /Include the products below the margin/ }).check();
+  await page.getByRole("switch", { name: /Show as flash deal/ }).check();
+  await page.getByRole("textbox", { name: "Deal quantity per product" }).fill("20");
+  await page.getByRole("button", { name: "Save campaign" }).click();
+  await expect(page.getByText("A flash deal needs a start and an end.")).toBeVisible();
+  await expect(page.getByText("Write a reason of 3 letters or more.")).toBeVisible();
+  await page.getByRole("textbox", { name: "Reason" }).fill("Old stock");
+  await page.getByLabel("Starts (Dhaka time)").fill("2027-02-01T10:00");
+  await page.getByLabel("Ends (Dhaka time)").fill("2027-02-03T23:59");
+  await page.getByRole("button", { name: "Save campaign" }).click();
+  await expect(page).toHaveURL(/\/promotions\/campaigns\/plist_/);
+  const made = (await state()).lists.find((l) => l.title === "Clearance")!;
+  expect(made.products).toEqual([DOME]);
+  expect(made.metadata).toMatchObject({
+    flash_deal: true,
+    flash_quantities: { [DOME]: 20 },
+    campaign: { include_below_margin: true, type: "amount", value: 12000 },
+  });
+  // Read back: the chosen product by name, the deal and its quantity.
+  await expect(page.getByText("Acme Dome 4MP").first()).toBeVisible();
+  await expect(page.getByRole("switch", { name: /Show as flash deal/ })).toBeChecked();
+  await expect(page.getByRole("textbox", { name: "Deal quantity per product" })).toHaveValue("20");
+});
+
+test("prices.view reads campaigns only; without it the screen is refused", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page, showroom);
+  await expect(page.getByRole("link", { name: "New campaign" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Eid camera sale" }).click();
+  await expect(page.getByText("Your role can see campaigns but not change them.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save campaign" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Name" })).toBeDisabled();
+  // The preview needs no right to change anything.
+  await expect(
+    page.getByRole("region", { name: "Live preview" }).getByText("2 products on sale"),
+  ).toBeVisible();
+  await expect(page.getByText("Lowest margin")).toHaveCount(0); // no cost.view
+
+  await open(page, showroom, "/promotions/coupons/new");
+  await expect(page.getByText("Your role does not allow this")).toBeVisible();
+  await open(page, writer);
+  await expect(page.getByText("Your role does not allow this")).toBeVisible();
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Promotions" })).toHaveCount(
+    0,
+  );
+});
+
+test("a coupon follows chapter 6: minimum order for an amount off, no usage limit", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page, owner, "/promotions?tab=coupons");
+  await page.getByRole("link", { name: "New coupon" }).first().click();
+  await page.getByRole("textbox", { name: "Code" }).fill("eid 500");
+  await expect(page.getByRole("textbox", { name: "Code" })).toHaveValue("EID500");
+  await page.getByRole("radio", { name: "৳ off the order" }).click();
+  await page.getByRole("textbox", { name: "Taka off the order" }).fill("500");
+  await page.getByRole("button", { name: "Save coupon" }).click();
+  await expect(page.getByText("An amount off needs a minimum order")).toBeVisible();
+  await page.getByRole("textbox", { name: "Minimum order (৳)" }).fill("800");
+  await expect(page.getByText("Make the minimum order at least twice the discount.")).toBeVisible();
+  await page.getByRole("textbox", { name: "Minimum order (৳)" }).fill("3000");
+  await page.getByLabel("Ends (Dhaka time)").fill("2027-02-10T23:59");
+  await expect(page.getByText("No usage limit for now")).toBeVisible();
+  await shot(page, "coupon-new-1440");
+  await page.getByRole("button", { name: "Save coupon" }).click();
+  await expect(page).toHaveURL(/\/promotions\/coupons\/promo_/);
+  const coupon = (await state()).promotions.find((p) => p.code === "EID500")!;
+  expect(coupon).toMatchObject({
+    status: "draft",
+    application_method: { type: "fixed", value: 500 },
+    campaign: { ends_at: "2027-02-10T17:59:00.000Z" },
+  });
+  expect(coupon.rules).toEqual([
+    expect.objectContaining({ attribute: "original_item_total", values: [{ value: "3000" }] }),
+  ]);
+  const created = await (await fetch(`${fake}/fake/body?path=/admin/promotions`)).json();
+  expect(JSON.stringify(created)).not.toMatch(/limit/);
+
+  // A big discount switched on is refused by the margin guard; the Owner goes on with a reason.
+  await page.getByRole("link", { name: "Promotions" }).first().click();
+  await open(page, owner, "/promotions/coupons/new");
+  await page.getByRole("textbox", { name: "Code" }).fill("BIG45");
+  await page.getByRole("textbox", { name: "Percent off (1–90)" }).fill("45");
+  await page.getByRole("combobox", { name: "Status" }).selectOption("active");
+  await page.getByRole("button", { name: "Save coupon" }).click();
+  await expect(page).toHaveURL(/\/promotions\/coupons\/promo_\w+\?below=1/);
+  await expect(page.getByText(/Not switched on/)).toBeVisible();
+  await page.getByRole("textbox", { name: "Why (goes to the activity log)" }).fill("Launch day");
+  await page.getByRole("button", { name: "Switch on anyway" }).click();
+  await expect
+    .poll(async () => (await state()).promotions.find((p) => p.code === "BIG45")?.status)
+    .toBe("active");
+});
+
+test("fits a phone: 390 wide, tables as cards, no sideways scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, owner);
+  await expect(page.getByRole("list", { name: "Sale campaigns" })).toBeVisible();
+  await noSideScroll(page);
+  await shot(page, "promotions-390");
+  await open(page, manager, "/promotions/campaigns/new");
+  await page.getByRole("textbox", { name: "Name" }).fill("Phone sale");
+  await page.getByRole("combobox", { name: "Brands" }).click();
+  await page.getByRole("option", { name: "Acme Vision" }).click();
+  await page.getByRole("textbox", { name: "Percent off (1–90)" }).fill("10");
+  await expect(page.getByText("1 product on sale")).toBeVisible();
+  await noSideScroll(page);
+  await shot(page, "campaign-new-390");
+  await open(page, owner, "/promotions/coupons/new");
+  await noSideScroll(page);
+  await shot(page, "coupon-new-390");
+});
