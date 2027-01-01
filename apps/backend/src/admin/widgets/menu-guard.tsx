@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   EDIT_PRICES_CSS,
   editPricesRedirect,
+  inviteRedirect,
   menuCss,
   myPermissions,
   NEVER_OFFERED_MENU,
@@ -59,10 +60,12 @@ const MenuGuard = () => {
   }, [landing, navigate]);
   // A direct load of Settings (hard reload, bookmark) never meets the click listener above: send
   // it to the same page, replacing the history entry so Back does not return to "Access Denied".
-  // The same for Orders, where the dashboard starts everybody after sign-in.
+  // The same for Orders, where the dashboard starts everybody after sign-in, and for Medusa's own
+  // invite page, which makes invites without a role (Roles & staff invites instead).
   const { pathname } = useLocation();
   const redirect =
     twoFactorRedirect(pathname, me) ??
+    inviteRedirect(pathname) ??
     settingsRedirect(pathname, me?.hidden_menu) ??
     startRedirect(pathname, me?.hidden_menu) ??
     (noPrices ? editPricesRedirect(pathname) : null);

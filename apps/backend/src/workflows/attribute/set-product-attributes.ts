@@ -8,6 +8,11 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
+import {
+  ATTRIBUTES_CHANGED_MESSAGE,
+  attributeValuesVersion,
+  type StoredAttributeValue,
+} from "../../lib/attribute-values-version";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { DOOR_FACTS_MESSAGE, doorFactsChanged } from "../../lib/builder/attribute-rules";
 import { ATTRIBUTE_MODULE } from "../../modules/attribute";
@@ -26,6 +31,11 @@ type Input = {
   actor: AuditActor;
   /** The actor has `builder.edit`; without it a changed door fact is refused (issue 606). */
   may_edit_door_facts: boolean;
+  /**
+   * The version of the values the editor read (issue 2347); when the stored set has moved on, a
+   * CONFLICT and nothing changes. Left out: not checked (Medusa's admin).
+   */
+  expected_version?: string;
 };
 
 type Row = {
@@ -50,7 +60,7 @@ const snapshot = (rows: Row[]) =>
 
 const setValuesStep = createStep(
   "set-product-attribute-values",
-  async ({ product_id, values, may_edit_door_facts }: Input, { container }) => {
+  async ({ product_id, values, may_edit_door_facts, expected_version }: Input, { container }) => {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "product",
       fields: ["id"],
@@ -63,6 +73,14 @@ const setValuesStep = createStep(
     // Compared with the values this write replaces, in its transaction: a door fact somebody else
     // saved a moment ago is not undone unnoticed.
     const rows = (await attributes.setProductAttributeValues(product_id, values, (existing) => {
+      // Under the product's lock, in the write's transaction: of two saves sent with the same
+      // version, the second sees the first one's values and is refused.
+      if (
+        expected_version !== undefined &&
+        attributeValuesVersion(existing as StoredAttributeValue[]) !== expected_version
+      ) {
+        throw new MedusaError(MedusaError.Types.CONFLICT, ATTRIBUTES_CHANGED_MESSAGE);
+      }
       before = snapshot(existing as Row[]);
       if (!may_edit_door_facts && doorFactsChanged(before, values)) {
         throw new MedusaError(MedusaError.Types.FORBIDDEN, DOOR_FACTS_MESSAGE);

@@ -9,7 +9,7 @@ import {
 } from "@medusajs/medusa/core-flows";
 import { WorkflowManager } from "@medusajs/framework/orchestration";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { StepResponse } from "@medusajs/framework/workflows-sdk";
 import { currentAuditActor } from "../../lib/audit/actor";
 import type { AuditInput } from "../../lib/audit/record";
@@ -25,6 +25,8 @@ import {
   type RedirectRow,
 } from "../../lib/redirects";
 import { shippingProfilesToAdd } from "../../lib/shop-shipping-profile";
+import { BRAND_MODULE } from "../../modules/brand";
+import type BrandModuleService from "../../modules/brand/service";
 import { REDIRECT_MODULE } from "../../modules/redirect";
 import type RedirectModuleService from "../../modules/redirect/service";
 import {
@@ -362,12 +364,14 @@ export async function restoreContentMarks(
 //    A draft has no page yet, so the redirect stays until the product is published.
 //    Medusa allows one handler per hook, so the shop's shipping profile is set here too: every
 //    way to create a product (admin form, API, batch, CSV, our import) runs this workflow, and
-//    an error here creates nothing.
+//    an error here creates nothing. So is the brand sent as `additional_data.brand_id` (issue
+//    2318: the new admin creates a product with its brand in one request).
 createProductsWorkflow.hooks.productsCreated(
-  async ({ products }, ctx) => {
+  async ({ products, additional_data }, ctx) => {
     const { container } = ctx;
     // Part of a batch or an import when another workflow runs this one.
     const named = !!(ctx as { parentStepIdempotencyKey?: string }).parentStepIdempotencyKey;
+    const brands = await newProductBrandLinks(container, products, additional_data);
     const profiles = await shippingProfilesToAdd(container, products, named);
     const livePaths = products
       .filter((p) => p.status === "published")
@@ -377,18 +381,40 @@ createProductsWorkflow.hooks.productsCreated(
       ? await syncSlugRedirects(container, { moves: [], livePaths, actor: currentAuditActor() })
       : undefined;
     // Last: a step that fails has no undo of its own.
-    if (profiles.length) {
-      await container.resolve(ContainerRegistrationKeys.LINK).create(profiles);
+    const links = [...profiles, ...brands];
+    if (links.length) {
+      await container.resolve(ContainerRegistrationKeys.LINK).create(links);
     }
-    return new StepResponse(undefined, { redirects, profiles });
+    return new StepResponse(undefined, { redirects, links });
   },
   async (undo, { container }) => {
     await undoSlugRedirects(container, undo?.redirects);
-    if (undo?.profiles.length) {
-      await container.resolve(ContainerRegistrationKeys.LINK).dismiss(undo.profiles);
+    if (undo?.links?.length) {
+      await container.resolve(ContainerRegistrationKeys.LINK).dismiss(undo.links);
     }
   },
 );
+
+/**
+ * The brand links of new products: `additional_data.brand_id` (POST /admin/products, validated in
+ * middlewares.ts). Writes nothing; an unknown brand is refused before anything is written.
+ */
+async function newProductBrandLinks(
+  container: MedusaContainer,
+  products: { id: string }[],
+  additional: unknown,
+) {
+  const brandId = (additional as { brand_id?: unknown } | undefined)?.brand_id;
+  if (typeof brandId !== "string" || !brandId || !products.length) return [];
+  const [brand] = await container
+    .resolve<BrandModuleService>(BRAND_MODULE)
+    .listBrands({ id: brandId }, { select: ["id"] });
+  if (!brand) throw new MedusaError(MedusaError.Types.INVALID_DATA, "Unknown brand_id");
+  return products.map(({ id: product_id }) => ({
+    [Modules.PRODUCT]: { product_id },
+    [BRAND_MODULE]: { brand_id: brandId },
+  }));
+}
 
 // 3. Capture the category tree before `updateProductCategoriesStep` changes the path or visibility.
 const updateCategoriesHandler = requireStepHandler(
