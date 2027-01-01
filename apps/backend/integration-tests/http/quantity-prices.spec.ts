@@ -790,6 +790,67 @@ medusaIntegrationTestRunner({
         expect(lists).toHaveLength(1);
       });
 
+      it("the price of 1 is what customers pay: the region's price when set (issue 2415)", async () => {
+        const container = getContainer();
+        const { headers } = await staffUser(container, "manager");
+        const own = async (prices: object[]) => {
+          const pricing = container.resolve(Modules.PRICING);
+          const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+            entity: "product_variant_price_set",
+            fields: ["price_set_id"],
+            filters: { variant_id: variantId },
+          });
+          const priceSetId = (data[0] as { price_set_id: string }).price_set_id;
+          const old = await pricing.listPrices({ price_set_id: [priceSetId] }, { take: null });
+          await pricing.removePrices(
+            old
+              .filter((p) => !(p as { price_list_id?: string | null }).price_list_id)
+              .map((p) => p.id),
+          );
+          for (const p of prices) {
+            await pricing.addPrices({
+              priceSetId,
+              prices: [{ currency_code: "bdt", ...p }] as never,
+            });
+          }
+        };
+        const shop = { amount: 2850 };
+        const region = { amount: 2780, rules: { region_id: seed.regionId } };
+        const group = { amount: 2000, rules: { "customer.groups.id": "cusgroup_dealers" } };
+        const both = { amount: 1900, rules: { ...region.rules, ...group.rules } };
+        // Whatever order the prices were made in.
+        for (const prices of [
+          [shop, region, group, both],
+          [both, group, region, shop],
+        ]) {
+          await own(prices);
+          expect((await cartWith(1)).items[0].unit_price).toBe(2780);
+          const card = await api.get(admin(), { headers });
+          expect(card.data.quantity_prices.amount).toBe(2780);
+          // Between the two: no customer would ever pay it.
+          const never = await post({ tiers: [{ min_quantity: 5, amount: 2800 }] }, headers);
+          expect([never.status, never.data.message]).toEqual([
+            400,
+            "Each bulk price must be lower than the one before it (2780); got 2800.",
+          ]);
+          const saved = await post({ tiers: [{ min_quantity: 5, amount: 2700 }] }, headers);
+          expect(saved.status).toBe(200);
+          expect((await cartWith(5)).items[0].unit_price).toBe(2700);
+        }
+
+        // A region price above the shop price is what customers pay as well.
+        await own([shop, { ...region, amount: 3000 }]);
+        expect((await cartWith(1)).items[0].unit_price).toBe(3000);
+        expect((await post({ tiers: [{ min_quantity: 5, amount: 2900 }] }, headers)).status).toBe(
+          200,
+        );
+        expect((await cartWith(5)).items[0].unit_price).toBe(2900);
+
+        // A customer group's price alone is nobody else's normal price.
+        await own([group]);
+        expect((await api.get(admin(), { headers })).data.quantity_prices.amount).toBeNull();
+      });
+
       it("prices.edit required; validation; unknown variant", async () => {
         const container = getContainer();
         const orders = await staffUser(container, "order_manager"); // prices.view only
