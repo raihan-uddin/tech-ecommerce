@@ -1,3 +1,4 @@
+import { typedCoupon, type DiscountSource } from "@technova/clients/discount-lines";
 import { orderAmounts } from "@technova/clients/order-amounts";
 import { Alert, ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
 import { IconCheck, IconMapPin, IconPhone } from "@technova/ui/icons";
@@ -17,7 +18,7 @@ import {
   stockShort,
 } from "../../../lib/order.ts";
 import { formatHours } from "../../../lib/opening-hours.ts";
-import { orderDiscount, timeline } from "../../../lib/orders.ts";
+import { timeline } from "../../../lib/orders.ts";
 import { withReadLimit } from "../../../lib/read-limit.ts";
 import { routes } from "../../../lib/routes.ts";
 import { purchaseOnceKey, purchaseParams } from "../../../lib/analytics.ts";
@@ -127,7 +128,9 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
   const phone = a?.phone ?? "";
   // As on the invoice and in the emails (issue 2122); the payment fee is a totals line, not a product.
   const amounts = orderAmounts(order);
-  const { coupon } = orderDiscount(order);
+  // Read through ORDER_FIELDS (lib/order.ts), but not in the SDK's `StoreOrder` type.
+  const { promotions } = order as Pick<DiscountSource, "promotions">;
+  const coupon = typedCoupon(promotions) ?? undefined;
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const hours = settings?.opening_hours ?? [];
   const hotline = settings?.hotline;
@@ -330,14 +333,10 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
           title={t("summary")}
           lines={[
             { label: t("subtotal"), amount: amounts.subtotal },
-            ...(amounts.discount > 0
-              ? [
-                  {
-                    label: coupon ? t("couponLine", { code: coupon }) : t("discount"),
-                    amount: -amounts.discount,
-                  },
-                ]
-              : []),
+            ...amounts.discounts.map(({ code, amount }) => ({
+              label: code ? t("couponLine", { code }) : t("discount"),
+              amount: -amount,
+            })),
             amounts.delivery
               ? { label: t("delivery"), amount: amounts.delivery }
               : {

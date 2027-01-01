@@ -22,7 +22,7 @@ import {
   type PhotoProduct,
   type UploadFailure,
 } from "../../lib/photos.ts";
-import { productPath } from "../../lib/product.ts";
+import { productPath, SECTION } from "../../lib/product.ts";
 import { uploadPhoto } from "../../lib/upload.ts";
 import { QueryView } from "../screen-state.tsx";
 import { Card } from "./card.tsx";
@@ -224,6 +224,7 @@ export function PhotosCard() {
 
   return (
     <Card
+      id={SECTION.photos}
       title={T.title}
       save={{ ...order, saved: order.isSuccess }}
       onSave={canEdit ? () => dirty && order.mutate() : undefined}
