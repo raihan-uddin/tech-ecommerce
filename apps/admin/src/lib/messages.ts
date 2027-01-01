@@ -2136,3 +2136,54 @@ export const EMAIL_RECOVERY = {
     unavailable: "The link was not sent. Try again later. If it happens again, tell the developer.",
   },
 } as const;
+
+/** Apps & integrations (issue 576, B07 149:2674): read only; set up in the old admin. */
+export const APPS = {
+  title: "Apps & integrations",
+  meta: (available: number, on: number) =>
+    `What the shop is connected to · ${available} listed · ${on} on`,
+  note: "Keys are added and changed in the old admin. This page shows only whether something is set up, never a key.",
+  all: "All",
+  filter: "Show",
+  categories: {
+    payments: "Payments",
+    couriers: "Couriers",
+    messaging: "Messaging",
+    marketing: "Marketing",
+    analytics: "Analytics & SEO",
+    security: "Security",
+  },
+  states: {
+    connected: "Connected",
+    untested: "Set up, not tested yet",
+    attention: "Needs a look",
+    off: "Not set up",
+  },
+  tested: (day: string) => `Last test ${day}`,
+  where: {
+    "/settings/business": "Set up in the old admin: Settings → Business & legal → Integrations",
+    "/seo": "Set up in the old admin: SEO",
+  },
+  open: (name: string) => `Open ${name} in the old admin`,
+  indexnow: "IndexNow",
+  feeds: "Product feeds (Google, Meta)",
+  lines: {
+    email: "Order and account emails",
+    search_console: "Search queries and indexing",
+    bing_webmaster: "Bing search data",
+    cloudflare_access: "Staff sign-in to the admin",
+    ga4: "Visits and sales, with Consent Mode",
+    meta: "Pixel and Conversions API",
+    pathao: "Book, track, COD settlement",
+    steadfast: "Book, track, COD settlement",
+    redx: "Book, track, COD settlement",
+    ecourier: "Book, track, COD settlement",
+    indexnow: "Tells search engines about new and changed pages",
+    feeds: "Product listings for Merchant Center and Meta",
+  } as Record<string, string>,
+  empty: {
+    title: "Nothing to show for your role",
+    description: "Your role cannot see the shop's integrations. Ask the Owner if you need them.",
+  },
+  noneHere: "No apps in this group.",
+} as const;
