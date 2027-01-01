@@ -346,6 +346,14 @@ export const SNAPSHOTS: Snapshot[] = [
     "captured_amount",
   ]),
   {
+    path: "/admin/categories/:id/move", // issue 391: where it was, and where it is
+    entity_type: "product_category",
+    action: () => "category.move",
+    entityId: ({ params }) => params.id!,
+    read: (c, { params }) =>
+      graphOne(c, "product_category", ["name", "parent_category_id", "rank"], params.id!),
+  },
+  {
     path: "/admin/tax-rates/:id",
     entity_type: "tax_rate",
     action: () => "tax_rate.update",

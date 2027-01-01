@@ -1,0 +1,228 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedStore } from "../../src/lib/seed-store";
+import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
+import type AttributeModuleService from "../../src/modules/attribute/service";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(240 * 1000);
+
+// Issue 391: two people at the category screen (lib/category-write.ts, categories/:id/move).
+const ok = { validateStatus: () => true };
+const [client] = loadAllClients();
+type Answer = { status: number; data: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("the category tree in the new admin (issue 391)", () => {
+      let container: MedusaContainer;
+      let owner: Record<string, string>;
+      const id: Record<string, string> = {};
+
+      const get = (path: string, headers = owner): Promise<Answer> =>
+        api.get(`/admin/${path}`, { headers, ...ok });
+      const post = (path: string, body: object, headers = owner): Promise<Answer> =>
+        api.post(`/admin/${path}`, body, { headers, ...ok });
+      const names = (ids: string[]) =>
+        ids.map((one) => Object.keys(id).find((name) => id[name] === one));
+      /** The children of a parent ("" = the top level), by name, in their order now. */
+      const under = async (parent: string) => {
+        const { data } = await get(
+          "product-categories?fields=id,parent_category_id,rank&limit=100",
+        );
+        return names(
+          data.product_categories
+            .filter((c: any) => (c.parent_category_id ?? "") === (id[parent] ?? "")) // eslint-disable-line @typescript-eslint/no-explicit-any
+            .sort((a: any, b: any) => a.rank - b.rank) // eslint-disable-line @typescript-eslint/no-explicit-any
+            .map((c: { id: string }) => c.id),
+        );
+      };
+      const move = (
+        name: string,
+        to: { parent?: string; position?: number },
+        saw: { parent?: string; siblings: string[] },
+        headers = owner,
+      ) =>
+        post(
+          `categories/${id[name]}/move`,
+          {
+            parent_category_id: to.parent ? id[to.parent] : null,
+            ...(to.position === undefined ? {} : { position: to.position }),
+            expected: {
+              parent_category_id: saw.parent ? id[saw.parent] : null,
+              siblings: saw.siblings.map((s) => id[s]),
+            },
+          },
+          headers,
+        );
+
+      beforeEach(async () => {
+        container = getContainer();
+        await seedStore(container, client!);
+        await seedRoles(container);
+        owner = (await staffUser(container, "owner")).headers;
+        for (const key of Object.keys(id)) delete id[key];
+        for (const [name, parent] of [
+          ["cameras"],
+          ["network"],
+          ["storage"],
+          ["dome", "cameras"],
+          ["bullet", "cameras"],
+          ["ptz", "cameras"],
+        ] as [string, string?][]) {
+          const made = await post("product-categories", {
+            name,
+            handle: name,
+            is_active: true,
+            parent_category_id: parent ? id[parent] : null,
+          });
+          expect(made.status).toBe(200);
+          id[name] = made.data.product_category.id;
+        }
+      });
+
+      it("puts a category in another place among its siblings, and logs from where to where", async () => {
+        const saw = { parent: "cameras", siblings: ["dome", "bullet", "ptz"] };
+        const up = await move("ptz", { parent: "cameras", position: 0 }, saw);
+        expect(up.status).toBe(200);
+        expect(names(up.data.siblings)).toEqual(["ptz", "dome", "bullet"]);
+        expect(await under("cameras")).toEqual(["ptz", "dome", "bullet"]);
+        const down = await move(
+          "ptz",
+          { parent: "cameras", position: 1 },
+          { parent: "cameras", siblings: ["ptz", "dome", "bullet"] },
+        );
+        expect(names(down.data.siblings)).toEqual(["dome", "ptz", "bullet"]);
+        // No address changed, so no redirect was made.
+        expect((await get("redirects")).data.redirects).toEqual([]);
+
+        const { data } = await get(`audit?entity_type=product_category&entity_id=${id.ptz}`);
+        const entry = data.entries.find((e: { action: string }) => e.action === "category.move");
+        expect(entry).toMatchObject({
+          before: { name: "ptz", parent_category_id: id.cameras, rank: 0 },
+          after: { name: "ptz", parent_category_id: id.cameras, rank: 1 },
+        });
+      });
+
+      it("refuses a move from an order that is not the one now: of two at once, one is saved", async () => {
+        const saw = { parent: "cameras", siblings: ["dome", "bullet", "ptz"] };
+        const answers = await Promise.all([
+          move("ptz", { parent: "cameras", position: 0 }, saw),
+          move("dome", { parent: "cameras", position: 2 }, saw),
+        ]);
+        expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
+        expect(answers.find((a) => a.status === 409)!.data.code).toBe("category_tree_changed");
+        const now = await under("cameras");
+        expect([
+          ["ptz", "dome", "bullet"],
+          ["bullet", "ptz", "dome"],
+        ]).toContainEqual(now);
+      });
+
+      it("moves it under another parent with a redirect from the old address", async () => {
+        const moved = await move("ptz", { parent: "network" }, { parent: "cameras", siblings: [] });
+        expect(moved.status).toBe(200);
+        expect(await under("cameras")).toEqual(["dome", "bullet"]);
+        expect(await under("network")).toEqual(["ptz"]);
+        const { data } = await get("redirects");
+        expect(data.redirects).toEqual([
+          expect.objectContaining({ from_path: "/cameras/ptz", to_path: "/network/ptz" }),
+        ]);
+        // A colleague's screen still has it under cameras.
+        const late = await move("ptz", { parent: "storage" }, { parent: "cameras", siblings: [] });
+        expect([late.status, late.data.code]).toEqual([409, "category_tree_changed"]);
+      });
+
+      it("refuses a place under itself or its own sub-category, and a role without the right", async () => {
+        const siblings = ["dome", "bullet", "ptz"];
+        expect((await move("cameras", { parent: "cameras" }, { siblings })).status).toBe(400);
+        expect((await move("cameras", { parent: "dome" }, { siblings: [] })).status).toBe(400);
+        expect(await under("")).toEqual(["cameras", "network", "storage"]);
+        const writer = (await staffUser(container, "writer")).headers;
+        const top = { siblings: ["cameras", "network", "storage"] };
+        expect((await move("storage", { position: 0 }, top, writer)).status).toBe(403);
+        expect(
+          (await post(`categories/${id.dome}/move`, { parent_category_id: null })).status,
+        ).toBe(400);
+      });
+
+      it("refuses a save of a category somebody else changed since; a move is no such change", async () => {
+        const path = `product-categories/${id.dome}`;
+        const opened = (await get(path)).data.version as string;
+        expect(opened).toMatch(/^[0-9a-f]{32}$/);
+
+        // Moved by a colleague: the texts are as they were.
+        await move(
+          "dome",
+          { parent: "cameras", position: 2 },
+          { parent: "cameras", siblings: ["dome", "bullet", "ptz"] },
+        );
+        const text = await post(`categories/${id.dome}/content`, {
+          note: "New models",
+          expected_version: opened,
+        });
+        expect(text.status).toBe(200);
+        expect(text.data.version).toBe((await get(path)).data.version);
+        expect(text.data.version).not.toBe(opened);
+
+        const late = await post(path, { name: "Domes", expected_version: opened });
+        expect([late.status, late.data.code]).toEqual([409, "category_changed"]);
+        const lateText = await post(`categories/${id.dome}/content`, {
+          note: "Old models",
+          expected_version: opened,
+        });
+        expect([lateText.status, lateText.data.code]).toEqual([409, "category_changed"]);
+        const { product_category } = (await get(path)).data;
+        expect([product_category.name, product_category.metadata.note]).toEqual([
+          "dome",
+          "New models",
+        ]);
+
+        const saved = await post(path, {
+          name: "Domes",
+          handle: "dome-cameras",
+          expected_version: text.data.version,
+        });
+        expect(saved.status).toBe(200);
+        expect(saved.data.version).toBe((await get(path)).data.version);
+        // Without a version (the old admin) a write works as before.
+        const before = await post(path, { name: "Dome" });
+        expect([before.status, before.data.version]).toEqual([200, undefined]);
+      });
+
+      it("keeps both texts when two people save different ones at the same moment", async () => {
+        const path = `categories/${id.dome}/content`;
+        const answers = await Promise.all([
+          post(path, { note: "Offer" }),
+          post(path, { name_bn: "ডোম ক্যামেরা" }),
+        ]);
+        expect(answers.map((a) => a.status)).toEqual([200, 200]);
+        const { metadata } = (await get(`product-categories/${id.dome}`)).data.product_category;
+        expect(metadata).toMatchObject({ note: "Offer", name_bn: "ডোম ক্যামেরা" });
+      });
+
+      it("refuses a filter order made from another order than the one now", async () => {
+        const service = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const made = await service.createAttributes(
+          ["t391_a", "t391_b"].map((key) => ({
+            key,
+            label: { en: key, bn: key },
+            type: "text" as const,
+          })),
+        );
+        const [a, b] = made.map((m) => m.id) as [string, string];
+        const path = `categories/${id.dome}/attributes`;
+        for (const add of [a, b]) expect((await post(path, { add })).status).toBe(201);
+        const first = await post(path, { order: [b, a], expected_order: [a, b] });
+        expect(first.status).toBe(200);
+        const late = await post(path, { order: [a, b], expected_order: [a, b] });
+        expect([late.status, late.data.code]).toEqual([409, "category_filters_changed"]);
+        const now = (await get(`attributes?category_id=${id.dome}`)).data.attributes;
+        expect(now.map((x: { id: string }) => x.id)).toEqual([b, a]);
+      });
+    });
+  },
+});

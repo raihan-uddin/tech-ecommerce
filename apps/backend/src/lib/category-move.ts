@@ -1,0 +1,64 @@
+export type Place = {
+  id: string;
+  name: string;
+  handle: string;
+  parent_category_id: string | null;
+  rank: number | null;
+};
+
+/** The categories under one parent (null: the top level), in the order staff see. */
+export function placesUnder(tree: readonly Place[], parent: string | null) {
+  const places = tree
+    .filter((c) => (c.parent_category_id ?? null) === parent)
+    .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0) || (a.id < b.id ? -1 : 1));
+  return { places, siblings: places.map((c) => c.id) };
+}
+
+type Move = {
+  parent_category_id: string | null;
+  position?: number;
+  expected: { parent_category_id: string | null; siblings: string[] };
+};
+
+export type NewPlace =
+  | { kind: "missing" | "inside_itself" | "changed" }
+  | {
+      kind: "ok";
+      handle: string;
+      /** What Medusa's category update is asked for; null when it already sits there. */
+      update: { parent_category_id?: string | null; rank: number } | null;
+    };
+
+/** Issue 391: where a category goes, or why not. `tree` is every category as it is now. */
+export function inNewPlace(tree: readonly Place[], id: string, move: Move): NewPlace {
+  const byId = new Map(tree.map((c) => [c.id, c]));
+  const category = byId.get(id);
+  const parent = move.parent_category_id;
+  if (!category) return { kind: "missing" };
+  const from = category.parent_category_id ?? null;
+  const { siblings } = placesUnder(tree, parent);
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+  // Also when the new parent was deleted meanwhile.
+  if (
+    from !== move.expected.parent_category_id ||
+    (parent !== null && !byId.has(parent)) ||
+    !same(siblings, move.expected.siblings)
+  ) {
+    return { kind: "changed" };
+  }
+  const seen = new Set<string>();
+  for (let at = parent; at && !seen.has(at); at = byId.get(at)?.parent_category_id ?? null) {
+    if (at === id) return { kind: "inside_itself" };
+    seen.add(at);
+  }
+  const last = siblings.length - (from === parent ? 1 : 0);
+  const rank = Math.min(move.position ?? last, last);
+  if (from === parent) {
+    return {
+      kind: "ok",
+      handle: category.handle,
+      update: siblings.indexOf(id) === rank ? null : { rank },
+    };
+  }
+  return { kind: "ok", handle: category.handle, update: { parent_category_id: parent, rank } };
+}

@@ -51,6 +51,7 @@ import { CreateComparisonBody, UpdateComparisonBody } from "./admin/comparisons/
 import { ImportRedirectsBody } from "./admin/redirects/import/route";
 import { CreateRedirectBody } from "./admin/redirects/route";
 import { UpdateCategoryFacetBody } from "./admin/categories/[id]/attributes/route";
+import { MoveCategoryBody } from "./admin/categories/[id]/move/route";
 import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
 import { UpdateAttributeBody } from "./admin/attributes/[id]/route";
 import { SpecImportBody } from "./admin/spec-import/route";
@@ -84,6 +85,11 @@ import { NotArrivedBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id
 import { ParcelEventBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/events/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
 import { categoryHandleGuard } from "../lib/category-handle";
+import {
+  categoryVersionOnRead,
+  categoryWrite,
+  refreshShopAfterCategory,
+} from "../lib/category-write";
 import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { PlacedOrderBody, placedInput } from "./store/orders/placed/route";
@@ -1564,12 +1570,29 @@ export default defineMiddlewares({
     {
       matcher: "/admin/product-categories",
       methods: ["POST"],
-      middlewares: [categoryHandleGuard],
+      middlewares: [categoryWrite, categoryHandleGuard],
     },
     {
       matcher: "/admin/product-categories/:id",
       methods: ["POST"],
-      middlewares: [categoryHandleGuard],
+      middlewares: [categoryWrite, categoryHandleGuard, refreshShopAfterCategory],
+    },
+    // Two people saving the same category (issue 391, lib/category-write.ts).
+    {
+      matcher: "/admin/product-categories/:id",
+      methods: ["GET"],
+      middlewares: [categoryVersionOnRead],
+    },
+    {
+      matcher: "/admin/product-categories/:id",
+      methods: ["DELETE"],
+      middlewares: [categoryWrite],
+    },
+    { matcher: "/admin/categories/:id/content", methods: ["POST"], middlewares: [categoryWrite] },
+    {
+      matcher: "/admin/categories/:id/move",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(MoveCategoryBody)],
     },
     {
       matcher: "/admin/roles/:key/duplicate",
@@ -1705,7 +1728,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/categories/:id/attributes",
       methods: ["POST"],
-      middlewares: [validateAndTransformBody(UpdateCategoryFacetBody)],
+      middlewares: [validateAndTransformBody(UpdateCategoryFacetBody), categoryWrite],
     },
     {
       matcher: "/admin/attributes/:id",
