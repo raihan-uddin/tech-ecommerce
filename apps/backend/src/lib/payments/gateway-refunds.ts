@@ -10,7 +10,7 @@ import type {
 } from "@medusajs/framework/http";
 import { gatewayConfig } from "./gateway-config";
 import { sessionIdOf } from "./gateway-provider";
-import { atMost } from "../at-most";
+import { atMost, onePerKey } from "../at-most";
 import { ConnectorBusyError } from "../connector-lock";
 import {
   GATEWAYS,
@@ -147,6 +147,8 @@ const lockTimeout = (until: number) =>
 // none waits for another kind: 3 refund requests, 1 change of keys, 3 settlements (`withPayment`),
 // 1 payment saved for an order (finish-paid-order.ts) and 1 theme (its own lock): 9 at most.
 const requests = atMost(3);
+/** Before that, the requests of one payment wait for each other: together they take one place. */
+const requestsOf = onePerKey();
 const keyChanges = atMost(1);
 
 /** The transaction of the refund request that is running (`oneRefundAtATime`). */
@@ -491,8 +493,8 @@ const answered = (res: MedusaResponse) =>
  * provider has sent the money; two requests at the same moment made the second fail there, with
  * its refund already sent. The lock is held until the handler has answered: a browser that hangs
  * up earlier does not end the refund. What an earlier refund left behind is looked at first
- * (`refundInTheWay`). Three payments at once; a request that waits its turn for 20 seconds is
- * refused, and has done nothing yet.
+ * (`refundInTheWay`). Three payments at once; a request that waits its turn for 20 seconds, for
+ * its payment and for a place together, is refused, and has done nothing yet.
  */
 export function oneRefundAtATime(
   req: MedusaRequest,
@@ -528,7 +530,8 @@ export function oneRefundAtATime(
       requestTrx.run(trx, () => next());
       await done;
     });
-  requests(until, () => new RefundBusy(OTHERS_FIRST), run).catch((err) => {
+  const inTurn = () => requests(until, () => new RefundBusy(OTHERS_FIRST), run);
+  requestsOf(paymentId, until, () => new RefundBusy(), inTurn).catch((err) => {
     if (handedOn || res.headersSent) return; // the handler answers, or has
     next(locked || err instanceof RefundBusy ? err : new RefundBusy());
   });

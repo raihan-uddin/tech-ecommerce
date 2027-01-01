@@ -203,6 +203,35 @@ medusaIntegrationTestRunner({
         expect(await traces(late)).toEqual(once);
       });
 
+      it("three presses on one slow payment take one place: other payments go through, each sent once", async () => {
+        const [slow, ...others] = (await paid(3)) as [Payment, Payment, Payment];
+        const { gate, open: answer } = hold();
+        answering = () => {
+          answering = async () => undefined; // only the first one is slow
+          return gate;
+        };
+        const first = refund(slow);
+        await until(() => atGateway === 1);
+        const more = [refund(slow, 1), refund(slow)];
+        await new Promise((r) => setTimeout(r, 500));
+
+        const from = Date.now();
+        const through = await Promise.all(others.map((p) => refund(p)));
+        expect(through.map((r) => r.status)).toEqual([200, 200]);
+        expect(Date.now() - from).toBeLessThan(10_000);
+        expect(atGateway).toBe(1);
+
+        answer();
+        expect((await first).status).toBe(200);
+        expect((await Promise.all(more)).map((r) => r.data.code)).toEqual(
+          Array(2).fill("refund_repeated"),
+        );
+        for (const p of [slow, ...others]) {
+          expect(sentFor(p)).toBe(1);
+          expect(await traces(p)).toEqual(once);
+        }
+      });
+
       it("all of them at their most: one connection is left, a customer's paid order is placed, and all end", async () => {
         const payments = await paid(10);
         shop = await gatewayCart(api, container);
