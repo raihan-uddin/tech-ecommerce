@@ -44,15 +44,20 @@ test("the rail stays on screen at tablet width", async ({ page }) => {
   await expect(page.getByRole("link", { name: "SEO & growth" })).toBeVisible();
 });
 
-test("the keyboard passes the rail in one step, and the site editor says where it opens", async ({
+test("the keyboard passes the rail in one step, and the site editor keeps its own page", async ({
   page,
 }) => {
   await page.goto("/login");
   await expect(page).toHaveTitle("Sign in · Admin");
   await signIn(page, "staff@example.com", "right-password");
   await expect(home(page)).toBeVisible();
-  const editor = page.getByRole("link", { name: "Site editor (opens in a new tab)" });
-  await expect(editor).toHaveAttribute("href", /^https:\/\/admin\.[a-z0-9.-]+\/cms$/);
+  const rail = page.getByRole("navigation", { name: "Admin" });
+  await expect(rail.getByRole("link", { name: "Site editor" })).toHaveAttribute(
+    "href",
+    "/site-editor",
+  );
+  // Content (CMS) is for a role that may see content (issue 590); this one may not.
+  await expect(rail.getByRole("link", { name: /Content \(CMS\)/ })).toHaveCount(0);
 
   await page.goto("/orders");
   await page.keyboard.press("Tab");
@@ -61,6 +66,31 @@ test("the keyboard passes the rail in one step, and the site editor says where i
   await skip.press("Enter");
   await expect(page).toHaveURL(/#content$/);
   await expect(page.locator("#content")).toBeFocused();
+});
+
+test("with the CMS switched on, a content role reaches Payload from the rail (issue 590)", async ({
+  page,
+}) => {
+  // The test server runs with COMPOSE_PROFILES naming `cms` (playwright.config.ts).
+  await fetch(`${fake}/fake/me`, {
+    method: "POST",
+    body: JSON.stringify({
+      role: "content_seo",
+      permissions: ["content.view", "content.edit"],
+      hidden_menu: [],
+    }),
+  });
+  await page.goto("/login");
+  await signIn(page, "staff@example.com", "right-password");
+  await expect(home(page)).toBeVisible();
+  const rail = page.getByRole("navigation", { name: "Admin" });
+  const cms = rail.getByRole("link", { name: "Content (CMS) (opens in a new tab)" });
+  await expect(cms).toHaveAttribute("href", /^https:\/\/admin\.[a-z0-9.-]+\/cms$/);
+  await expect(cms).toHaveAttribute("target", "_blank");
+  await expect(rail.getByRole("link", { name: "Site editor" })).toHaveAttribute(
+    "href",
+    "/site-editor",
+  );
 });
 
 test("a page asks the API for the staff member once", async ({ page }) => {

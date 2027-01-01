@@ -160,6 +160,17 @@ describe("smoke_panel (deploy.sh)", () => {
     expect(panel({ COMPOSE_PROFILES: "admin" }, "", undefined, lower).at(-1)).toBe("RESULT ok");
   });
 
+  it("the admin container gets COMPOSE_PROFILES as is, for the rail's Content (CMS) (issue 590)", () => {
+    const compose = readFileSync(
+      new URL("../../../infra/compose.prod.yaml", import.meta.url).pathname,
+      "utf8",
+    );
+    const admin = /\n  admin:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? "";
+    expect(admin).toContain("profiles: [admin]");
+    // Passed through unchanged, never a value of its own: the profiles stay the owner's switch.
+    expect(admin).toMatch(/\n {6}COMPOSE_PROFILES: \$\{COMPOSE_PROFILES:-\}\n/);
+  });
+
   it("deploy.sh runs it in the smoke test", () => {
     const deploy = readFileSync(
       new URL("../../../infra/scripts/deploy.sh", import.meta.url),
