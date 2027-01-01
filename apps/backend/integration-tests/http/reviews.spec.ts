@@ -1308,6 +1308,96 @@ medusaIntegrationTestRunner({
         expect((await reviews.retrieveProductQuestion(old[0]!)).answered_by).toBe(email);
       });
 
+      it("admin (issue 427): an action on a review or question somebody changed meanwhile is refused, nothing written", async () => {
+        const container = getContainer();
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const sales = await staffUser(container, "sales_showroom");
+        const mine = { headers: sales.headers, ...ok };
+        const theirs = { headers: owner.headers, ...ok };
+        const [row] = await pendingReviews(1);
+        const url = `/admin/reviews/${row!.id}`;
+        const read = async (kind: "reviews" | "questions", id: string) =>
+          (await api.get(`/admin/${kind}?limit=50`, theirs)).data[kind].find(
+            (r: { id: string }) => r.id === id,
+          ) as { updated_at: string; status: string };
+
+        // A colleague hides it; approving from the old list would show it again.
+        const seen = await read("reviews", row!.id);
+        const hidden = await api.post(
+          url,
+          { status: "hidden", expected_version: seen.updated_at },
+          theirs,
+        );
+        expect(hidden.status).toBe(200);
+        const stale = { status: "approved", expected_version: seen.updated_at };
+        const refused = await api.post(url, stale, mine);
+        expect(refused.status).toBe(409);
+        expect(refused.data.code).toBe("review_changed");
+        const gone = await api.delete(
+          `${url}?expected_version=${encodeURIComponent(seen.updated_at)}`,
+          theirs,
+        );
+        expect(gone.status).toBe(409);
+        const bulk = await api.post(
+          "/admin/reviews/bulk/approve",
+          { ids: [row!.id], expected_versions: { [row!.id]: seen.updated_at } },
+          mine,
+        );
+        expect(bulk.data).toMatchObject({
+          approved: 0,
+          results: [{ id: row!.id, ok: false, code: "review_changed" }],
+        });
+        expect((await reviews.retrieveProductReview(row!.id)).status).toBe("hidden");
+        // Only the colleague's change is in the log.
+        expect(await audit.listAuditEntries({ entity_id: row!.id })).toHaveLength(1);
+
+        // The answer of a write carries the next version; a version alone is no change.
+        const next = hidden.data.review.updated_at as string;
+        expect((await read("reviews", row!.id)).updated_at).toBe(next);
+        expect((await api.post(url, { expected_version: next }, mine)).status).toBe(400);
+
+        // Two at the same moment with the same version: one is saved.
+        const both = await Promise.all([
+          api.post(url, { status: "approved", expected_version: next }, mine),
+          api.post(url, { status: "rejected", expected_version: next }, theirs),
+        ]);
+        expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+
+        // The customer's own edit counts as a change too: nobody approves text they did not read.
+        const before = await read("reviews", row!.id);
+        await reviews.updateProductReviews({
+          id: row!.id,
+          text: "Edited: see my site.",
+          status: "pending",
+        });
+        const unread = { status: "approved", expected_version: before.updated_at };
+        expect((await api.post(url, unread, mine)).status).toBe(409);
+
+        // The same for a question: a colleague's answer is not replaced, a delete not done unseen.
+        const q = await reviews.createProductQuestions({
+          product_id: productId,
+          customer_id: "cus_test_q",
+          question: "Does it record sound as well?",
+        });
+        const asked = await read("questions", q.id);
+        const answer = (text: string, version: string) => ({
+          status: "published",
+          answer: text,
+          expected_version: version,
+        });
+        const qUrl = `/admin/questions/${q.id}`;
+        expect((await api.post(qUrl, answer("Yes.", asked.updated_at), theirs)).status).toBe(200);
+        const late = await api.post(qUrl, answer("No.", asked.updated_at), mine);
+        expect([late.status, late.data.code]).toEqual([409, "review_changed"]);
+        const old = `${qUrl}?expected_version=${encodeURIComponent(asked.updated_at)}`;
+        expect((await api.delete(old, theirs)).status).toBe(409);
+        expect((await api.delete(`${qUrl}?expected_version=`, theirs)).status).toBe(400);
+        expect((await reviews.retrieveProductQuestion(q.id)).answer).toBe("Yes.");
+        const now = await read("questions", q.id);
+        const fresh = `${qUrl}?expected_version=${encodeURIComponent(now.updated_at)}`;
+        expect((await api.delete(fresh, theirs)).status).toBe(200);
+      });
+
       it("admin: when the audit entry cannot be written, the moderation is undone", async () => {
         const container = getContainer();
         const review = await reviews.createProductReviews({
