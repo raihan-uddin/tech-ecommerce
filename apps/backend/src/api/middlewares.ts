@@ -128,6 +128,9 @@ import {
   orderOfReturn,
   refuseCancelWhileBooking,
   refuseOpenChange,
+  refuseUnnumbered,
+  marksPacked,
+  marksPickupReady,
   refuseUnusedOrderRoute,
   refuseWhileBooking,
   requireSessionOfOrder,
@@ -1760,6 +1763,7 @@ export default defineMiddlewares({
       middlewares: [
         dropServerParcelKeys,
         ...nextOrderStep(orderInPath),
+        refuseUnnumbered(),
         refuseOpenChange,
         refuseQueuePackOfRefunded,
       ],
@@ -1888,6 +1892,11 @@ export default defineMiddlewares({
         middlewares: nextOrderStep(orderInBody),
       }),
     ),
+    {
+      matcher: "/admin/order-edits",
+      methods: ["POST"],
+      middlewares: [refuseUnnumbered(orderInBody)],
+    },
     {
       matcher: "/admin/returns/:id/receive",
       methods: ["POST"],
@@ -2898,12 +2907,20 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/tracking",
       methods: ["POST"],
-      middlewares: [validateAndTransformBody(OrderTrackingBody)],
+      middlewares: [
+        validateAndTransformBody(OrderTrackingBody),
+        refuseUnnumbered(orderInPath, marksPacked),
+      ],
     },
     {
       matcher: "/admin/orders/:id",
       methods: ["POST"],
-      middlewares: [normalEmailBody, guardServerOrderMetadata, holdOrderMetadataLock],
+      middlewares: [
+        normalEmailBody,
+        guardServerOrderMetadata,
+        holdOrderMetadataLock,
+        refuseUnnumbered(orderInPath, marksPickupReady),
+      ],
     },
     {
       matcher: "/admin/draft-orders/:id",

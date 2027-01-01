@@ -6,6 +6,7 @@ import {
   PARCEL_COD_FIELDS,
   parcelCod,
   parcelOf,
+  parcelReference,
   type OrderRow,
 } from "../courier-api/booking";
 import { courierName, isOwnDelivery } from "../couriers";
@@ -117,7 +118,8 @@ export function labelsOf(
   return (order.fulfillments ?? [])
     .filter((f) => !f.canceled_at && mine(f.location_id ?? null))
     .map((f) => {
-      const { n, count, reference } = parcelOf(order, f);
+      const { n, count } = parcelOf(order, f);
+      const reference = parcelReference(order, f);
       const own = isOwnDelivery(f.metadata?.courier);
       const booking = bookingOf(f);
       // A test booking has no real parcel: its number is never printed.
