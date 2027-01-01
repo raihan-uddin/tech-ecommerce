@@ -20,6 +20,9 @@ const ID: Record<string, RegExp> = {
   location: new RegExp(`^sloc_${ULID}$`),
   order: new RegExp(`^order_${ULID}$`),
   customer: new RegExp(`^cus_${ULID}$`),
+  price_list: new RegExp(`^plist_${ULID}$`),
+  promotion: new RegExp(`^promo_${ULID}$`),
+  campaign: new RegExp(`^procamp_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
@@ -28,6 +31,8 @@ export const isProductId = (value: string): boolean => ID.product!.test(value);
 export const isOrderId = (value: string): boolean => ID.order!.test(value);
 /** Whether `value` is a customer id (the customer screen's address). */
 export const isCustomerId = (value: string): boolean => ID.customer!.test(value);
+export const isPriceListId = (value: string): boolean => ID.price_list!.test(value);
+export const isPromotionId = (value: string): boolean => ID.promotion!.test(value);
 
 type Route = {
   methods: Method[];
@@ -115,6 +120,20 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/customers/:customer" },
   { methods: ["GET"], path: "/admin/customers/:customer/summary" },
   { methods: ["GET"], path: "/admin/quotations" },
+  // Promotions (#2391): sale campaigns and flash deals are price lists (prices.view / .edit) ...
+  { methods: ["GET", "POST"], path: "/admin/price-lists" },
+  { methods: ["GET", "POST"], path: "/admin/price-lists/:price_list" },
+  { methods: ["GET", "POST"], path: "/admin/price-lists/:price_list/flash-deal" },
+  { methods: ["POST"], path: "/admin/price-lists/:price_list/campaign" },
+  { methods: ["POST"], path: "/admin/price-campaigns/preview" },
+  // ... coupons are promotions, Owner only on the API.
+  { methods: ["GET", "POST"], path: "/admin/promotions" },
+  { methods: ["GET", "POST"], path: "/admin/promotions/:promotion" },
+  { methods: ["POST"], path: "/admin/promotions/:promotion/rules/batch" },
+  { methods: ["POST"], path: "/admin/promotions/:promotion/activate" },
+  { methods: ["POST"], path: "/admin/campaigns" },
+  // GET: how many coupons share the dates (only then are they read-only here).
+  { methods: ["GET", "POST"], path: "/admin/campaigns/:campaign" },
 ];
 
 /** Plain segments only: no dots, no percent-encoding, no empty segment, no trailing slash. */

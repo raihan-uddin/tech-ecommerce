@@ -318,7 +318,17 @@ describe("allowedRoute", () => {
     for (const route of ALLOWED) {
       for (const seg of route.path.split("/").filter((s) => s.startsWith(":"))) {
         expect(
-          ["product", "variant", "item", "location", "order", "customer"],
+          [
+            "product",
+            "variant",
+            "item",
+            "location",
+            "order",
+            "customer",
+            "price_list",
+            "promotion",
+            "campaign",
+          ],
           route.path,
         ).toContain(seg.slice(1));
       }

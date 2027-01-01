@@ -26,7 +26,8 @@ describe("visibleRail", () => {
   });
 
   it("keeps every item when nothing is hidden", () => {
-    expect(visibleRail([])).toHaveLength(11);
+    // Prices and Promotions need rights; the others only their menu.
+    expect(visibleRail([])).toHaveLength(10);
   });
 
   it("shows Prices only with prices.view and catalogue.view, under the Catalogue menu (issue 2319)", () => {
@@ -38,6 +39,35 @@ describe("visibleRail", () => {
     expect(labels([], ["catalogue.view"])).not.toContain("Prices");
     expect(labels([], both)).toContain("Prices");
     expect(labels(["/products"], both)).not.toContain("Prices");
+  });
+});
+
+describe("Promotions (issue 2391)", () => {
+  const SEES = ["prices.view", "cost.view"];
+  it("follows the price-lists menu and needs prices.view with cost.view; coupons are a tab", () => {
+    const labels = (hidden: string[], rights = SEES) =>
+      visibleRail(hidden, rights).map((item) => item.label);
+    // Medusa's own promotions menu is Owner only: it no longer hides the item.
+    expect(labels(["/promotions"])).toContain("Promotions");
+    expect(labels(["/price-lists"])).not.toContain("Promotions");
+    // Campaigns need cost.view too, as on the API.
+    expect(labels([], ["prices.view"])).not.toContain("Promotions");
+    expect(currentItem(visibleRail([], SEES), "/promotions/campaigns/new")).toBe("promotions");
+  });
+
+  it("offers a new campaign in ⌘K with prices.edit, flash deals with prices.view", () => {
+    const ids = (rights: string[]) =>
+      paletteEntries(visibleRail([], rights), rights).map((e) => e.id);
+    expect(ids(SEES)).toContain("flash-deals");
+    expect(ids(SEES)).not.toContain("new-campaign");
+    expect(ids([...SEES, "prices.edit"])).toContain("new-campaign");
+    expect(ids(["prices.view", "prices.edit"])).not.toContain("new-campaign");
+    expect(
+      paletteEntries(visibleRail(["/price-lists"], [...SEES, "prices.edit"]), [
+        ...SEES,
+        "prices.edit",
+      ]).map((e) => e.id),
+    ).not.toContain("new-campaign");
   });
 });
 
@@ -99,7 +129,6 @@ describe("fallback links to the old admin (issue 384)", () => {
       orders: null,
       catalogue: null,
       prices: null,
-      promotions: "https://admin.shop.example/app/promotions",
       // No old-admin page: their own page says they come later.
       automations: null,
       "site-editor": null,
@@ -115,13 +144,13 @@ describe("fallback links to the old admin (issue 384)", () => {
   it("keeps the places' own pages without a valid host", () => {
     const items = withFallbacks(visibleRail([]), "");
     expect(items.some((i) => i.oldAdmin || i.external)).toBe(false);
-    expect(items.find((i) => i.id === "promotions")?.href).toBe("/promotions");
+    expect(items.find((i) => i.id === "settings")?.href).toBe("/settings");
   });
 
   it("marks them in ⌘K as the old admin", () => {
     const entries = paletteEntries(withFallbacks(visibleRail([]), "shop.example"), []);
-    expect(entries.find((e) => e.id === "promotions")).toMatchObject({
-      href: "https://admin.shop.example/app/promotions",
+    expect(entries.find((e) => e.id === "settings")).toMatchObject({
+      href: "https://admin.shop.example/app/settings",
       external: true,
       section: "Old admin",
     });

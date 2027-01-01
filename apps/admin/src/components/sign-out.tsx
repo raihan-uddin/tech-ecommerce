@@ -3,6 +3,7 @@
 import { Button } from "@technova/ui";
 import { useState } from "react";
 import { knownError } from "../lib/messages.ts";
+import { clearTypedCoupons } from "./promotions/typed-coupon.ts";
 import { clearRecent } from "./ui/use-recent.ts";
 import { useReady } from "./use-ready.ts";
 
@@ -22,6 +23,7 @@ export function SignOut() {
       });
       if (!res.ok) throw new Error(String(res.status));
       clearRecent();
+      clearTypedCoupons();
       // A full load, so nothing the signed-in pages kept in memory stays.
       window.location.assign("/login");
     } catch {

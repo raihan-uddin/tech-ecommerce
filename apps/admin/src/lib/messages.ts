@@ -969,6 +969,9 @@ export const SHELL = {
       noPrice: "Find products with no price",
       drafts: "Show draft products",
       outOfStock: "Show products out of stock",
+      promotions: "Promotions",
+      newCampaign: "New sale campaign",
+      flashDeals: "Flash deals",
     },
     sku: (sku: string) => `SKU ${sku}`,
     tooShort: "Type 2 letters or more to search products.",
@@ -1393,6 +1396,262 @@ export const CHECKS = {
     no_price: "No price",
     duplicate: "Listed twice",
     other: "Other",
+  },
+} as const;
+
+// --- Promotions (issue 2391) ---
+
+/** Promotions: sale campaigns, flash deals and coupons (issue 2391). */
+export const PROMOTIONS = {
+  title: "Promotions",
+  meta: (live: number, upcoming: number) => `${live} running · ${upcoming} scheduled`,
+  newCampaign: "New campaign",
+  newCoupon: "New coupon",
+  tabs: {
+    label: "Kinds of promotion",
+    campaigns: "Campaigns",
+    flash: "Flash deals",
+    coupons: "Coupons",
+  },
+  tiles: {
+    campaigns: "Campaigns running",
+    flash: "Flash deal on the home page",
+    flashNone: "None now",
+    coupons: "Coupons working",
+  },
+  noStacking:
+    "Offers don't add up: a customer always pays the lowest of the sale, campaign and bulk price. A coupon then comes off the cart total.",
+  state: { draft: "Off", upcoming: "Scheduled", live: "Running", ended: "Ended" },
+  run: {
+    from: (d: string) => `From ${d}`,
+    until: (d: string) => `Until ${d}`,
+    always: "No dates",
+  },
+  campaigns: {
+    caption: "Sale campaigns",
+    name: "Campaign",
+    discount: "Discount",
+    appliesTo: "Applies to",
+    runs: "Runs (Dhaka time)",
+    status: "Status",
+    open: "Open",
+    oldAdmin: "Open in the old admin",
+    madeElsewhere: "Made in the old admin",
+    emptyTitle: "No sale campaign yet",
+    emptyBody:
+      "A campaign puts many products on sale at once, for example 10% off every camera of one brand, with a start and an end.",
+    percentOff: (n: number) => `${n}% off`,
+    amountOff: (amount: string) => `${amount} off`,
+    scope: (brands: number, categories: number, products: number) =>
+      [
+        brands ? `${brands} ${brands === 1 ? "brand" : "brands"}` : "",
+        categories ? `${categories} ${categories === 1 ? "category" : "categories"}` : "",
+        products ? `${products} ${products === 1 ? "product" : "products"}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+  },
+  flash: {
+    caption: "Flash deals",
+    name: "Deal",
+    runs: "Runs (Dhaka time)",
+    claimed: "Claimed",
+    claimedOf: (claimed: number, quantity: number) => `${claimed} of ${quantity}`,
+    noLimit: "No limit",
+    products: (n: number) => (n === 1 ? "1 product" : `${n} products`),
+    endsIn: (left: string) => `Ends in ${left}`,
+    startsIn: (left: string) => `Starts in ${left}`,
+    showing: "On the home page now",
+    soldOut: (n: number) => (n === 1 ? "1 sold out" : `${n} sold out`),
+    emptyTitle: "No flash deal",
+    emptyBody:
+      "A flash deal is a campaign with a countdown on the home page. Switch on “Show as flash deal” in a campaign to make one.",
+    groups: { live: "Running", upcoming: "Scheduled", ended: "Ended", draft: "Off" },
+  },
+  listCut: (shown: number, total: number) =>
+    `The newest ${shown} of ${total} are shown. Open the old admin for the others.`,
+  coupons: {
+    caption: "Coupons",
+    code: "Code",
+    discount: "Discount",
+    minimum: "Minimum order",
+    runs: "Runs (Dhaka time)",
+    status: "Status",
+    none: "None",
+    other: "Other kind: open in the old admin",
+    emptyTitle: "No coupon yet",
+    emptyBody:
+      "Customers type a coupon code in the cart. Give every coupon an end date, and an amount off always a minimum order.",
+    ownerOnly: "Only the Owner can see and change coupons.",
+  },
+  editor: {
+    newTitle: "New campaign",
+    back: "Promotions",
+    meta: {
+      new: "Sale campaign · not saved yet",
+      unknown: "Sale campaign · state not known",
+      saved: (state: string) => `Sale campaign · ${state}`,
+    },
+    save: "Save campaign",
+    saving: "Saving…",
+    saved: "Campaign saved",
+    basics: "Campaign",
+    name: "Name",
+    nameHelp: "Staff see it; customers see the struck-through price and the sale price.",
+    namePlaceholder: "Eid camera sale",
+    on: "Switched on",
+    onHelp: "Off: nothing changes in the shop, even between the dates.",
+    starts: "Starts (Dhaka time)",
+    ends: "Ends (Dhaka time)",
+    datesHelp: "Empty start: from now. Empty end: until you switch it off.",
+    scope: "Which products",
+    scopeHelp:
+      "Products of the chosen brands in the chosen categories (with their subcategories), plus any products you pick by name.",
+    brands: "Brands",
+    categories: "Categories",
+    products: "Also these products",
+    productsPlaceholder: "Type a product name or SKU",
+    anyBrand: "Any brand",
+    anyCategory: "Any category",
+    discount: "Discount",
+    percent: "% off",
+    amount: "৳ off",
+    discountKind: "Kind of discount",
+    value: (type: "percentage" | "amount") =>
+      type === "percentage" ? "Percent off (1–90)" : "Taka off each product",
+    flashTitle: "Flash deal",
+    flashSwitch: "Show as flash deal",
+    flashHelp:
+      "A countdown on the home page and the Deals page. Needs a start and an end. Only one deal shows at a time: the one that ends first.",
+    quantity: "Deal quantity per product",
+    quantityHelp:
+      "When this many are ordered, that product goes back to its normal price. Empty: no limit.",
+    preview: "Live preview",
+    previewHelp: "What this campaign sells now, before you save.",
+    previewEmpty: "Choose products and a discount to see the preview.",
+    previewLoading: "Working out the prices…",
+    previewFailed: "The preview could not be worked out. Try again.",
+    willSell: (n: number) => (n === 1 ? "1 product on sale" : `${n} products on sale`),
+    was: "Now",
+    sale: "Sale",
+    linesCut: (shown: number) => `The first ${shown} are shown.`,
+    lowestMargin: "Lowest margin",
+    notChecked: (n: number) => (n === 1 ? "1 without cost price" : `${n} without cost price`),
+    skipped: {
+      below_margin: (n: number) => `${n} below your minimum margin: left out`,
+      call_for_price: (n: number) => `${n} call for price: left out`,
+      no_price: (n: number) => `${n} without a price: left out`,
+      too_big: (n: number) => `${n} where the discount is more than the price: left out`,
+      sold_out: (n: number) => `${n} whose deal quantity is sold out: left out`,
+    },
+    belowNames: "Below the margin",
+    override: "Include the products below the margin",
+    overrideHelp:
+      "Only the Owner can. The reason goes to the activity log; don't write cost prices.",
+    reason: "Reason",
+    reasonPlaceholder: "Clearing old stock",
+    reasonNeeded: "Write a reason of 3 letters or more.",
+    checks: {
+      title: "Give the campaign a name.",
+      date: "Pick a date and a time.",
+      order: "The end must be after the start.",
+      flashDates: "A flash deal needs a start and an end.",
+      percent: "Type a whole number from 1 to 90.",
+      amount: "Type a whole number of taka, 1 or more.",
+      scope: "Choose at least one brand, category or product.",
+      quantity: "Type a whole number, 1 or more, or leave it empty.",
+    },
+    fixFirst: "Check the fields marked in red.",
+    nothing: "No product in this campaign can get the discount, so nothing was saved.",
+    failed: "The campaign could not be saved. Nothing in it was lost; try again.",
+    partly:
+      "Only part of the change was saved. Nothing was switched on that you did not confirm. Save again to finish.",
+    needPreview: "Wait for the preview: saving needs the prices worked out for what you chose.",
+    retry: "Try again",
+    loadingDates: "Checking whether other coupons share these dates…",
+    partlyOff:
+      "The campaign is switched off now: its new prices could not all be saved. Save again to finish and switch it back on.",
+    stateUnknown:
+      "The save stopped part way and the campaign could not be read again, so whether it is on is not known. Read it again before saving.",
+    readAgain: "Read it again",
+    stale:
+      "Someone changed this campaign after you opened it. Nothing was saved. Load it again, then make your change.",
+    loadAgain: "Load it again",
+    savedCapCheck:
+      "Saved, but the sold-out check could not run, so a sold-out product may be on sale at the deal price. The check runs again with the next order; check the flash deal on the Promotions page.",
+    confirmNone: "No product would get the discount. Change the products or the discount first.",
+    confirmReplaces:
+      "Saving replaces every price in this campaign, also any added to it in the old admin.",
+    confirmPause: "It is switched off for a moment while the new prices are saved, then on again.",
+    mixedNew:
+      "The products have different deal quantities, so products new to this campaign get none. Type one number to cap them all.",
+    overrideByOwner:
+      "The Owner included products below the margin in this campaign. This preview leaves them out: saving a new scope or discount drops them.",
+    confirmTitle: "Save this campaign?",
+    confirmBody: (products: number, discount: string) =>
+      `${products === 1 ? "1 product gets" : `${products} products get`} ${discount}.`,
+    confirmOff: "It stays switched off until you switch it on.",
+    confirmSave: "Save",
+    confirmCancel: "Go back",
+    close: "Close",
+    overrideLost:
+      "The Owner included products below the margin in this campaign. Saving works its prices out again without them. Ask the Owner to save it instead, or go on.",
+    mixedQuantity:
+      "The products have different deal quantities now. Leave this empty to keep them, or type one number for all.",
+    notSale:
+      "This price list is not a campaign made here (for example the bulk prices or a customer group's prices), so it can't be changed here. Use the old admin.",
+    readOnly: "Your role can see campaigns but not change them.",
+  },
+  coupon: {
+    newTitle: "New coupon",
+    meta: { new: "Coupon · not saved yet", saved: (state: string) => `Coupon · ${state}` },
+    save: "Save coupon",
+    saved: "Coupon saved",
+    code: "Code",
+    codeHelp: "Short and easy to say on the phone, in capitals: WELCOME10.",
+    kind: "Kind",
+    percent: "% off the order",
+    amount: "৳ off the order",
+    value: (type: "percentage" | "fixed") =>
+      type === "percentage" ? "Percent off (1–90)" : "Taka off the order",
+    minimum: "Minimum order (৳)",
+    minimumHelp:
+      "The items in the cart, before the discount and without delivery, must come to this. Empty: no minimum.",
+    starts: "Starts (Dhaka time)",
+    ends: "Ends (Dhaka time)",
+    datesHelp: "Give every coupon an end date. It stops at that minute.",
+    status: "Status",
+    statuses: { draft: "Draft", active: "Active", inactive: "Stopped" },
+    statusHelp: "Keep it on Draft until you have tested it in the cart.",
+    offersPage: "Publish this code on the Offers & Deals page",
+    offersHelp:
+      "Every visitor then sees the code. Leave it off for a code only some customers get.",
+    noLimit: "No usage limit for now: use an end date and a minimum order instead.",
+    otherKind:
+      "This promotion has conditions this screen does not show. Change it in the old admin.",
+    checks: {
+      code: "3 to 30 capital letters, digits, - or _.",
+      percent: "Type a whole number from 1 to 90.",
+      amount: "Type a whole number of taka, 1 or more.",
+      minimumNeeded: "An amount off needs a minimum order, or a small cart becomes free.",
+      minimumLow: "Make the minimum order at least twice the discount.",
+      minimum: "Type whole taka, or leave it empty.",
+      date: "Pick a date and a time.",
+      order: "The end must be after the start.",
+    },
+    taken: "This code is taken. Choose another one.",
+    belowMargin:
+      "Not switched on: this coupon would sell products below cost plus your minimum margin. It was saved as it was. Make the discount smaller or the minimum order higher, or switch it on anyway with a reason.",
+    anyway: "Switch on anyway",
+    anywayReason: "Why (goes to the activity log)",
+    failed: "The coupon could not be saved. Try again.",
+    partly: "The coupon is saved, but not all of the change. Save again to finish.",
+    belowMarginEdit:
+      "Not saved: with this change the running coupon would sell products below cost plus your minimum margin. Make the discount smaller or the minimum order higher, or set it to Draft first.",
+    sharedCheckFailed:
+      "The dates are locked for now: we could not check whether other coupons share them. Try again.",
+    sharedDates:
+      "These dates belong to a campaign other coupons use too, so they can't be changed here. Change them in the old admin.",
   },
 } as const;
 

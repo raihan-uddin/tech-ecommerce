@@ -1,5 +1,11 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
+import {
+  promotionsRoute,
+  promotionsState,
+  resetPromotions,
+  setPromotionsFake,
+} from "./fake-promotions.mjs";
 
 const port = Number(process.env.PORT ?? 4011);
 const log = [];
@@ -945,6 +951,7 @@ const server = createServer(async (req, res) => {
     for (const p of products) p.status = STATUSES.get(p.id);
     BRANDS.length = SEEDED.brands;
     CATEGORIES.length = SEEDED.categories;
+    resetPromotions(); // Promotions (issue 2391)
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/fake/headers") {
@@ -959,6 +966,9 @@ const server = createServer(async (req, res) => {
     return res.end(PNG);
   }
   if (req.method === "GET" && url.pathname === "/fake/state") return send(res, 200, product);
+  if (req.method === "GET" && url.pathname === "/fake/promotions") {
+    return send(res, 200, promotionsState());
+  }
   if (req.method === "GET" && url.pathname === "/fake/made")
     return send(res, 200, [...made.values()]);
   // A product without any photo, flagged "No real photo yet" (#297).
@@ -983,6 +993,10 @@ const server = createServer(async (req, res) => {
   // Until the next reset: who is signed in, and what the overview says is missing.
   if (req.method === "POST" && url.pathname === "/fake/me") {
     me = JSON.parse(raw);
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/promotions") {
+    setPromotionsFake(JSON.parse(raw || "{}"));
     return send(res, 204);
   }
   // Catalogue → Prices (issue 2319): its own catalogue, and a look at a variant's prices.
@@ -1145,6 +1159,8 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 200, { created: [], updated, deleted: { ids: [] } });
   }
+  const promoted = promotionsRoute(req, url, body, { me, catalogue: products });
+  if (promoted) return send(res, promoted[0], promoted[1]);
   const priced = priceTableRoute(req, url, body);
   if (priced) return send(res, priced[0], priced[1]);
   const orderAnswer = ordersRoute(req, url); // Orders (issue 2360)
@@ -1282,7 +1298,12 @@ const server = createServer(async (req, res) => {
   const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
   // A product id the fake does not hold, as Medusa: not found.
   if (other && other[1].endsWith("404")) return send(res, 404, { message: "not found" });
-  if (other && req.method === "GET") return send(res, 200, { product: { id: other[1] } });
+  if (other && req.method === "GET") {
+    // The products list's catalogue has titles (the Promotions product picker, issue 2391).
+    const listed =
+      url.searchParams.get("fields")?.includes("title") && products.find((p) => p.id === other[1]);
+    return send(res, 200, { product: { id: other[1], ...(listed && { title: listed.title }) } });
+  }
   if (other && req.method === "POST") {
     return send(res, 200, { product: { id: other[1], title: body.title } });
   }
