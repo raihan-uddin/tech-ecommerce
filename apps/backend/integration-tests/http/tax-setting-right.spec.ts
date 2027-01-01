@@ -168,6 +168,13 @@ medusaIntegrationTestRunner({
         await allowed(path, {
           supported_currencies: [usd, { ...currency(true), currency_code: "BDT" }],
         });
+        // Its VAT value is kept under the one code.
+        const upper = [
+          { ...currency(true), currency_code: "BDT" },
+          { ...usd, is_tax_inclusive: false },
+        ];
+        expect((await post(path, { supported_currencies: upper }, owner)).status).toBe(200);
+        expect(await pref("currency_code", "BDT")).toBeUndefined();
         await refused(path, { supported_currencies: [currency()] });
         await refused(path, { supported_currencies: [currency(), currency(true, "usd")] });
         await refused(path, {

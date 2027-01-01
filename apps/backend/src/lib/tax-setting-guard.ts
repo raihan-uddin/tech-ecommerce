@@ -145,6 +145,10 @@ export const storeTaxGuard = (
   if (Array.isArray(list) && badList(list)) {
     return next(new MedusaError(MedusaError.Types.INVALID_DATA, CURRENCY_LIST_REFUSED));
   }
+  // Medusa keeps the code of a VAT value as it is sent, and reads it in small letters. Core has
+  // checked and copied the body by now: the copy is what its route saves.
+  const copy = (req.validatedBody as Body | undefined)?.supported_currencies;
+  if (Array.isArray(copy)) for (const c of copy) c.currency_code = codeOf(c);
   return storeGuard(req, res, next);
 };
 /** On the Owner's own routes: only the lock. */
