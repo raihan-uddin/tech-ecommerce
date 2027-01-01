@@ -151,6 +151,7 @@ medusaIntegrationTestRunner({
           data.order.items.find((i: { product_title: string }) => i.product_title === p).id;
         return {
           id,
+          display_id: data.order.display_id as number,
           pick: (...of: string[]) => of.map((p) => ({ id: line(p), quantity: lines[p]! })),
         };
       };
@@ -236,7 +237,7 @@ medusaIntegrationTestRunner({
         expect(await levels("camera")).toEqual({ main: "-", branch: "3/0" });
       });
 
-      it("an order placed while the product was not counted: packed with counting off, not after (issue 2317)", async () => {
+      it("an order placed while the product was not counted: packed with counting off, and counting goes on after (issues 2317, 2423)", async () => {
         await stock("camera", main, 5);
         const { data } = await getContainer()
           .resolve(ContainerRegistrationKeys.QUERY)
@@ -246,26 +247,25 @@ medusaIntegrationTestRunner({
             filters: { id: variants.camera! },
           });
         const path = `/admin/products/${data[0]!.product_id}/variants/${variants.camera}`;
-        const count = async (manage_inventory: boolean) => {
-          const res = await api.post(path, { manage_inventory }, { headers: owner, ...ok });
-          expect(res.status).toBe(200);
-        };
-        await count(false);
+        const count = (manage_inventory: boolean) =>
+          api.post(path, { manage_inventory }, { headers: owner, ...ok });
+        expect((await count(false)).status).toBe(200);
         const o = await order({ camera: 2 });
-        await count(true);
-        // Nothing is held for it, and it cannot be packed.
-        expect(await levels("camera")).toEqual({ main: "5/0", branch: "-" });
-        const refused = await pack(o.id, { location_id: main, items: o.pick("camera") });
+        // Nothing is held for it: counting cannot go on while it is open (issue 2423), so it is
+        // never left in the shop unpackable.
+        const refused = await count(true);
         expect([refused.status, refused.data.message]).toEqual([
           400,
-          expect.stringContaining("No stock reservation found"),
+          expect.stringContaining(
+            `Order #${o.display_id} was placed while the stock was not counted`,
+          ),
         ]);
+        expect(await levels("camera")).toEqual({ main: "5/0", branch: "-" });
 
-        // The way out (staff guide, chapter 3): off, pack, on again.
-        await count(false);
+        // The way out (staff guide, chapter 3): pack it with counting off, then switch it on.
         const packed = await pack(o.id, { location_id: main, items: o.pick("camera") });
         expect([packed.status, packed.data.message]).toEqual([200, undefined]);
-        await count(true);
+        expect((await count(true)).status).toBe(200);
         expect(await parcels(o.id)).toHaveLength(1);
         // The packed units did not come off the number: staff correct it.
         expect(await levels("camera")).toEqual({ main: "5/0", branch: "-" });

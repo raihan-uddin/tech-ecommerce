@@ -49,11 +49,16 @@ export async function countAgainWithOwnItems(
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
+  // `/variants/batch` also matches `/variants/:variant_id`: once per request (issue 2423).
+  const locals = res.locals as { countAgainDone?: boolean };
+  if (locals.countAgainDone) return next();
+  locals.countAgainDone = true;
   const ids = switchedOn(req);
   if (!ids.length) return next();
   const pg = req.scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
   const link = req.scope.resolve(ContainerRegistrationKeys.LINK);
   try {
+    await refuseOrdersNotHeld(req.scope, ids);
     const kept = await relinkLastItems(req.scope, ids, req.params.id);
     const has = new Set(kept.map((p) => p.variant_id));
     if (kept.length) {
@@ -93,6 +98,49 @@ export function variantsSwitchedOn(payload: unknown): string[] {
   ];
   const ids = variants.filter((v) => on(v?.manage_inventory)).map((v) => v!.id);
   return [...new Set(ids.filter((id): id is string => typeof id === "string"))];
+}
+
+/** At most this many order numbers are named in the refusal. */
+const NAMED_ORDERS = 10;
+
+/**
+ * Switching counting on is refused while open orders of these variants were placed when their
+ * stock was not counted (issue 2423): such orders hold no stock, so once counting is on they cannot
+ * be packed and their units can be sold again. They are packed or cancelled first. Only variants
+ * that are not counted now; nothing is written.
+ */
+export async function refuseOrdersNotHeld(container: MedusaContainer, ids: string[]) {
+  if (!ids.length) return;
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+  const { rows } = await pg.raw<{ display_id: number }>(
+    `select distinct o.display_id
+       from order_line_item li
+       join product_variant v on v.id = li.variant_id and v.deleted_at is null
+                             and v.manage_inventory = false
+       join order_item oi on oi.item_id = li.id and oi.deleted_at is null
+       join "order" o on o.id = oi.order_id and o.version = oi.version
+      where li.variant_id = any(?)
+        and li.deleted_at is null
+        and o.deleted_at is null
+        and o.is_draft_order = false
+        and o.status not in ('canceled', 'completed', 'archived', 'draft')
+        and o.canceled_at is null
+        and oi.quantity > oi.fulfilled_quantity + oi.written_off_quantity
+        and not exists (select 1 from reservation_item r
+                         where r.line_item_id = li.id and r.deleted_at is null)
+      order by o.display_id`,
+    [ids],
+  );
+  if (!rows.length) return;
+  const named = rows.slice(0, NAMED_ORDERS).map((r) => `#${r.display_id}`);
+  const more = rows.length - named.length;
+  throw new MedusaError(
+    MedusaError.Types.NOT_ALLOWED,
+    `${rows.length === 1 ? "Order" : "Orders"} ${named.join(", ")}${more ? ` and ${more} more` : ""} ` +
+      `${rows.length === 1 ? "was" : "were"} placed while the stock was not counted, so ` +
+      `${rows.length === 1 ? "it holds" : "they hold"} no stock. Pack or cancel ` +
+      `${rows.length === 1 ? "it" : "them"} first, then switch counting on.`,
+  );
 }
 
 /**
