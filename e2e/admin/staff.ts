@@ -87,3 +87,18 @@ export async function openScreen(page: Page, screen: string) {
   await expect(page.locator("main h1").or(page.getByText(NO_ACCESS)).first(), screen).toBeVisible();
   await loaded(page, screen);
 }
+
+/**
+ * Presses "Create Fulfillment" in Medusa's packing form once both its fields show the name of what
+ * is chosen. The button is enabled as soon as the form has the delivery method's id, but until the
+ * list of methods has come as well, pressing it only says "Shipping option is required".
+ */
+export async function createFulfillment(page: Page) {
+  const form = page.getByRole("dialog");
+  for (const field of ["Location", "Shipping method"]) {
+    // The name is drawn over the input, in the same box; there is none until its list has come.
+    const box = form.getByRole("combobox", { name: field, exact: true }).locator("..");
+    await expect(box.locator("p"), `${field} in the packing form`).toHaveText(/\S/);
+  }
+  await form.getByRole("button", { name: "Create Fulfillment", exact: true }).click();
+}
