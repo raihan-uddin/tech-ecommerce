@@ -89,7 +89,7 @@ export const CONTENT_MESSAGES = {
   latin_digits: "use Latin digits (0-9)",
   canonical: "a path on this site such as /dahua-ipc-hfw1230s, without ? or #",
   gtin: "a GTIN of 8, 12, 13 or 14 digits with a correct check digit",
-  mpn: "a letter or digit first, then letters, digits, spaces and - . / _ only",
+  mpn: "a letter or digit first, then letters, digits, spaces and - . / _ ( ) only",
   series_link:
     "a page of this shop such as /cctv-camera?attr_series=wizsense or /search?q=wizsense, without /bn or #",
   series_label: "write the English label",
@@ -175,8 +175,12 @@ const seoFields = {
 /**
  * The maker's part number (MPN), as the Merchant and Meta feeds accept it (issue 2386): at most
  * `MPN_MAX` characters, a letter or digit first. The SEO card and the Details card share it.
+ * Brackets are allowed (owner, 1 Jan 2027): real part numbers such as `DS-2CD1023G2-LIU(F)`.
  */
-const mpn = line(L.mpn).refine((s) => s === "" || /^[A-Za-z0-9][A-Za-z0-9 ._/-]*$/.test(s), M.mpn);
+const mpn = line(L.mpn).refine(
+  (s) => s === "" || /^[A-Za-z0-9][A-Za-z0-9 ._/()-]*$/.test(s),
+  M.mpn,
+);
 
 /**
  * Product SEO overrides (`seo_title`, `seo_description`, their `_bn` twins, `og_image`) and, for

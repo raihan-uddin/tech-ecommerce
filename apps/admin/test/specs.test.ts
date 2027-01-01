@@ -210,6 +210,7 @@ describe("model, warranty and key specs", () => {
     expect(errors({ mpn: "-DH-IPC" }).mpn).toEqual({ kind: "mpn" });
     expect(errors({ mpn: "DH-IPC#2" }).mpn).toEqual({ kind: "mpn" });
     expect(errors({ mpn: "DH-IPC-HFW1230S/0280B" })).toEqual({});
+    expect(errors({ mpn: "DS-2CD1023G2-LIU(F)" })).toEqual({});
   });
 });
 

@@ -947,7 +947,13 @@ describe("product details patch (issue 297)", () => {
     });
     expect(ok("product_details", { mpn: "x".repeat(70) })).toEqual({ mpn: "x".repeat(70) });
     expect(bad("product_details", { mpn: "x".repeat(71) })).toContain("mpn");
-    for (const mpn of ["-DH-IPC", ".5MP", "DH-IPC#2", "IPC (2.8mm)", "ক্যামেরা"]) {
+    // Brackets are part of real part numbers (owner, 1 Jan 2027).
+    for (const mpn of ["DS-2CD1023G2-LIU(F)", "CS-H8c (1080p)"]) {
+      expect(ok("product_details", { mpn })).toEqual({ mpn });
+      expect(ok("product_seo", { mpn })).toEqual({ mpn });
+    }
+    for (const mpn of ["-DH-IPC", ".5MP", "(F)", "DH-IPC#2", "IPC [2.8mm]", "ক্যামেরা"]) {
+      expect(bad("product_seo", { mpn })).toContain("letter or digit first");
       expect(bad("product_details", { mpn })).toContain("letter or digit first");
     }
   });
