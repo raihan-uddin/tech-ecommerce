@@ -6,13 +6,13 @@ Free, no sign-up. A GitHub Actions workflow (`.github/workflows/uptime.yml`) pro
 
 `tools/uptime/check.sh <domain>` runs these one after the other (15 s timeout each, slower than 8 s counts as a failure, `UPTIME_MAX_SECONDS` changes that):
 
-| Check        | URL                                 | Passes when                                                                                           |
-| ------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| home         | `https://<domain>/`                 | 200                                                                                                   |
-| shop-status  | `https://<domain>/api/status`       | 200 (see below)                                                                                       |
-| api-health   | `https://api.<domain>/health`       | 200 (the backend's process runs; says nothing about the database or Redis)                            |
-| sitemap      | `https://<domain>/sitemap.xml`      | 200                                                                                                   |
-| certificate  | the shop's TLS certificate          | ends in 14 days or more (`UPTIME_CERT_DAYS` changes that; issue 29)                                   |
+| Check       | URL                            | Passes when                                                                |
+| ----------- | ------------------------------ | -------------------------------------------------------------------------- |
+| home        | `https://<domain>/`            | 200                                                                        |
+| shop-status | `https://<domain>/api/status`  | 200 (see below)                                                            |
+| api-health  | `https://api.<domain>/health`  | 200 (the backend's process runs; says nothing about the database or Redis) |
+| sitemap     | `https://<domain>/sitemap.xml` | 200                                                                        |
+| certificate | the shop's TLS certificate     | ends in 14 days or more (`UPTIME_CERT_DAYS` changes that; issue 29)        |
 
 **`/api/status` (issue 1872) says whether the shop reaches its backend, database and Redis.** It answers 200 `ok` only when the shop reaches the backend and the backend reaches its database and Redis; else 503 `unavailable`, after about 4 seconds at most. It is never cached at Cloudflare or in a browser. The shop keeps one answer for 5 seconds for everybody, so calling it often costs the servers nothing. It does not say which part is down, because anyone can open it: look on the server ([incident.md](incident.md), "Admin and checkout fail, pages still show"). It does not cover the worker (emails and other background work), a full disk, search, payment providers or couriers, and it still answers `ok` while the maintenance page is on (then `home` fails). A short 503 during a deploy is normal.
 
@@ -38,12 +38,12 @@ GitHub runs scheduled workflows when it has capacity: on 13 Dec the 10-minute sc
 1. Sign up at uptimerobot.com with the owner's email; install the UptimeRobot app on the phone and allow notifications.
 2. Add these monitors, interval **5 minutes**, alert contact the owner's email and app:
 
-   | Type    | URL                                 | Setting                                                               |
-   | ------- | ----------------------------------- | --------------------------------------------------------------------- |
-   | Keyword | `https://<domain>/`                 | keyword must **exist**: the shop's name as on the page (e.g. `Arvex`) |
-   | HTTP(s) | `https://api.<domain>/health`       | the backend's process runs                                            |
-   | HTTP(s) | `https://<domain>/api/status`       | see `/api/status` above; open it once first, it must say `ok`         |
-   | HTTP(s) | `https://<domain>/sitemap.xml`      |                                                                       |
+   | Type    | URL                            | Setting                                                               |
+   | ------- | ------------------------------ | --------------------------------------------------------------------- |
+   | Keyword | `https://<domain>/`            | keyword must **exist**: the shop's name as on the page (e.g. `Arvex`) |
+   | HTTP(s) | `https://api.<domain>/health`  | the backend's process runs                                            |
+   | HTTP(s) | `https://<domain>/api/status`  | see `/api/status` above; open it once first, it must say `ok`         |
+   | HTTP(s) | `https://<domain>/sitemap.xml` |                                                                       |
 
    A monitor made earlier for `/api/cart/summary` is replaced by the `/api/status` one: it stays green while the backend is down.
 
@@ -85,6 +85,8 @@ An installation made before 24 Dec 2026 has only the first line. Add the second 
 **A lost activity log row (`log-alerts.sh`).** When a staff change was saved but its activity log row could not be written after every try, the backend logs `[audit] ALERT: entry lost after 5 attempts: action=… id=…` (the action and the record id only) and the same script emails it. At most one such email an hour, with up to 500 lines: the others wait in `/srv/<project>/log-alerts.audit-held` and go out after the hour. An older release of the script does not read that file: after going back to one, read it by hand (its lines go out when the newer script runs again). The line after it in the log (`[audit] lost entry: …`) names the staff member's id and the kind of error. Check the record in admin and the database's health; the row itself cannot be made afterwards.
 
 **Many email stops by one staff member (issue 1738).** `[audit] ALERT: more than 30 email stops in an hour by staff=…` means that one staff sign-in tried to stop emails for more than 30 addresses in an hour; the rest were refused. It is logged once an hour for each staff member and mailed as above. Find who it is by the id in the Activity log and ask them; if it was not them, switch the account off ([incident.md](incident.md)). Which addresses were stopped is not kept in readable form.
+
+**Requests wait long for a database connection (`log-alerts.sh`).** Each backend process has 10 database connections. While a request has waited more than 5 seconds for one, it logs `[database] a request has waited more than 5 s for a connection: … waiting, … of 10 in use` at most once a minute, and the email names it at most once an hour. Look at what ran at that time: `docker logs --since 30m <project>-medusa-server-1 2>&1 | grep -B20 -A3 '\[database\]'`.
 
 What to do with an email about failed work:
 
