@@ -56,7 +56,6 @@ export const RAIL: readonly RailItem[] = [
     label: "Customers",
     href: "/customers",
     menu: "/customers",
-    old: "/customers",
   },
   { id: "insights", label: "Insights", href: "/insights" },
   {

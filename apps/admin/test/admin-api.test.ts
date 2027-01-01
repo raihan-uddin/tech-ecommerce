@@ -52,6 +52,7 @@ describe("allowedRoute", () => {
 
   it("refuses everything else", () => {
     for (const path of [
+      "/admin/draft-orders",
       "/admin/users",
       "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/variants",
       "/admin/products/batch/x/y",
@@ -167,9 +168,10 @@ describe("allowedRoute", () => {
   it("knows the kind of every placeholder", () => {
     for (const route of ALLOWED) {
       for (const seg of route.path.split("/").filter((s) => s.startsWith(":"))) {
-        expect(["product", "variant", "item", "location", "order"], route.path).toContain(
-          seg.slice(1),
-        );
+        expect(
+          ["product", "variant", "item", "location", "order", "customer"],
+          route.path,
+        ).toContain(seg.slice(1));
       }
     }
   });
@@ -192,7 +194,7 @@ describe("refuse", () => {
   });
 
   it("refuses a path outside the allow-list, and an overlong query", () => {
-    expect(refuse({ ...base, path: "/admin/users" })?.status).toBe(403);
+    expect(refuse({ ...base, path: "/admin/draft-orders" })?.status).toBe(403);
     expect(refuse({ ...base, search: `?q=${"x".repeat(4_000)}` })?.status).toBe(403);
   });
 

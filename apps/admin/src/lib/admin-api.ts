@@ -19,12 +19,15 @@ const ID: Record<string, RegExp> = {
   item: new RegExp(`^iitem_${ULID}$`),
   location: new RegExp(`^sloc_${ULID}$`),
   order: new RegExp(`^order_${ULID}$`),
+  customer: new RegExp(`^cus_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
 export const isProductId = (value: string): boolean => ID.product!.test(value);
 /** Whether `value` is an order id (the order drawer's address). */
 export const isOrderId = (value: string): boolean => ID.order!.test(value);
+/** Whether `value` is a customer id (the customer screen's address). */
+export const isCustomerId = (value: string): boolean => ID.customer!.test(value);
 
 type Route = { methods: Method[]; path: string; multipart?: true };
 
@@ -60,6 +63,12 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/order-queue" },
   { methods: ["GET"], path: "/admin/orders" },
   { methods: ["GET"], path: "/admin/orders/:order" },
+  // Customers (issue 422): the list, one customer with its figures, orders, quotations and the
+  // audit entries about it. Read only: changes are made in the old admin for now.
+  { methods: ["GET"], path: "/admin/customers" },
+  { methods: ["GET"], path: "/admin/customers/:customer" },
+  { methods: ["GET"], path: "/admin/customers/:customer/summary" },
+  { methods: ["GET"], path: "/admin/quotations" },
   { methods: ["GET"], path: "/admin/audit" },
 ];
 
