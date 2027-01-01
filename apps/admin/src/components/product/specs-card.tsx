@@ -131,7 +131,10 @@ function SpecsForm({
 
   const mutation = useMutation({
     mutationFn: (sent: Record<string, FieldValue>) =>
-      send<Attributes>(attributesPath(product.id), attributesBody(data.attributes, sent)),
+      send<Attributes>(
+        attributesPath(product.id),
+        attributesBody(data.attributes, sent, data.version),
+      ),
     onSuccess: (answer, sent) => {
       qc.setQueryData(queryKey, answer);
       // What was typed while the save ran stays; the rest is what the API now holds.

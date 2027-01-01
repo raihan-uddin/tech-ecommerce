@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  cardForSave,
   cardLimits,
+  cardNeeded,
   cardRefused,
+  NO_CARD_CHOICE,
   noPrice,
+  paidAfterSave,
   parseTaka,
   priceRights,
   pricingChanged,
+  suggestCard,
   type Pricing,
 } from "../src/lib/price.ts";
 
@@ -138,5 +143,41 @@ describe("pricingChanged", () => {
     expect(pricingChanged({ ...base, cost_amount: 4000 }, { ...base, cost_amount: 4100 })).toBe(
       true,
     );
+  });
+});
+
+describe("the card price with a new price (issue 2355, owner 1 Jan 2027)", () => {
+  // The same cases as the Medusa admin's `suggestCard` (PR #2361).
+  it("suggests a card price with the same markup, within 1–1.5 ×, in whole taka", () => {
+    expect(suggestCard(10300, 10000, 10500)).toBe(10815); // a rise: 3 % kept
+    expect(suggestCard(12000, 10000, 5000)).toBe(6000); // a cut: 20 % kept
+    expect(suggestCard(20000, 10000, 5000)).toBe(7500); // 100 % is clamped to 1.5 ×
+    expect(suggestCard(9000, 10000, 5000)).toBe(5000); // below cash is clamped up
+    expect(suggestCard(6000, null, 5000)).toBe(6000); // no price now: the card price itself
+  });
+
+  it("needs one only when what customers pay changes and the card price no longer fits", () => {
+    expect(cardNeeded(10300, 10000, 10500)).toBe(true);
+    expect(cardNeeded(10300, 10000, 9000)).toBe(false);
+    expect(cardNeeded(null, 10000, 10500)).toBe(false);
+    // Unchanged price: the server does not check (assertCardFitsNewPrice).
+    expect(cardNeeded(20000, 10000, 10000)).toBe(false);
+  });
+
+  it("what customers pay after the save: the region price unless it goes", () => {
+    expect(paidAfterSave(5200, false, 5000)).toBe(5200);
+    expect(paidAfterSave(5200, true, 5000)).toBe(5000);
+    expect(paidAfterSave(null, false, 5000)).toBe(5000);
+  });
+
+  it("cardForSave: nothing, the suggestion, a typed one, removed, or invalid", () => {
+    const p = { amount: 10000, card_amount: 10300 };
+    expect(cardForSave(p, 9000, NO_CARD_CHOICE)).toBeUndefined();
+    expect(cardForSave(p, 10500, NO_CARD_CHOICE)).toBe(10815);
+    expect(cardForSave(p, 10500, { text: "11,000", remove: false })).toBe(11000);
+    expect(cardForSave(p, 10500, { text: "10499", remove: false })).toBe("invalid");
+    expect(cardForSave(p, 10500, { text: "15751", remove: false })).toBe("invalid");
+    expect(cardForSave(p, 10500, { text: "abc", remove: false })).toBe("invalid");
+    expect(cardForSave(p, 10500, { text: "abc", remove: true })).toBeNull();
   });
 });

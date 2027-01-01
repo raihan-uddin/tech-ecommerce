@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
 const port = Number(process.env.PORT ?? 4011);
@@ -142,6 +143,7 @@ function attributesAnswer() {
       value_bool: null,
       ...v,
     })),
+    version: attrVersion(), // Issue 2355: the stored values' version.
   };
 }
 
@@ -173,6 +175,9 @@ function setAttributes(values) {
   attrValues = next;
   return null;
 }
+// Issue 2355: the version of the stored values (as attribute-values-version.ts: a hash of the set).
+const attrVersion = () =>
+  createHash("sha256").update(JSON.stringify(attrValues)).digest("hex").slice(0, 16);
 // --- end specifications ---
 let gaps = { no_price: false, no_category: false, stock_not_counted: false };
 /** `/fake/slow {ms}`: each product write answers this much later. */
@@ -302,6 +307,50 @@ function pick(fields) {
   return Object.fromEntries(Object.entries(product).filter(([k]) => top.has(k)));
 }
 const rightPassword = "right-password";
+
+// --- One-step price saves (issue 2355) ---------------------------------------------------------
+// POST /admin/variants/:id/shop-price as set-variant-shop-price.ts: {amount, remove_region?,
+// call_for_price?: false, card_amount?: int > 0 | null}, nothing else. Refused while call for
+// price is on unless the save switches it off; a save that changes what customers pay must leave
+// the card price within 1–1.5 × it, or bring one that fits (or null). All or nothing.
+function setShopPrice(v, body) {
+  const bad = (message) => [400, { type: "invalid_data", message }];
+  const known = ["amount", "remove_region", "call_for_price", "card_amount"];
+  if (Object.keys(body).some((k) => !known.includes(k))) return bad("Unrecognized fields");
+  const { amount, card_amount: sent } = body;
+  if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_SHOP_PRICE) {
+    return bad("The price must be a whole number of taka above 0.");
+  }
+  if (body.remove_region !== undefined && typeof body.remove_region !== "boolean") {
+    return bad("remove_region: a boolean");
+  }
+  if (body.call_for_price !== undefined && body.call_for_price !== false) {
+    return bad("call_for_price: only false");
+  }
+  if (sent !== undefined && sent !== null && !(Number.isInteger(sent) && sent > 0)) {
+    return bad("card_amount: a whole number above 0 or null");
+  }
+  if (v.cfp && body.call_for_price !== false) {
+    return [400, { type: "not_allowed", message: "Call for price is on for this variant." }];
+  }
+  // What customers pay now, as the server reads the prices (call for price aside).
+  const before = v.region ?? v.shop;
+  const after = (body.remove_region ? null : v.region) ?? amount;
+  const fits = (card) => card >= after && card <= after * 1.5;
+  if (
+    sent === undefined
+      ? v.card !== null && after !== before && !fits(v.card)
+      : sent !== null && !fits(sent)
+  ) {
+    return bad("This price leaves the card price outside 1 to 1.5 × the cash price.");
+  }
+  v.cfp = false;
+  if (sent !== undefined) v.card = sent;
+  v.shop = amount;
+  if (body.remove_region) v.region = null;
+  return null;
+}
+// --- end One-step price saves ----------------------------------------------------------------
 
 // --- Catalogue → Prices (issue 2319) -----------------------------------------------------------
 // Switched on with `/fake/prices`, so the other screens keep their overview. Each variant holds
@@ -454,18 +503,8 @@ function priceTableRoute(req, url, body) {
   }
   if (m[2] === "shop-price" && req.method === "POST") {
     if (!has("prices.edit") || !has("catalogue.edit")) return [403, { message: "no" }];
-    const amount = body.amount;
-    if (!Number.isInteger(amount) || amount <= 0 || amount > 100_000_000) {
-      return [400, { message: "The price must be a whole number of taka above 0." }];
-    }
-    if (v.cfp) return [400, { message: "Call for price is on for this variant." }];
-    // #2307: the card price lies between the price and 1.5 × it.
-    if (v.card !== null && (v.card < amount || v.card > Math.floor(amount * 1.5))) {
-      return [400, { message: "The card price must be between the cash price and 1.5 × it." }];
-    }
-    v.shop = amount;
-    if (body.remove_region) v.region = null;
-    return [200, pricingOf(v)];
+    const refusal = setShopPrice(v, body);
+    return refusal ?? [200, pricingOf(v)];
   }
   return null;
 }
@@ -918,6 +957,15 @@ const server = createServer(async (req, res) => {
   if (url.pathname === `/admin/products/${PRODUCT_ID}/attributes`) {
     if (req.method === "POST") {
       if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+      // Issue 2355: values changed since the version the editor read.
+      if (body.expected_version !== undefined && body.expected_version !== attrVersion()) {
+        return send(res, 409, {
+          type: "conflict",
+          code: "attributes_changed",
+          message: "The specifications were changed meanwhile.",
+          version: attrVersion(),
+        });
+      }
       const refused = setAttributes(body.values ?? []);
       if (refused) return send(res, 400, { type: "invalid_data", message: refused });
     }
@@ -1052,14 +1100,10 @@ function pricesRoute(req, url, body, res) {
     if (!can("prices.edit") || !can("catalogue.edit")) {
       return (refused(res, ["catalogue.edit", "prices.edit"]), true);
     }
-    const a = body.amount;
-    if (!Number.isInteger(a) || a <= 0 || a > MAX_SHOP_PRICE) {
-      send(res, 400, { type: "invalid_data", message: "The price must be a whole number" });
-    } else if (v.cfp) {
-      send(res, 400, { type: "not_allowed", message: "Call for price is on" });
-    } else {
-      v.shop = a;
-      if (body.remove_region) v.region = null;
+    const refusal = setShopPrice(v, body);
+    if (refusal) send(res, ...refusal);
+    else {
+      v.updated = new Date().toISOString();
       send(res, 200, pricingView(id));
     }
     return true;

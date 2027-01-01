@@ -5,13 +5,14 @@ import {
   DEFAULTS,
   PAGE_SIZE,
   buildRows,
+  cardFixOf,
   changeOf,
   inPool,
   marginFloor,
   overviewPath,
   parseParams,
   parsePrice,
-  saveRequests,
+  saveRequest,
   saveRow,
   toSearch,
   variantsPath,
@@ -179,28 +180,31 @@ describe("changeOf", () => {
   });
 });
 
-describe("saveRequests", () => {
+describe("saveRequest", () => {
   it("a price goes through the one server rule, removing the region price", () => {
-    expect(saveRequests("variant_1", { amount: 5200 })).toEqual([
-      {
-        path: "/admin/variants/variant_1/shop-price",
-        body: { amount: 5200, remove_region: true },
-      },
-    ]);
+    expect(saveRequest("variant_1", { amount: 5200 })).toEqual({
+      path: "/admin/variants/variant_1/shop-price",
+      body: { amount: 5200, remove_region: true },
+    });
   });
 
-  it("call for price goes first, so switching it off lets the price be set", () => {
-    expect(saveRequests("variant_1", { callForPrice: false, amount: 4500 })).toEqual([
-      {
-        path: "/admin/variants/variant_1/pricing",
-        body: { card_amount: null, call_for_price: false },
-      },
-      {
-        path: "/admin/variants/variant_1/shop-price",
-        body: { amount: 4500, remove_region: true },
-      },
-    ]);
-    expect(saveRequests("variant_1", { callForPrice: true })).toHaveLength(1);
+  it("call for price off and the card price go with the price, in one request", () => {
+    expect(saveRequest("variant_1", { callForPrice: false, amount: 4500, card: 4700 })).toEqual({
+      path: "/admin/variants/variant_1/shop-price",
+      body: { amount: 4500, remove_region: true, call_for_price: false, card_amount: 4700 },
+    });
+    expect(saveRequest("variant_1", { amount: 4500, card: null }).body).toEqual({
+      amount: 4500,
+      remove_region: true,
+      card_amount: null,
+    });
+  });
+
+  it("call for price on goes to the pricing route, deleting the card price", () => {
+    expect(saveRequest("variant_1", { callForPrice: true })).toEqual({
+      path: "/admin/variants/variant_1/pricing",
+      body: { card_amount: null, call_for_price: true },
+    });
   });
 });
 
@@ -237,15 +241,46 @@ describe("inPool", () => {
 });
 
 describe("changeOf and the card price", () => {
-  it("refuses a price that leaves the card price outside 1×–1.5× it", () => {
+  it("a price the card price no longer fits sends the suggested card price with it", () => {
     const withCard = row({ card_amount: 6000 });
-    // 6000 must lie between the price and 1.5 × it: 4000–6000 fits, 3999 and 6001 do not.
+    // 6000 must lie between the price and 1.5 × it: 4000–6000 fits, and nothing more is sent.
     expect(changeOf(withCard, { price: "4000" })).toEqual({ amount: 4000 });
     expect(changeOf(withCard, { price: "6000" })).toEqual({ amount: 6000 });
-    expect(changeOf(withCard, { price: "3999" })).toBe("card");
-    expect(changeOf(withCard, { price: "6001" })).toBe("card");
+    // Outside: the same markup (6000 / 5000 = 1.2) over the new price.
+    expect(changeOf(withCard, { price: "3000" })).toEqual({ amount: 3000, card: 3600 });
+    expect(changeOf(withCard, { price: "6001" })).toEqual({ amount: 6001, card: 7201 });
     // Call for price on sends no price, so the card price does not matter.
     expect(changeOf(withCard, { price: "1", callForPrice: true })).toEqual({ callForPrice: true });
+  });
+
+  it("a typed card price must fit; it can be removed instead", () => {
+    const withCard = row({ card_amount: 6000 });
+    expect(changeOf(withCard, { price: "3000", card: "4000" })).toEqual({
+      amount: 3000,
+      card: 4000,
+    });
+    expect(changeOf(withCard, { price: "3000", card: "4501" })).toBe("card");
+    expect(changeOf(withCard, { price: "3000", card: "2999" })).toBe("card");
+    expect(changeOf(withCard, { price: "3000", card: "" })).toBe("card");
+    expect(changeOf(withCard, { price: "3000", card: "1", removeCard: true })).toEqual({
+      amount: 3000,
+      card: null,
+    });
+  });
+
+  it("cardFixOf gives the suggestion and limits only while a card price is needed", () => {
+    const withCard = row({ card_amount: 6000 });
+    expect(cardFixOf(withCard, { price: "3000" })).toEqual({
+      card: 6000,
+      suggested: 3600,
+      min: 3000,
+      max: 4500,
+    });
+    expect(cardFixOf(withCard, { price: "4500" })).toBeNull();
+    expect(cardFixOf(withCard, { price: "abc" })).toBeNull();
+    expect(cardFixOf(withCard, { price: "3000", callForPrice: true })).toBeNull();
+    expect(cardFixOf(row(), { price: "3000" })).toBeNull();
+    expect(cardFixOf(withCard, undefined)).toBeNull();
   });
 });
 
@@ -277,7 +312,7 @@ describe("saveRow", () => {
     const now = pricing({ amount: 5100, shop_amount: 5100 });
     const fake = api({ get: now });
     const out = await saveRow(row(), { amount: 5200 }, fake);
-    expect(out).toEqual({ ok: false, reason: "conflict", pricing: now, reverted: false });
+    expect(out).toEqual({ ok: false, reason: "conflict", pricing: now });
     expect(fake.calls).toEqual(["GET /admin/variants/variant_1/pricing"]);
   });
 
@@ -287,23 +322,13 @@ describe("saveRow", () => {
     expect(await saveRow(row(), { amount: 5200 }, fake)).toEqual({ ok: true, pricing: after });
   });
 
-  it("switches call for price on again when the price fails after switching it off", async () => {
+  it("switches call for price off with the price in one request; a failure changes nothing", async () => {
     const cfp = row({ amount: null, shop_amount: null, call_for_price: true });
-    const off = pricing({ amount: null, shop_amount: null, call_for_price: false });
-    const on = pricing({ amount: null, shop_amount: null, call_for_price: true });
-    const fake = api({
-      get: cfp.pricing,
-      post: {
-        pricing: (body) => (body.call_for_price ? on : off),
-        "shop-price": fail(503),
-      },
-    });
+    const fake = api({ get: cfp.pricing, post: { "shop-price": fail(503) } });
     const out = await saveRow(cfp, { callForPrice: false, amount: 4500 }, fake);
-    expect(out).toEqual({ ok: false, reason: "unavailable", pricing: on, reverted: true });
+    expect(out).toEqual({ ok: false, reason: "unavailable", pricing: cfp.pricing });
     expect(fake.calls.slice(1)).toEqual([
-      'POST /admin/variants/variant_1/pricing {"card_amount":null,"call_for_price":false}',
-      'POST /admin/variants/variant_1/shop-price {"amount":4500,"remove_region":true}',
-      'POST /admin/variants/variant_1/pricing {"card_amount":null,"call_for_price":true}',
+      'POST /admin/variants/variant_1/shop-price {"amount":4500,"remove_region":true,"call_for_price":false}',
     ]);
   });
 
@@ -314,6 +339,10 @@ describe("saveRow", () => {
     expect(await saveRow(withCard, { amount: 5000 }, fake)).toMatchObject({ reason: "invalid" });
     const noCard = api({ post: { "shop-price": fail(400) } });
     expect(await saveRow(row(), { amount: 3000 }, noCard)).toMatchObject({ reason: "invalid" });
+    // A card price sent with it and refused: the card rule too.
+    expect(await saveRow(withCard, { amount: 3000, card: 3600 }, fake)).toMatchObject({
+      reason: "card",
+    });
   });
 
   it("a refused read writes nothing", async () => {
@@ -326,7 +355,6 @@ describe("saveRow", () => {
       ok: false,
       reason: "forbidden",
       pricing: null,
-      reverted: false,
     });
   });
 });

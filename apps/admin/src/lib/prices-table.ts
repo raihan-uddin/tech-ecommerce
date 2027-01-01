@@ -1,11 +1,14 @@
 import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
 import { ApiError } from "./api-state.ts";
 import {
-  cardRefused,
+  cardForSave,
+  cardLimits,
+  cardNeeded,
   parseTaka,
   pricingChanged,
   pricingPath,
   shopPricePath,
+  suggestCard,
   type Pricing,
 } from "./price.ts";
 import { DEFAULTS, parseParams as parseListParams, type ListParams } from "./products-list.ts";
@@ -13,8 +16,9 @@ import { DEFAULTS, parseParams as parseListParams, type ListParams } from "./pro
 /**
  * Catalogue → Prices (issue 2319): prices of many products on one screen. What is in the URL,
  * what the API is asked, and which rows changed. The shop's rules stay on the server: each row
- * saves through POST /admin/variants/:id/shop-price (#2311) and the call-for-price switch through
- * POST /admin/variants/:id/pricing. The margin flag uses the shared guard (@technova/clients),
+ * saves in one request, POST /admin/variants/:id/shop-price (#2311; call for price off and the
+ * card price in the same save, #2350/#2355), or POST /admin/variants/:id/pricing to switch call
+ * for price on. The margin flag uses the shared guard (@technova/clients),
  * the same formula as the Price box, only for roles the server sends the cost to.
  *
  * The URL state, the overview request and the paging are the products list's (#382,
@@ -94,8 +98,11 @@ export function buildRows(
   });
 }
 
-/** What was typed in a row; a field left alone is undefined. */
-export type Draft = { price?: string; callForPrice?: boolean };
+/**
+ * What was typed in a row; a field left alone is undefined. `card`/`removeCard`: the card price
+ * chosen when the new price no longer fits the current one (null text: the suggestion).
+ */
+export type Draft = { price?: string; callForPrice?: boolean; card?: string; removeCard?: boolean };
 
 export type RowError = "required" | "whole" | "too_high" | "card";
 
@@ -108,8 +115,11 @@ export function parsePrice(text: string): number | RowError | null {
   return value > 0 ? value : "whole";
 }
 
-/** What a row will send: a call-for-price change and/or a new price. Null when nothing changed. */
-export type Change = { callForPrice?: boolean; amount?: number };
+/**
+ * What a row will send: call for price on, or a new price (with call for price off and/or a card
+ * price that fits it, null to remove it). Null when nothing changed.
+ */
+export type Change = { callForPrice?: boolean; amount?: number; card?: number | null };
 
 export function changeOf(row: Row, draft: Draft | undefined): Change | RowError | null {
   if (!draft) return null;
@@ -125,10 +135,32 @@ export function changeOf(row: Row, draft: Draft | undefined): Change | RowError 
   if (amount === null)
     return draft.price === undefined && out.callForPrice === undefined ? null : "required";
   if (amount !== row.pricing.amount || out.callForPrice === false) out.amount = amount;
-  // The card price must stay between the price and 1.5 × it (#2307): change it first.
-  const card = row.pricing.card_amount;
-  if (out.amount !== undefined && card !== null && cardRefused(card, out.amount)) return "card";
+  // The card price must stay between the price and 1.5 × it (#2307): a new one goes with it.
+  if (out.amount !== undefined) {
+    const card = cardForSave(row.pricing, out.amount, {
+      text: draft.card ?? null,
+      remove: draft.removeCard ?? false,
+    });
+    if (card === "invalid") return "card";
+    if (card !== undefined) out.card = card;
+  }
   return Object.keys(out).length ? out : null;
+}
+
+/**
+ * The card price a row's new price needs, when the current one no longer fits it: the suggestion
+ * and the limits, for the row's card field. Null when none is needed.
+ */
+export function cardFixOf(
+  row: Row,
+  draft: Draft | undefined,
+): { card: number; suggested: number; min: number; max: number } | null {
+  if (!draft || (draft.callForPrice ?? row.pricing.call_for_price)) return null;
+  const amount = draft.price === undefined ? row.pricing.amount : parsePrice(draft.price);
+  const card = row.pricing.card_amount;
+  if (typeof amount !== "number" || card === null) return null;
+  if (!cardNeeded(card, row.pricing.amount, amount)) return null;
+  return { card, suggested: suggestCard(card, row.pricing.amount, amount), ...cardLimits(amount) };
 }
 
 /** The lowest price that keeps the margin, when `amount` is below it; else null. */
@@ -160,29 +192,27 @@ export async function inPool<T, R>(
 }
 
 /**
- * The requests that save one row, in order. Call for price goes first: switched off, it lets the
- * price be set; switched on, it deletes the cash price and nothing else is sent. Every price save
- * also removes "Price Bangladesh", so customers pay the price typed (as the Price box's default).
+ * The one request that saves a row. Call for price on goes to the pricing route (it deletes the
+ * cash and card price). A new price goes to the shop-price route with call for price off and the
+ * card price in the same save, so a failure leaves the row as it was. Every price save also
+ * removes "Price Bangladesh", so customers pay the price typed (as the Price box's default).
  */
-export function saveRequests(
+export function saveRequest(
   variantId: string,
   change: Change,
-): { path: `/admin/${string}`; body: Record<string, unknown> }[] {
-  const out: { path: `/admin/${string}`; body: Record<string, unknown> }[] = [];
-  if (change.callForPrice !== undefined) {
-    // A card price needs a cash price, which call for price has not: it goes with it.
-    out.push({
-      path: pricingPath(variantId),
-      body: { card_amount: null, call_for_price: change.callForPrice },
-    });
+): { path: `/admin/${string}`; body: Record<string, unknown> } {
+  if (change.callForPrice === true) {
+    return { path: pricingPath(variantId), body: { card_amount: null, call_for_price: true } };
   }
-  if (change.amount !== undefined) {
-    out.push({
-      path: shopPricePath(variantId),
-      body: { amount: change.amount, remove_region: true },
-    });
-  }
-  return out;
+  return {
+    path: shopPricePath(variantId),
+    body: {
+      amount: change.amount,
+      remove_region: true,
+      ...(change.callForPrice === false ? { call_for_price: false } : {}),
+      ...(change.card === undefined ? {} : { card_amount: change.card }),
+    },
+  };
 }
 
 /** Why a row was not saved; each has its own sentence (messages.ts PRICE_TABLE.failed). */
@@ -208,15 +238,12 @@ export type RowOutcome =
       reason: Failure;
       /** The prices as they are now, when known: the row shows them. */
       pricing: Pricing | null;
-      /** Call for price was switched off, the price failed, and it was switched on again. */
-      reverted: boolean;
     };
 
 /**
  * Saves one row. It first reads the prices again and writes nothing when they changed since the
  * table showed them (the price routes have no stale-write check of their own; as the product
- * screen, lib/price.ts `pricingChanged`). When the price fails after call for price was switched
- * off, call for price goes back on, so the variant is never left without either.
+ * screen, lib/price.ts `pricingChanged`). Then one request: it saves all of the row or nothing.
  */
 export async function saveRow(
   row: Row,
@@ -230,36 +257,19 @@ export async function saveRow(
   try {
     now = await api.get(pricingPath(row.variantId));
   } catch (error) {
-    return { ok: false, reason: failureOf(error), pricing: null, reverted: false };
+    return { ok: false, reason: failureOf(error), pricing: null };
   }
-  if (pricingChanged(row.pricing, now)) {
-    return { ok: false, reason: "conflict", pricing: now, reverted: false };
+  if (pricingChanged(row.pricing, now)) return { ok: false, reason: "conflict", pricing: now };
+  const req = saveRequest(row.variantId, change);
+  try {
+    return { ok: true, pricing: await api.post(req.path, req.body) };
+  } catch (error) {
+    // A refused price save that sent or needed a card price: the card rule.
+    const card = now.card_amount;
+    const cardRule =
+      change.amount !== undefined &&
+      change.callForPrice !== true &&
+      (change.card !== undefined || (card !== null && cardNeeded(card, now.amount, change.amount)));
+    return { ok: false, reason: failureOf(error, cardRule), pricing: now };
   }
-  let latest = now;
-  let switchedOff = false;
-  for (const req of saveRequests(row.variantId, change)) {
-    try {
-      latest = await api.post(req.path, req.body);
-      if (req.body.call_for_price === false) switchedOff = true;
-    } catch (error) {
-      const isPrice = req.path === shopPricePath(row.variantId);
-      const card = now.card_amount;
-      const cardRule =
-        isPrice && card !== null && change.amount !== undefined && cardRefused(card, change.amount);
-      let reverted = false;
-      if (switchedOff) {
-        try {
-          latest = await api.post(pricingPath(row.variantId), {
-            card_amount: null,
-            call_for_price: true,
-          });
-          reverted = true;
-        } catch {
-          // Left as it is: the row shows the prices read last.
-        }
-      }
-      return { ok: false, reason: failureOf(error, cardRule), pricing: latest, reverted };
-    }
-  }
-  return { ok: true, pricing: latest };
 }
