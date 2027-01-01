@@ -31,6 +31,9 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
 - `tests/last-page.spec.ts`: when the last page of the order queue, the shipments or the redirects
   gets empty, the screen goes back to the page before (issues 2066, 2085); the server's answers are
   played in the browser.
+- `tests/double-click.spec.ts`: the second click of a double-click does not act on the row that
+  moved under the pointer, and "Cancel invite" asks first (issue 2499); the answers are played in
+  the browser.
 - `tests/changes/product-seo.spec.ts`: the product SEO widget's counters, colours and search
   result preview (issue 304). `tests/changes/category-filters.spec.ts`: the category filters
   widget, the Store API facets, the audit entry and a role that may not save (issue 310).

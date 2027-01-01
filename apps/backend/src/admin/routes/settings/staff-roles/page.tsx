@@ -32,6 +32,7 @@ import { SupportCell } from "../../../components/support-access";
 import { ScrollTable } from "../../../components/scroll-table";
 import { shortDay } from "../../../lib/dates";
 import { useLang, type Text as Words } from "../../../lib/i18n";
+import { oneClick } from "../../../lib/one-click";
 import { hasAll, usePermissions } from "../../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
 import {
@@ -603,6 +604,7 @@ function StaffTableRow(props: {
 
 function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: boolean }) {
   const { lang, t } = useLang();
+  const prompt = usePrompt();
   const qc = useQueryClient();
   const { data } = useQuery({
     queryKey: ["invites"],
@@ -657,6 +659,18 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
       ),
     onError: (e) => toast.error(t(errorText(e))),
   });
+  async function revoke(i: Invite) {
+    const ok = await prompt({
+      title: t({ en: "Cancel this invite?", bn: "এই আমন্ত্রণ বাতিল করবেন?" }),
+      description: t({
+        en: `${i.email}: the link in the invite stops working at once. To let this person in later, send a new invite.`,
+        bn: `${i.email}: আমন্ত্রণের লিংকটি সাথে সাথে বন্ধ হয়ে যাবে। পরে এই ব্যক্তিকে অ্যাডমিনে ঢুকতে দিতে চাইলে নতুন আমন্ত্রণ পাঠান।`,
+      }),
+      confirmText: t({ en: "Cancel invite", bn: "আমন্ত্রণ বাতিল করুন" }),
+      cancelText: t({ en: "Keep it", bn: "রেখে দিন" }),
+    });
+    if (ok) act.mutate({ id: i.id, kind: "revoke" });
+  }
   if (!pending.length) return null;
   return (
     <Container className="divide-y p-0">
@@ -698,14 +712,16 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
                       <Button
                         size="small"
                         variant="secondary"
-                        onClick={() => act.mutate({ id: i.id, kind: "resend" })}
+                        disabled={act.isPending}
+                        onClick={oneClick(() => act.mutate({ id: i.id, kind: "resend" }))}
                       >
                         {t({ en: "Resend", bn: "আবার পাঠান" })}
                       </Button>
                       <Button
                         size="small"
                         variant="transparent"
-                        onClick={() => act.mutate({ id: i.id, kind: "revoke" })}
+                        disabled={act.isPending}
+                        onClick={oneClick(() => void revoke(i))}
                       >
                         {t({ en: "Cancel invite", bn: "আমন্ত্রণ বাতিল করুন" })}
                       </Button>

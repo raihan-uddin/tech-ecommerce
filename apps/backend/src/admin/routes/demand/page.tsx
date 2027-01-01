@@ -21,6 +21,7 @@ import {
   type Stage,
 } from "../../lib/demand";
 import { useLang } from "../../lib/i18n";
+import { oneClick } from "../../lib/one-click";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import { OWNER_ROLE } from "../../lib/staff";
@@ -398,7 +399,7 @@ function AlertsTable({ contacts, canEdit }: { contacts: boolean; canEdit: boolea
                       variant="secondary"
                       className="mt-1"
                       disabled={rearm.isPending}
-                      onClick={() => rearm.mutate(a.id)}
+                      onClick={oneClick(() => rearm.mutate(a.id))}
                     >
                       {t({ en: "Re-arm", bn: "আবার চালু করুন" })}
                     </Button>
