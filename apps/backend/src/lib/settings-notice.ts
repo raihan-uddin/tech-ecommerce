@@ -88,7 +88,9 @@ async function startAndEnd(container: MedusaContainer, key: Watched, since: Date
       )
     )[0];
   const [first, last] = [await entry("ASC"), await entry("DESC")];
-  return [partsOf(key, first?.before), partsOf(key, last?.after)] as const;
+  // The log keeps only the start of a very long value (lib/audit/record.ts).
+  const cut = [first?.before, last?.after].some((v) => object(v)._truncated === true);
+  return [partsOf(key, first?.before), partsOf(key, last?.after), cut] as const;
 }
 
 const addresses = (v: unknown) =>
@@ -101,13 +103,19 @@ export const without = (old: unknown, now: unknown) => {
 
 const MAX_TEXT = 300;
 function shown(value: unknown): string {
-  const text = Array.isArray(value)
+  return Array.isArray(value)
     ? value.map((p) => `${object(p).label}: ${object(p).number}`).join(", ")
     : String(value ?? "");
-  return text.slice(0, MAX_TEXT);
 }
-const fromTo = (old: unknown, now: unknown): Pair => {
-  const [a, b] = [shown(old), shown(now)];
+const short = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text);
+const TOO_LONG: Pair = {
+  en: "changed (too long for this email: look in the settings)",
+  bn: "বদলানো হয়েছে (লেখাটি এই ইমেইলের জন্য বেশি বড়: সেটিংসে দেখুন)",
+};
+export const fromTo = (old: unknown, now: unknown): Pair => {
+  const [from, to] = [shown(old), shown(now)];
+  const [a, b] = [short(from), short(to)];
+  if (a === b && from !== to) return TOO_LONG;
   // The same at both ends: changed and set back, or changed after the "?" of a link.
   if (a === b) {
     return /^https?:/i.test(a)
@@ -154,7 +162,7 @@ export async function settingsChange(
   for (const key of ["couriers", "business"] as const) {
     const changed = names(key);
     if (!changed.length) continue;
-    const [old, now] = await startAndEnd(container, key, since, until);
+    const [old, now, cut] = await startAndEnd(container, key, since, until);
     for (const name of changed) {
       const courier = courierName(name) ?? name;
       parts.push({
@@ -162,7 +170,7 @@ export async function settingsChange(
           key === "couriers"
             ? { en: `Tracking link of ${courier}`, bn: `${courier}-এর ট্র্যাকিং লিংক` }
             : (CONTACTS[name] ?? { en: name, bn: name }),
-        value: fromTo(old[name], now[name]),
+        value: cut ? TOO_LONG : fromTo(old[name], now[name]),
       });
     }
   }

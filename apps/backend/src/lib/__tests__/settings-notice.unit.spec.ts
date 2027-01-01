@@ -1,4 +1,4 @@
-import { changedParts, without } from "../settings-notice";
+import { changedParts, fromTo, without } from "../settings-notice";
 
 describe("which parts of a setting an Owner hears about", () => {
   it("names the contact details, links, addresses and messages that changed", () => {
@@ -30,6 +30,14 @@ describe("which parts of a setting an Owner hears about", () => {
     expect(changedParts("notifications", message("a"), message("b"))).toEqual(["order_placed"]);
     expect(changedParts("notifications", message("a"), message("a"))).toEqual([]);
     expect(changedParts("stock", { a: 1 }, { a: 2 })).toEqual([]);
+  });
+
+  it("says that a value is too long to show, never that nothing changed", () => {
+    const link = `https://maps.test/${"a".repeat(400)}`;
+    expect(fromTo(link, `${link}b`).en).toMatch(/^changed \(too long/);
+    expect(fromTo("017", link).en).toBe(`017 → ${link.slice(0, 300)}…`);
+    expect(fromTo("017", "017").en).toBe("017 (changed and set back)");
+    expect(fromTo(null, "017").bn).toBe("ফাঁকা → 017");
   });
 
   it("compares addresses without their case", () => {
