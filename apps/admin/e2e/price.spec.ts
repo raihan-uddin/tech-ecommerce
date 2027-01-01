@@ -376,12 +376,36 @@ test("the server's card-rule refusal shows our own text, never the server's", as
     body: { type: "invalid_data", message: "This price leaves the card price (19425) outside" },
   });
   await prices(page).getByRole("button", { name: "Change cash price" }).click();
-  await page.getByLabel("New cash price (whole taka)").fill("19000");
+  // ৳19,500 needs a new card price, so a 400 is the card rule.
+  await page.getByLabel("New cash price (whole taka)").fill("19500");
   await page.keyboard.press("Enter");
   await expect(prices(page).getByRole("alert")).toContainText(
     "The shop refused the card price with this price. Load the prices again, check both, and save.",
   );
   await expect(page.getByText("outside", { exact: false })).toHaveCount(0);
+});
+
+test("a 400 on a price the card price still fits is the plain error, not the card rule", async ({
+  page,
+}) => {
+  await open(page, manager);
+  await fakePost("/fake/answer", { method: "POST", path: shopPrice, status: 400, body: {} });
+  await prices(page).getByRole("button", { name: "Change cash price" }).click();
+  await page.getByLabel("New cash price (whole taka)").fill("19000");
+  await page.keyboard.press("Enter");
+  await expect(prices(page).getByRole("alert")).toContainText("What you typed is kept.");
+  await expect(prices(page).getByText("The shop refused the card price")).toHaveCount(0);
+});
+
+test("a card price typed for one cash price goes when the cash price changes", async ({ page }) => {
+  await open(page, manager);
+  await prices(page).getByRole("button", { name: "Change cash price" }).click();
+  await page.getByLabel("New cash price (whole taka)").fill("19500");
+  const card = page.getByLabel("New card price (whole taka)");
+  await card.fill("21000");
+  await page.getByLabel("New cash price (whole taka)").fill("19600");
+  // The suggestion for the new price: 5 % over ৳19,600.
+  await expect(card).toHaveValue("20580");
 });
 
 test("after a save or Cancel, focus is back on the tile's Change button", async ({ page }) => {

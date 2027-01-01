@@ -425,7 +425,9 @@ function CashForm({
       parse={parsePrice}
       warnLow={warnLow}
       ready={(amount) => cardReady(p, willPay(amount), card)}
-      cardRule={p.card_amount !== null}
+      cardRule={(amount) => cardInSave(p, willPay(amount))}
+      // A new price brings a new suggestion: a card price typed for the old one goes.
+      onText={() => setCard(NO_CARD_CHOICE)}
       submit={(amount) =>
         commit(() =>
           adminFetch<PricingAnswer>(shopPricePath(variantId), {
@@ -467,6 +469,11 @@ function CashForm({
 /** Whether the card part of a save is ready: no card price needed, or one that fits. */
 function cardReady(p: Pricing, willPay: number | null, choice: CardChoice): boolean {
   return willPay === null || cardForSave(p, willPay, choice) !== "invalid";
+}
+
+/** Whether a save with this price sends or needs a card price: its 400 is then the card rule. */
+function cardInSave(p: Pricing, willPay: number | null): boolean {
+  return willPay !== null && p.card_amount !== null && cardNeeded(p.card_amount, p.amount, willPay);
 }
 
 /** `card_amount` for the save's body, only when the current card price no longer fits. */
@@ -623,7 +630,8 @@ function CallForPriceDialogs({
             submitLabel={T.cfp.offConfirm}
             fieldRef={offField}
             ready={(amount) => cardReady(p, willPay(amount), card)}
-            cardRule={p.card_amount !== null}
+            cardRule={(amount) => cardInSave(p, willPay(amount))}
+            onText={() => setCard(NO_CARD_CHOICE)}
             // One save: call for price goes off only together with the new price (issue 2350).
             submit={(amount) =>
               commit(() =>
@@ -672,7 +680,8 @@ function AmountForm({
   parse,
   warnLow,
   ready,
-  cardRule = false,
+  cardRule,
+  onText,
   submit,
   submitLabel = T.save,
   fieldRef,
@@ -688,8 +697,10 @@ function AmountForm({
   warnLow?: WarnLow;
   /** False while another part of the form still needs a fix (the card price): Save waits. */
   ready?: (value: number | null) => boolean;
-  /** A 400 on this save is the card-price rule: our own text instead of the plain error. */
-  cardRule?: boolean;
+  /** Whether a 400 on a save of this amount is the card-price rule: our own text then. */
+  cardRule?: (value: number | null) => boolean;
+  /** Called when the amount is typed anew. */
+  onText?: () => void;
   submit: (value: number | null) => Promise<void>;
   submitLabel?: string;
   /** The field, for a dialog that focuses it first. */
@@ -751,6 +762,7 @@ function AmountForm({
         autoFocus
         onChange={(e) => {
           setText(e.target.value);
+          onText?.();
           setError(null);
           setLow(null);
           // A new value goes through the checks again, the margin warning too.
@@ -780,7 +792,7 @@ function AmountForm({
       {mutation.error ? (
         <SaveError
           error={mutation.error}
-          cardRule={cardRule}
+          cardRule={cardRule ? cardRule(mutation.variables ?? null) : false}
           onRetry={() => go(true)}
           onReload={async () => {
             await reload();

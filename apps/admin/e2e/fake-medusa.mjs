@@ -321,6 +321,9 @@ function setShopPrice(v, body) {
   if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_SHOP_PRICE) {
     return bad("The price must be a whole number of taka above 0.");
   }
+  if (body.remove_region !== undefined && typeof body.remove_region !== "boolean") {
+    return bad("remove_region: a boolean");
+  }
   if (body.call_for_price !== undefined && body.call_for_price !== false) {
     return bad("call_for_price: only false");
   }
@@ -330,7 +333,8 @@ function setShopPrice(v, body) {
   if (v.cfp && body.call_for_price !== false) {
     return [400, { type: "not_allowed", message: "Call for price is on for this variant." }];
   }
-  const before = v.cfp ? null : (v.region ?? v.shop);
+  // What customers pay now, as the server reads the prices (call for price aside).
+  const before = v.region ?? v.shop;
   const after = (body.remove_region ? null : v.region) ?? amount;
   const fits = (card) => card >= after && card <= after * 1.5;
   if (

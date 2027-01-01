@@ -203,6 +203,11 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
   function setDraft(row: Row, next: Draft) {
     setDrafts((all) => {
       const merged: Draft = { ...all[row.variantId], ...next };
+      // A new price brings a new suggestion: a card price chosen for the old one goes.
+      if (next.price !== undefined) {
+        delete merged.card;
+        delete merged.removeCard;
+      }
       if (merged.price === initialText(row)) delete merged.price;
       if (merged.callForPrice === row.pricing.call_for_price) delete merged.callForPrice;
       const out = { ...all };
@@ -228,7 +233,10 @@ export function PricesScreen({ canEdit }: { canEdit: boolean }) {
     if (invalid.length) setShowErrors(true);
     if (!valid.length) {
       if (invalid.length) {
-        setResult(PRICE_TABLE.bar.result(0, 0, invalid.length, 0));
+        // Cleared first, so the same sentence is announced again on every Save.
+        const text = PRICE_TABLE.bar.result(0, 0, invalid.length, 0);
+        setResult("");
+        setTimeout(() => setResult(text), 100);
         document.getElementById(`price-${invalid[0]!.row.variantId}`)?.focus();
       }
       return;

@@ -58,7 +58,8 @@ async function open(page: Page, as: Record<string, unknown> = manager, query = "
   await page.goto(`/catalogue/prices${query}`);
 }
 
-const price = (page: Page, name: string) => page.getByRole("textbox", { name: `Price of ${name}` });
+const price = (page: Page, name: string) =>
+  page.getByRole("textbox", { name: `Price of ${name}`, exact: true });
 const cfp = (page: Page, name: string) =>
   page.getByRole("switch", { name: `Call for price for ${name}` });
 const bar = (page: Page) => page.getByRole("region", { name: "Unsaved changes" });
@@ -330,6 +331,16 @@ test("a price the card price no longer fits: a card field with the suggestion, s
     card_amount: 2800,
   });
   expect(await variant(BUL2)).toMatchObject({ shop: 2000, card: 2800 });
+});
+
+test("a card price chosen for one price goes when the price changes", async ({ page }) => {
+  await open(page, pricer);
+  await price(page, "Bolt Bullet range · 2 MP").fill("2000");
+  const card = page.getByRole("textbox", { name: "New card price of Bolt Bullet range · 2 MP" });
+  await card.fill("2800");
+  await price(page, "Bolt Bullet range · 2 MP").fill("2400");
+  // The suggestion for the new price: 4000 / 3000 × 2400.
+  await expect(card).toHaveValue("3200");
 });
 
 test("the card price can be removed instead, in the same save", async ({ page }) => {
