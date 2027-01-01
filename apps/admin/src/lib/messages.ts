@@ -1652,6 +1652,8 @@ export const PROMOTIONS = {
     failed: "The campaign could not be saved. Nothing in it was lost; try again.",
     belowMargin:
       "Not saved: it would sell products below cost plus the minimum margin. Only the Owner can do that, with a reason: under “Include the products below the margin”.",
+    partlyBelowMargin:
+      "Only part of the change was saved, and the campaign is not switched on: it would sell products below cost plus the minimum margin. Only the Owner can do that, with a reason: under “Include the products below the margin”.",
     partly:
       "Only part of the change was saved. Nothing was switched on that you did not confirm. Save again to finish.",
     needPreview: "Wait for the preview: saving needs the prices worked out for what you chose.",

@@ -24,6 +24,12 @@ import {
   type Promotion,
 } from "../../lib/promotions.ts";
 import { isDirty } from "../../lib/ui.ts";
+import {
+  Stale,
+  perhapsWritten,
+  versionedWriter,
+  type Versioned,
+} from "../../lib/versioned-write.ts";
 import { useLeaveWarning } from "../product/use-leave-warning.ts";
 import { dropTyped, keepTyped, takeTyped } from "./typed-coupon.ts";
 import { ErrorState, LoadingState } from "../screen-state.tsx";
@@ -64,32 +70,6 @@ type Stage = "create" | "change" | "status";
 /** What went wrong, in words for the person; `below` offers "Switch on anyway". */
 type Failure = { text: string; below?: boolean };
 
-/** Someone else changed the coupon after this page read it: nothing (more) was sent. */
-class Stale extends Error {}
-
-/** Medusa's answer, with the coupon's version then (apps/backend/src/lib/record-version.ts). */
-type Versioned = { version?: string };
-
-/**
- * The writes of one save: each says from which version it starts, and the answer has the next one.
- * Refused by the server when someone else changed the coupon in between: `Stale`.
- */
-function couponWriter(version: string | undefined) {
-  return async <T,>(path: `/admin/${string}`, body: Record<string, unknown>): Promise<T> => {
-    try {
-      const answer = await adminFetch<T & Versioned>(path, {
-        method: "POST",
-        body: { ...body, ...(version ? { expected_version: version } : {}) },
-      });
-      version = answer.version;
-      return answer;
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "promotion_changed") throw new Stale();
-      throw err;
-    }
-  };
-}
-
 function Editor({ saved }: { saved: Promotion | null }) {
   const router = useRouter();
   const qc = useQueryClient();
@@ -108,7 +88,9 @@ function Editor({ saved }: { saved: Promotion | null }) {
   }, [saved]);
   // The address lost `?failed=` (a good save, or loaded again): what it said is no longer true.
   useEffect(() => {
-    if (!failedBefore) setFailure(null);
+    if (failedBefore) return;
+    setFailure(null);
+    wroteSome.current = false;
   }, [failedBefore]);
   const [failure, setFailure] = useState<Failure | null>(
     // Only while it is still off: a reload after "Switch on anyway" must not say it again.
@@ -125,7 +107,8 @@ function Editor({ saved }: { saved: Promotion | null }) {
   // The forms this page sent since it read the coupon: a save that stopped part way left some of
   // their values on the server, and those are not someone else's.
   const sent = useRef<CouponDraft[]>([]);
-  // A save since then stopped after it wrote something: "nothing was saved" is not true any more.
+  // A save since then stopped after it wrote something, or may have (its answer was lost):
+  // "nothing was saved" is not true any more.
   const wroteSome = useRef(saved !== null && failedBefore !== null);
   // The campaign for the dates that such a save made and did not link: the next one takes it.
   const unlinked = useRef<DatesCampaign | null>(null);
@@ -176,7 +159,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
       `/admin/promotions/${was.id}`,
     );
     if (couponChangedElsewhere(was, promotion, sent.current)) throw new Stale();
-    return { promotion, write: couponWriter(version) };
+    return { promotion, write: versionedWriter(version) };
   }
 
   function hold() {
@@ -198,7 +181,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
       const now = saved && (await readUnchanged(saved));
       let promotion = now?.promotion ?? null;
       // A new coupon is nobody else's yet.
-      const write = now?.write ?? couponWriter(undefined);
+      const write = now?.write ?? versionedWriter(undefined);
       if (saved) sent.current.push(draft);
       let stage: Stage = saved ? "change" : "create";
       let wrote = false;
@@ -260,7 +243,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
     },
     onSuccess: done,
     onError: (err: Error & { savedId?: string; stage?: Stage; wrote?: boolean }) => {
-      if (err.wrote) wroteSome.current = true;
+      if (err.wrote || perhapsWritten(err)) wroteSome.current = true;
       if (err instanceof Stale) return hold();
       const taken = err instanceof ApiError && isCodeTaken(err.detail);
       const refused = err instanceof ApiError && err.code === "below_margin";
@@ -274,7 +257,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
       }
       setFailure(
         taken
-          ? { text: T.taken }
+          ? { text: wrote ? `${T.partly} ${T.taken}` : T.taken }
           : below
             ? { text: T.belowMargin, below: true }
             : refused
@@ -291,7 +274,11 @@ function Editor({ saved }: { saved: Promotion | null }) {
       await write(`/admin/promotions/${saved!.id}/activate`, { reason: reason.trim() });
     },
     onSuccess: () => done(saved!.id),
-    onError: (err) => (err instanceof Stale ? hold() : setFailure({ text: T.failed, below: true })),
+    onError: (err) => {
+      if (perhapsWritten(err)) wroteSome.current = true;
+      if (err instanceof Stale) hold();
+      else setFailure({ text: T.failed, below: true });
+    },
   });
 
   function submit() {
@@ -470,7 +457,7 @@ type DatesCampaign = { id: string; starts_at: string | null; ends_at: string | n
 async function saveDates(
   promotion: Promotion,
   draft: CouponDraft,
-  write: ReturnType<typeof couponWriter>,
+  write: ReturnType<typeof versionedWriter>,
   unlinked: { current: DatesCampaign | null },
 ) {
   const starts_at = draft.starts ? fromDhakaInput(draft.starts) : null;

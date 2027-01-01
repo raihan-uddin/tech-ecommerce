@@ -319,24 +319,31 @@ const identifierTaken = ({ campaign_identifier: name }) =>
     ? invalid(`Promotion campaign with campaign_identifier: ${name}, already exists.`)
     : null;
 
-/** A coupon's version, as apps/backend/src/lib/record-version.ts: of what it holds now. */
-const couponVersion = (promo) =>
-  createHash("sha256").update(JSON.stringify(promo)).digest("hex").slice(0, 32);
-const changed = [409, { type: "conflict", code: "promotion_changed", message: "changed" }];
+/** A record's version, as apps/backend/src/lib/record-version.ts: of what it holds now. */
+const versionOf = (record) =>
+  createHash("sha256").update(JSON.stringify(record)).digest("hex").slice(0, 32);
+const changed = (what) => [409, { type: "conflict", code: `${what}_changed`, message: "changed" }];
 
 /**
- * Answers a promotions request, and for one coupon its version: a write from another version than
- * the one there is now is refused.
+ * Answers a promotions request, and for one coupon or price list its version: a write from another
+ * version than the one there is now is refused. A list's version only for roles with cost.view.
  */
 export function promotionsRoute(req, url, body, who) {
   const [, id] = url.pathname.match(/^\/admin\/(?:promotions|campaigns)\/(\w+)/) ?? [];
   const coupon = () => id && promotions.find((x) => x.id === id || x.campaign?.id === id);
+  const [, listId, sub] = url.pathname.match(/^\/admin\/price-lists\/(\w+)(\/.*)?$/) ?? [];
+  const list = lists.find((l) => l.id === listId);
   const { expected_version: expected, ...rest } = body ?? {};
-  if (!coupon() || who.me.role !== "owner") return route(req, url, rest, who);
-  if (expected && expected !== couponVersion(coupon())) return changed;
-  const [status, answered] = route(req, url, rest, who);
-  const versioned = status < 400 && (req.method === "GET" || expected);
-  return [status, versioned ? { ...answered, version: couponVersion(coupon()) } : answered];
+  const owner = who.me.role === "owner";
+  const sees = (k) => owner || (who.me.permissions ?? []).includes(k);
+  const version = () =>
+    versionOf(list ? { ...list, updated_at: undefined, claimed: undefined } : coupon());
+  const mine = list ? sees("prices.view") && sees("cost.view") : coupon() && owner;
+  if (!mine) return route(req, url, rest, who);
+  if (expected && expected !== version()) return changed(list ? "price_list" : "promotion");
+  const answered = route(req, url, rest, who);
+  const versioned = answered[0] < 400 && (expected || (req.method === "GET" && !sub));
+  return versioned ? [answered[0], { ...answered[1], version: version() }] : answered;
 }
 
 /**
@@ -523,6 +530,9 @@ function route(req, url, body, { me, catalogue }) {
     return [200, { margin_check: {} }];
   }
   if (req.method === "POST") {
+    if (promotions.some((x) => x !== promo && x.code === body.code)) {
+      return invalid(`Promotion with code: ${body.code}, already exists.`);
+    }
     const method = { ...promo.application_method, ...(body.application_method ?? {}) };
     // The margin guard: 40% or more switched on sells something below the margin.
     const switching = (body.status ?? promo.status) === "active";
