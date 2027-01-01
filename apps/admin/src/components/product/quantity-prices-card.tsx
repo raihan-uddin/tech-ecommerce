@@ -249,7 +249,12 @@ function Editor({
   }, [rows.length]);
 
   const { problems, tiers } = checkRows(rows, base);
+  // Set at once: two presses in one moment both come before the screen knows a save runs.
+  const sending = useRef(false);
   const mutation = useMutation({
+    onSettled: () => {
+      sending.current = false;
+    },
     mutationFn: async ({ send, reason }: { send: Tier[]; typed: Row[]; reason?: string }) => {
       // The route has no stale-write check: refuse (as 409) when someone changed them meanwhile.
       const now = await adminFetch<QuantityPricesAnswer>(quantityPricesPath(variantId));
@@ -303,7 +308,7 @@ function Editor({
   }
 
   function go(confirmed: boolean) {
-    if (mutation.isPending) return;
+    if (sending.current) return;
     setTried(true);
     if (!tiers) return;
     // With a minimum margin the server decides, and the Owner goes on with a reason (issue 2435).
@@ -317,6 +322,7 @@ function Editor({
       }
     }
     setLow(null);
+    sending.current = true;
     mutation.mutate({ send: tiers, typed: rows });
   }
 
@@ -462,7 +468,9 @@ function Editor({
           onSave={(why) => {
             // The rows as they are now: they can be typed in while a save runs.
             setTried(true);
-            if (tiers) mutation.mutate({ send: tiers, typed: rows, reason: why });
+            if (!tiers || sending.current) return;
+            sending.current = true;
+            mutation.mutate({ send: tiers, typed: rows, reason: why });
           }}
         />
       ) : null}

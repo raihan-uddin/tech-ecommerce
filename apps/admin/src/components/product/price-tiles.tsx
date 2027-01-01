@@ -37,7 +37,7 @@ import { saleKey, saleLine, useSale } from "./sale-card.tsx";
 
 const T = PRICES;
 const LINK =
-  "self-start rounded-xs text-body-sm font-medium text-brand-primary-text underline-offset-2 outline-none hover:underline focus-visible:shadow-focus";
+  "self-start rounded-xs text-body-sm font-medium text-brand-primary-text underline-offset-2 outline-none hover:underline focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:no-underline";
 
 type Variant = { id: string; title?: string | null; sku: string | null };
 
@@ -96,6 +96,9 @@ function VariantPrices({
   const [editing, setEditing] = useState<Editing>(null);
   const [saved, setSaved] = useState(false);
   const [ask, setAsk] = useState<"on" | "off" | null>(null);
+  // While a save runs nothing else opens and its form stays: the answer closes what is open, and a
+  // failure is said in the form.
+  const [saving, setSaving] = useState(false);
   // After a save or Cancel, focus goes back to the tile's "Change" button.
   const changeButtons = useRef<Partial<Record<Exclude<Editing, null>, HTMLButtonElement | null>>>(
     {},
@@ -168,6 +171,8 @@ function VariantPrices({
     });
   };
   const done = (which: Editing = editing) => {
+    // With the rest, so the button that gets the focus back can take it.
+    setSaving(false);
     setEditing(null);
     setAsk(null);
     setSaved(true);
@@ -215,6 +220,7 @@ function VariantPrices({
           unset={!p.call_for_price && p.amount === null}
           change={r.shop && !p.call_for_price ? () => start("cash") : undefined}
           changeLabel={T.changeLabel(T.cash, name)}
+          disabled={saving}
           buttonRef={(b) => {
             changeButtons.current.cash = b;
           }}
@@ -225,6 +231,7 @@ function VariantPrices({
           unset={p.card_amount === null}
           change={r.card && !p.call_for_price ? () => start("card") : undefined}
           changeLabel={T.changeLabel(T.card, name)}
+          disabled={saving}
           buttonRef={(b) => {
             changeButtons.current.card = b;
           }}
@@ -239,6 +246,7 @@ function VariantPrices({
             className="col-span-2 md:col-span-1"
             change={r.costEdit ? () => start("cost") : undefined}
             changeLabel={T.changeLabel(T.cost, name)}
+            disabled={saving}
             buttonRef={(b) => {
               changeButtons.current.cost = b;
             }}
@@ -265,6 +273,7 @@ function VariantPrices({
           <Toggle
             label={T.callForPrice}
             checked={p.call_for_price}
+            disabled={saving}
             onChange={(e) => {
               setSaved(false);
               setEditing(null);
@@ -284,6 +293,7 @@ function VariantPrices({
           low={low}
           commit={commit}
           reload={reload}
+          onSaving={setSaving}
           onDone={() => done()}
           onCancel={cancel}
           variantId={variant.id}
@@ -326,6 +336,7 @@ function VariantPrices({
             )
           }
           reload={reload}
+          onSaving={setSaving}
           onDone={() => done()}
           onCancel={cancel}
         />
@@ -349,6 +360,7 @@ function VariantPrices({
             })
           }
           reload={reload}
+          onSaving={setSaving}
           onDone={() => done()}
           onCancel={cancel}
         />
@@ -365,6 +377,8 @@ function VariantPrices({
         low={low}
         commit={commit}
         reload={reload}
+        saving={saving}
+        onSaving={setSaving}
         onDone={done}
         onClose={() => setAsk(null)}
       />
@@ -388,6 +402,7 @@ function Tile({
   unset,
   change,
   changeLabel,
+  disabled,
   buttonRef,
   className,
   hint,
@@ -399,6 +414,7 @@ function Tile({
   hint?: string;
   change: (() => void) | undefined;
   changeLabel: string;
+  disabled: boolean;
   buttonRef: (button: HTMLButtonElement | null) => void;
 }) {
   return (
@@ -415,6 +431,7 @@ function Tile({
           type="button"
           className={LINK}
           onClick={change}
+          disabled={disabled}
           aria-label={changeLabel}
         >
           {T.change}
@@ -437,6 +454,7 @@ function CashForm({
   low,
   commit,
   reload,
+  onSaving,
   onDone,
   onCancel,
   variantId,
@@ -445,6 +463,7 @@ function CashForm({
   low: Low;
   commit: Commit;
   reload: () => Promise<void>;
+  onSaving: (saving: boolean) => void;
   onDone: () => void;
   onCancel: () => void;
   variantId: string;
@@ -480,6 +499,7 @@ function CashForm({
         )
       }
       reload={reload}
+      onSaving={onSaving}
       onDone={onDone}
       onCancel={onCancel}
     >
@@ -585,6 +605,8 @@ function CallForPriceDialogs({
   low,
   commit,
   reload,
+  saving,
+  onSaving,
   onDone,
   onClose,
 }: {
@@ -594,6 +616,8 @@ function CallForPriceDialogs({
   low: Low;
   commit: Commit;
   reload: () => Promise<void>;
+  saving: boolean;
+  onSaving: (saving: boolean) => void;
   onDone: (which?: Editing) => void;
   onClose: () => void;
 }) {
@@ -606,6 +630,10 @@ function CallForPriceDialogs({
           body: { card_amount: null, call_for_price: true },
         }),
       ),
+    // Offline it fails at once: a save that waits would hold the whole row.
+    networkMode: "always",
+    onMutate: () => onSaving(true),
+    onSettled: () => onSaving(false),
     onSuccess: () => onDone(null),
   });
   const offField = useRef<HTMLInputElement>(null);
@@ -613,6 +641,7 @@ function CallForPriceDialogs({
   const willPay = (amount: number | null) =>
     amount === null ? null : paidAfterSave(p.region_amount, false, amount);
   const close = () => {
+    if (saving) return;
     on.reset();
     setCard(NO_CARD_CHOICE);
     onClose();
@@ -626,7 +655,7 @@ function CallForPriceDialogs({
         closeLabel={T.cancel}
         footer={
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" onClick={close}>
+            <Button variant="secondary" onClick={close} disabled={saving}>
               {T.tooLow.back}
             </Button>
             <Button loading={on.isPending} onClick={() => on.mutate()}>
@@ -688,6 +717,7 @@ function CallForPriceDialogs({
               )
             }
             reload={reload}
+            onSaving={onSaving}
             onDone={() => {
               setCard(NO_CARD_CHOICE);
               onDone("cash");
@@ -729,6 +759,7 @@ function AmountForm({
   submitLabel = T.save,
   fieldRef,
   reload,
+  onSaving,
   onDone,
   onCancel,
   children,
@@ -749,6 +780,7 @@ function AmountForm({
   /** The field, for a dialog that focuses it first. */
   fieldRef?: RefObject<HTMLInputElement | null>;
   reload: () => Promise<void>;
+  onSaving: (saving: boolean) => void;
   onDone: () => void;
   onCancel: () => void;
   /** More fields under the amount; a function gets the amount typed (null while not valid). */
@@ -764,8 +796,22 @@ function AmountForm({
   const mutation = useMutation({
     mutationFn: ({ value, reason }: { value: number | null; reason?: string }) =>
       submit(value, reason),
+    // Offline it fails at once: a save that waits would hold the whole row.
+    networkMode: "always",
+    onMutate: () => onSaving(true),
+    onSettled: () => {
+      sending.current = false;
+      onSaving(false);
+    },
     onSuccess: onDone,
   });
+  // Set at once: two presses in one moment both come before the screen knows a save runs.
+  const sending = useRef(false);
+  const send = (save: { value: number | null; reason?: string }) => {
+    if (sending.current) return;
+    sending.current = true;
+    mutation.mutate(save);
+  };
   const refused = marginRefusal(mutation.error) !== null;
   const asked = marginAsked(mutation);
   const parsedNow = parse(text);
@@ -773,7 +819,7 @@ function AmountForm({
   const isReady = ready ? ready(typed) : true;
 
   function go(confirmed: boolean) {
-    if (mutation.isPending) return;
+    if (sending.current) return;
     const parsed = parse(text);
     if ("error" in parsed) {
       setError(parsed.error);
@@ -786,7 +832,9 @@ function AmountForm({
       return;
     }
     setAsk(false);
-    mutation.mutate({ value: parsed.value });
+    send({ value: parsed.value });
+    // "Save anyway" and Retry go away now: the focus goes to the field, which stays.
+    if (confirmed) field.current?.focus();
   }
 
   return (
@@ -860,7 +908,7 @@ function AmountForm({
             mutation.reset();
             field.current?.focus();
           }}
-          onSave={(why) => mutation.mutate({ value: mutation.variables!.value, reason: why })}
+          onSave={(why) => send({ value: mutation.variables!.value, reason: why })}
         />
       ) : null}
       {ask || asked ? null : (
@@ -868,7 +916,7 @@ function AmountForm({
           <Button type="submit" loading={mutation.isPending} disabled={!isReady}>
             {mutation.isPending ? T.saving : submitLabel}
           </Button>
-          <Button variant="ghost" onClick={onCancel}>
+          <Button variant="ghost" onClick={onCancel} disabled={mutation.isPending}>
             {T.cancel}
           </Button>
         </div>
