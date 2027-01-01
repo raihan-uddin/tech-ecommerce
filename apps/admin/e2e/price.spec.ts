@@ -594,7 +594,7 @@ test("changed meanwhile: nothing is written, Load again shows the new prices", a
   await fakePost("/fake/pricing", { shop: 18900 });
   await page.getByLabel("New cash price (whole taka)").fill("21000");
   await page.keyboard.press("Enter");
-  const alert = page.getByRole("status").filter({ hasText: "Changed meanwhile" });
+  const alert = page.getByRole("status").filter({ hasText: "changed this meanwhile" });
   await expect(alert).toBeVisible();
   expect(await writes()).toEqual([]);
   await alert.getByRole("button", { name: "Load again" }).click();

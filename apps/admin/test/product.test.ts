@@ -173,6 +173,9 @@ describe("suggestions from the name", () => {
   it("searches brands by the first word", () => {
     expect(firstWord("  Acme Vision Dome ")).toBe("Acme");
     expect(firstWord("")).toBe("");
+    // A product read without its title (a partial answer) must not break the screen.
+    expect(firstWord(undefined)).toBe("");
+    expect(nameInTitle("Acme", null)).toBe(false);
   });
 
   it("suggests the deepest categories named in the name", () => {

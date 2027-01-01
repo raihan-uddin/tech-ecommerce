@@ -471,7 +471,7 @@ test("B06 layout at 1440, 768 and 390: sticky header, no sideways scroll", async
     ],
     hidden_menu: [],
   });
-  await expect(card(page, "Basics").getByText("Cash price")).toBeVisible();
+  await expect(card(page, "Basics").getByText("Cash price", { exact: true })).toBeVisible();
   for (const [width, height] of [
     [1440, 1000],
     [768, 1024],

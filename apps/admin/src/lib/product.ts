@@ -137,28 +137,29 @@ export function categoryOptions(categories: readonly Category[]): CategoryOption
 // --- Suggestions from the product's name (issue 2360) ---
 
 /** A name's words, lower case, with a plural "s" dropped: "Dome Cameras" → ["dome", "camera"]. */
-function wordsOf(text: string): string[] {
-  return (text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).map((w) =>
+function wordsOf(text: string | null | undefined): string[] {
+  return ((text ?? "").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).map((w) =>
     w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w,
   );
 }
 
 /** True when every word of `name` is in `title` ("Bolt Networks" in "Bolt Networks Switch 8"). */
-export function nameInTitle(name: string, title: string): boolean {
+export function nameInTitle(name: string, title: string | null | undefined): boolean {
   const have = new Set(wordsOf(title));
   const need = wordsOf(name);
   return need.length > 0 && need.every((w) => have.has(w));
 }
 
 /** The first word of the name: brands are searched by it, since most names start with the brand. */
-export const firstWord = (title: string): string => title.trim().split(/\s+/)[0] ?? "";
+export const firstWord = (title: string | null | undefined): string =>
+  (title ?? "").trim().split(/\s+/)[0] ?? "";
 
 /**
  * Categories to suggest for a product: those whose own name (the last part of "Parent › Child")
  * is in the product's name, deepest first.
  */
 export function suggestedCategories(
-  title: string,
+  title: string | null | undefined,
   options: readonly CategoryOption[],
   max = 5,
 ): string[] {
