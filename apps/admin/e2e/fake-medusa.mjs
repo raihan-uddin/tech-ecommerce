@@ -516,6 +516,7 @@ const server = createServer(async (req, res) => {
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
     made = new Map(); // Add a new product (issue 2318)
+    resetChecks(); // Data check banner (issue 2365)
     resetPrices();
     return send(res, 204);
   }
@@ -745,6 +746,7 @@ const server = createServer(async (req, res) => {
     touch();
     return send(res, 200, { details: body });
   }
+  if (checksRoute(req, url, body, res)) return; // Data check banner (issue 2365)
   const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
   // A product id the fake does not hold, as Medusa: not found.
   if (other && other[1].endsWith("404")) return send(res, 404, { message: "not found" });
@@ -884,6 +886,72 @@ function pricesRoute(req, url, body, res) {
     return true;
   }
   return false;
+}
+
+// --- Data check banner (issue 2365): GET /admin/product-checks, POST …/check and …/resolve ---
+// `/fake/check {check?, twins?}` sets the fixed product's check and its possible duplicates.
+let productCheck = null;
+let twins = [];
+function resetChecks() {
+  productCheck = null;
+  twins = [];
+}
+const REASONS = ["product_unclear", "unit_unclear", "no_price", "duplicate", "other"];
+
+function checksRoute(req, url, body, res) {
+  if (req.method === "POST" && url.pathname === "/fake/check") {
+    if ("check" in body) productCheck = body.check;
+    if ("twins" in body) twins = body.twins;
+    send(res, 204);
+    return true;
+  }
+  if (req.method === "GET" && url.pathname === "/admin/product-checks") {
+    if (!can("catalogue.view")) return (refused(res, ["catalogue.view"]), true);
+    const mine = url.searchParams.get("product_id") === PRODUCT_ID;
+    send(res, 200, { check: mine ? productCheck : null, twins: mine ? twins : [] });
+    return true;
+  }
+  const flag = url.pathname === `/admin/products/${PRODUCT_ID}/check`;
+  const resolve = url.pathname === `/admin/products/${PRODUCT_ID}/check/resolve`;
+  if (req.method !== "POST" || !(flag || resolve)) return false;
+  // The route table: the draft needs catalogue.edit; the rest a content or catalogue right.
+  const mayWrite =
+    flag && body.draft === true
+      ? can("catalogue.edit")
+      : can("catalogue.edit") || can("catalogue.edit_content");
+  if (!mayWrite) return (refused(res, ["catalogue.edit"]), true);
+  if (resolve) {
+    if (productCheck?.status !== "open")
+      return (send(res, 404, { message: "No open check" }), true);
+    productCheck = { ...productCheck, status: "checked", checked_at: new Date().toISOString() };
+    send(res, 200, { check: productCheck });
+    return true;
+  }
+  const reasons = Array.isArray(body.reasons) ? body.reasons : [];
+  if (!reasons.length || !reasons.every((r) => REASONS.includes(r))) {
+    send(res, 400, { type: "invalid_data", message: "Pick at least one reason." });
+    return true;
+  }
+  if (typeof body.note === "string" && [...body.note].length > 500) {
+    send(res, 400, { type: "invalid_data", message: "The note is too long." });
+    return true;
+  }
+  productCheck = {
+    product_id: PRODUCT_ID,
+    reasons,
+    note: body.note ?? null,
+    status: "open",
+    flagged_by: "user_1",
+    flagged_at: new Date().toISOString(),
+    checked_by: null,
+    checked_at: null,
+  };
+  if (body.draft === true) {
+    product.status = "draft";
+    touch();
+  }
+  send(res, 200, { check: productCheck });
+  return true;
 }
 
 server.listen(port, "127.0.0.1");

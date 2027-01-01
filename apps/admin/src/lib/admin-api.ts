@@ -38,6 +38,10 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET", "POST"], path: "/admin/products/:product" },
   { methods: ["POST"], path: "/admin/products/:product/details" },
   { methods: ["GET", "POST"], path: "/admin/products/:product/attributes" },
+  // The data check banner (#2365): staff-only checks and possible duplicates.
+  { methods: ["GET"], path: "/admin/product-checks" },
+  { methods: ["POST"], path: "/admin/products/:product/check" },
+  { methods: ["POST"], path: "/admin/products/:product/check/resolve" },
   { methods: ["POST"], path: "/admin/products/:product/variants/:variant" },
   // Prices (R1-5, R1-9).
   { methods: ["GET", "POST"], path: "/admin/variants/:variant/pricing" },
