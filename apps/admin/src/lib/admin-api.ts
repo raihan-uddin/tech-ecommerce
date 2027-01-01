@@ -26,12 +26,17 @@ const ID: Record<string, RegExp> = {
   brand: new RegExp(`^brand_${ULID}$`),
   user: new RegExp(`^user_${ULID}$`),
   invite: new RegExp(`^invite_${ULID}$`),
+  review: new RegExp(`^prev_${ULID}$`),
+  question: new RegExp(`^pques_${ULID}$`),
+  review_block: new RegExp(`^rblk_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
 export const isProductId = (value: string): boolean => ID.product!.test(value);
 /** Whether `value` is an order id (the order drawer's address). */
 export const isOrderId = (value: string): boolean => ID.order!.test(value);
+/** Whether `value` is a brand id (the brand screen's address). */
+export const isBrandId = (value: string): boolean => ID.brand!.test(value);
 /** Whether `value` is a customer id (the customer screen's address). */
 export const isCustomerId = (value: string): boolean => ID.customer!.test(value);
 export const isPriceListId = (value: string): boolean => ID.price_list!.test(value);
@@ -77,8 +82,11 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/products-overview" },
   // POST: a brand or category added from a New product picker (issue 2360): `catalogue.edit`.
   { methods: ["GET", "POST"], path: "/admin/brands" },
-  // The name of the brand a list is filtered by (issue 2339): `catalogue.view`.
-  { methods: ["GET"], path: "/admin/brands/:brand" },
+  // One brand: its name for a list's filter (issue 2339, `catalogue.view`), and the Brands screen
+  // (issue 394): change it, and delete it while no product has it (`catalogue.edit`).
+  { methods: ["GET", "POST", "DELETE"], path: "/admin/brands/:brand" },
+  // The brand page's own texts: `catalogue.edit`, or `catalogue.edit_content` + `content.publish`.
+  { methods: ["POST"], path: "/admin/brands/:brand/content" },
   { methods: ["GET", "POST"], path: "/admin/product-categories" },
   // The list's bulk bar (issue 2360): publish or make draft. The route table checks each product
   // with productBatch, so prices and stock settings in the body still need their own rights.
@@ -174,6 +182,15 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["POST"], path: "/admin/users/:user/role" },
   { methods: ["POST"], path: "/admin/users/:user/disable" },
   { methods: ["POST"], path: "/admin/users/:user/enable" },
+  // Reviews & Q&A (issue 427): the old admin's page, same routes. `reviews.moderate`; DELETE also
+  // needs `content.publish`, and the block list `customers.view`. Each change is audited.
+  { methods: ["GET"], path: "/admin/reviews" },
+  { methods: ["POST", "DELETE"], path: "/admin/reviews/:review" },
+  { methods: ["POST"], path: "/admin/reviews/bulk/approve" },
+  { methods: ["GET"], path: "/admin/questions" },
+  { methods: ["POST", "DELETE"], path: "/admin/questions/:question" },
+  { methods: ["GET", "POST"], path: "/admin/review-blocks" },
+  { methods: ["DELETE"], path: "/admin/review-blocks/:review_block" },
 ];
 
 /**

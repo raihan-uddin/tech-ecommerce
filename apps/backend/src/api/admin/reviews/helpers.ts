@@ -1,13 +1,43 @@
-import type { AuthenticatedMedusaRequest, MedusaRequest } from "@medusajs/framework/http";
+import type {
+  AuthenticatedMedusaRequest,
+  MedusaRequest,
+  MedusaResponse,
+} from "@medusajs/framework/http";
+import { z } from "@medusajs/framework/zod";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { publicCustomerName } from "../../../lib/customer-name";
 import { plainText } from "../../../lib/reviews";
 import { publicStaffName } from "../../../lib/staff-name";
 import type ReviewsModuleService from "../../../modules/reviews/service";
+import { REVIEW_CHANGED_MESSAGE } from "../../../modules/reviews/version";
+import { isReviewChanged } from "../../../workflows/reviews/moderate";
 import { seesContacts } from "../demand/helpers";
 
 // Shared by the review and question moderation lists (issue 903).
+
+/** The `updated_at` of the row as the staff member read it (issue 427). Optional: not compared. */
+export const expectedVersion = z.string().min(1).max(40).optional();
+
+/** The same for a DELETE, which has no body: `?expected_version=`. */
+export function expectedVersionOf(req: MedusaRequest): string | undefined {
+  const parsed = expectedVersion.safeParse(req.query.expected_version);
+  if (!parsed.success) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "expected_version: an updated_at as read",
+    );
+  }
+  return parsed.data;
+}
+
+/** Answers 409 `review_changed` for a stale version; any other error is thrown on. */
+export function answerChanged(res: MedusaResponse, err: unknown): void {
+  if (!isReviewChanged(err)) throw err;
+  res
+    .status(409)
+    .json({ type: "conflict", code: "review_changed", message: REVIEW_CHANGED_MESSAGE });
+}
 
 /** Adds `product_title` and `product_handle` from the catalogue to each row. */
 export async function withProduct<T extends { product_id: string }>(

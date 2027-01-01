@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../../lib/audit/actor";
 import { handlesNotOfBrand } from "../../../../../lib/brand-best-sellers";
+import { ExpectedUpdatedAt, writeBrand } from "../../../../../lib/brand-stale-write";
 import { validateContent } from "../../../../../lib/page-content";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
 import { updateBrandContentWorkflow } from "../../../../../workflows/brand/brand-content";
@@ -14,9 +15,19 @@ import { updateBrandContentWorkflow } from "../../../../../workflows/brand/brand
  * [] clears one. Checked with the storefront's own read rules, audited as
  * `brand.content.update`, and the storefront's brand list is refreshed. A `best_sellers` pick
  * may hold only this brand's products (issue 165): other handles are refused, named in the 400.
+ * With `expected_updated_at`, 409 `brand_changed` when somebody changed the brand since (issue 394).
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const check = validateContent("brand_content", req.body);
+  const { expected_updated_at, ...changes } = (req.body ?? {}) as Record<string, unknown>;
+  const expected = ExpectedUpdatedAt.safeParse(expected_updated_at);
+  if (!expected.success) {
+    res.status(400).json({
+      type: "invalid_data",
+      message: "expected_updated_at must be the brand's updated_at as read.",
+    });
+    return;
+  }
+  const check = validateContent("brand_content", changes);
   if (!check.ok) {
     res.status(400).json({ type: "invalid_data", message: check.error });
     return;
@@ -34,13 +45,17 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       return;
     }
   }
-  const { result } = await updateBrandContentWorkflow(req.scope).run({
-    input: { brand_id: req.params.id!, changes: check.value, actor: auditActor(req) },
-  });
+  const saved = await writeBrand(req, res, expected.data, () =>
+    updateBrandContentWorkflow(req.scope).run({
+      input: { brand_id: req.params.id!, changes: check.value, actor: auditActor(req) },
+    }),
+  );
+  if (!saved) return;
+  const { result } = saved;
   // The storefront caches the brand list (and so each brand page's text) under `listing`.
   void revalidateStorefront(
     { tags: ["listing"], paths: [`/brand/${result.handle}`] },
     req.scope.resolve(ContainerRegistrationKeys.LOGGER),
   );
-  res.json({ content: result.content });
+  res.json({ content: result.content, updated_at: result.updated_at });
 }

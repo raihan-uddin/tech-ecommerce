@@ -37,7 +37,8 @@ The new admin is in English only for now.
 | Add a variant, **Sold by** metre or piece, **Our notes on this product**, PDF documents, door fields | Old admin ([chapter 3](03-products.md)) |
 | Remove a special price, for example of a customer group | Old admin ([chapter 3](03-products.md#change-a-price)) |
 | The Media library itself: upload, tags, delete | Old admin ([chapter 3](03-products.md#the-media-library)) |
-| Reviews, questions and customer requests | Old admin ([chapter 7](07-reviews-demand.md)) |
+| Reviews and questions | New admin: **Reviews & Q&A** |
+| Customer requests (**Demand**) | Old admin ([chapter 7](07-reviews-demand.md)) |
 | Change a customer, settings, staff, SEO Center | Old admin |
 
 Your role is the same in both. A menu, card or button that is missing is not for your role ([chapter 11](11-menu-by-role.md)).
@@ -212,6 +213,32 @@ Open **Orders** and press **Shipments**. The list shows every packed parcel, las
 - Not shown yet: how many parcels came on time, and how long a courier takes to pay out the cash on delivery.
 - The numbers are only as good as what staff enter. A parcel that you mark as delivered two days late makes the courier look two days slower.
 - With few parcels, look at "3 of 4", not at which courier is better.
+
+## Reviews and questions
+
+Open **Reviews & Q&A** in the menu. Needs the reviews permission. What to approve and what not: see [chapter 7](07-reviews-demand.md).
+
+- **Pending reviews**: **Approve** puts the review on the shop. **Hide** keeps it off the shop. **Reply publicly** opens a box for your reply; **Approve with this reply** then does both together. To approve up to 10 at once, tick them and press **Bulk approve**.
+- **Unanswered questions**: type the answer, choose the name under **Answer as** and press **Publish answer**.
+- **Published**: choose **Reviews** or **Questions**. Press **Edit reply** to change or remove a reply, or **Edit answer** to change an answer. **Hide** takes it off the shop.
+- **Hidden**: everything that was hidden, and what was rejected in the old admin. **Approve** (a review) or **Publish answer** (a question) puts it on the shop.
+- **Blocked customers**: press **Unblock** to let a customer write again. To block somebody, press **Block customer** on one of their reviews or questions. Do that **before** you delete them: afterwards there is nothing left to block from.
+
+If it says "This changed while you were writing", your text is not saved yet. Read the card again, then press **Go on with my text** and save, or press **Drop my text**. If it says "This left the list while you were writing", copy your text if you still need it, then press **Drop my text**.
+
+## Brands
+
+Open **Catalogue** and press **Brands**. The list shows each brand's logo, web address, number of products, order, and if the shop shows it. Press a name to open the brand. Each card has its own **Save**.
+
+- **Brand**: name, web address, logo, website, order and **Show on the shop**. A lower order number comes first.
+- **Change the web address**: within a minute the old address leads to the new one, so old links keep working.
+- **Show on the shop** off: the brand's page is hidden. Its products stay on sale.
+- **The texts**: the intro, the text under the products, questions, series, badges, recommended products and what Google shows. English and Bangla are side by side. Without a Bangla intro the English one is shown.
+- **Delete this brand**: only when no product has it. Its old address then shows "page not found". To take a brand away for a while, switch off **Show on the shop** instead.
+
+If it says "Someone else changed this brand meanwhile", nothing was saved. Copy what you typed, press **Load again**, and make your change again.
+
+Content & SEO staff can change the texts, not the brand itself.
 
 ## Activity: who changed what
 

@@ -814,6 +814,209 @@ export const PRODUCTS = {
   },
 } as const;
 
+/** Catalogue → Brands: the list and one brand (issue 394, the look of A04 143:2). */
+export const BRANDS = {
+  title: "Brands",
+  intro: "Shown on product pages, in the brand filter and on each brand's own page.",
+  summary: (count: string) => (count === "1" ? "1 brand" : `${count} brands`),
+  add: "Add brand",
+  back: "Back to brands",
+  products: "Products",
+  search: "Search",
+  searchHelp: "Name or web address",
+  clear: "Clear search",
+  columns: {
+    brand: "Brand",
+    handle: "Web address",
+    products: "Products",
+    order: "Order",
+    status: "On the shop",
+  },
+  noLogo: "No logo",
+  shown: "Shown",
+  hidden: "Hidden",
+  empty: {
+    title: "No brands yet",
+    description: "Brands appear here once they are added or imported.",
+  },
+  noMatch: {
+    title: "No brands match",
+    description: "Try another name or web address.",
+  },
+  paging: {
+    label: "Pages",
+    previous: "Previous page",
+    next: "Next page",
+    page: "Page",
+    showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
+  },
+  notFound: {
+    title: "Brand not found",
+    description: "It may have been deleted, or the link is not right.",
+  },
+  readOnly: "Your role can see this brand but not change it.",
+  textOnly: "Your role can change the texts of this brand's page, not the brand itself.",
+  view: "View on the shop",
+  newTab: " (opens in a new tab)",
+  /** Load again fills every card: this page's cards are one record with one version. */
+  changed: {
+    title: "Someone else changed this brand meanwhile",
+    body: "Nothing was saved. Load again shows their change, but everything typed on this page and not saved yet is then lost: copy it first if you need it.",
+    action: "Load again",
+  },
+  busy: { title: "Another save is still running.", body: "Try again in a moment." },
+  fixFirst: "Fix the fields marked in red, then save.",
+  details: {
+    title: "Brand",
+    newTitle: "New brand",
+    newMeta: "The texts of its page come next, after you add it.",
+    name: "Name",
+    handle: "Web address",
+    handleHelp: (handle: string) => `The brand's page: /brand/${handle || "…"}`,
+    handleChanged: (from: string, to: string) =>
+      `When you save, /brand/${from} leads to /brand/${to}, and so do its filter pages (a category's address followed by /${from}). This works within a minute; old links and Google results then keep working.`,
+    logo: "Logo",
+    logoHelp:
+      "JPEG, PNG, WebP, AVIF or GIF, at most 5 MB. A wide logo on a white or transparent background looks best.",
+    logoAlt: "Brand logo",
+    upload: "Upload a logo",
+    replace: "Replace the logo",
+    removeLogo: "Remove",
+    uploading: (percent: number) => `Uploading ${percent}%`,
+    uploaded: "Uploaded. Save to use it.",
+    uploadFailed: {
+      type: "Not an image we take: use JPEG, PNG, WebP, AVIF or GIF.",
+      size: "Too big: at most 5 MB.",
+      forbidden: "Your role does not allow adding images.",
+      conflict: "It could not be uploaded. Try again.",
+      unavailable: "The shop's server does not answer. Try again in a moment.",
+      error: "It could not be uploaded. Try again; if it keeps happening, tell our support.",
+      session: "Your session has ended.",
+    },
+    website: "Maker's website (optional)",
+    rank: "Order",
+    rankHelp: "A lower number comes first. Brands with the same number go by name.",
+    active: "Show on the shop",
+    activeHelp: "Off: the brand's page and its filter pages are hidden. Its products stay on sale.",
+    create: "Add brand",
+    created: (name: string) => `${name} is added. Now write its page.`,
+    errors: {
+      name: "Enter a name.",
+      name_long: (max: number) => `Too long: at most ${max} characters.`,
+      handle:
+        "Use small letters a–z, numbers and single dashes, for example acme-vision (at most 100).",
+      website: "Start with https:// or http://, for example https://www.example.com.",
+      rank: "Write a whole number from 0 to 1,000,000.",
+      taken: "Another brand already has this name or web address. Choose another one.",
+      addressTaken: "Another brand already has this web address. Choose another one.",
+    },
+  },
+  text: {
+    help: (handle: string) =>
+      `What shoppers and Google read on /brand/${handle}. Plain text only. A language you leave empty shows nothing in that language, except in the intro, the series and the search texts (SEO): each of those says what is shown instead. Write only what you can back up: no “best price” or warranty promises the brand does not give.`,
+    english: "English",
+    bangla: "বাংলা",
+    in: (label: string, language: string) => `${label} (${language})`,
+  },
+  introCard: {
+    title: "Intro",
+    help: "A few lines under the brand's name. Without a Bangla intro the English one is shown.",
+    label: "Intro",
+  },
+  bottom: {
+    title: "Text under the products",
+    help: "A heading and a longer text, such as why shoppers pick this brand. Each language needs both, or neither.",
+    heading: "Heading",
+    text: "Text",
+  },
+  faqs: {
+    title: "Questions and answers",
+    help: (max: number) =>
+      `Up to ${max}, shown under the products. A question needs its answer in the same language.`,
+    row: (n: number) => `Question ${n}`,
+    question: "Question",
+    answer: "Answer",
+    add: "Add a question",
+    remove: (n: number) => `Remove question ${n}`,
+    none: "No questions yet.",
+  },
+  badges: {
+    title: "Badges",
+    help: "Shown at the top of the brand's page. Switch on only what is true for your shop.",
+    partner: "Official partner",
+    partnerHelp: (name: string) => `“Official ${name} partner”`,
+    genuine: "Genuine products",
+    genuineHelp: (name: string) => `“Genuine ${name} products in Bangladesh”`,
+  },
+  series: {
+    title: "Series",
+    help: (max: number) =>
+      `Up to ${max} buttons under the categories. Each opens a page of this shop: a filtered category (/cctv-camera?attr_series=pro) or a search (/search?q=pro). Without a Bangla name the English one is shown.`,
+    row: (n: number) => `Series ${n}`,
+    name: "Name",
+    link: "Link",
+    add: "Add a series",
+    remove: (n: number) => `Remove series ${n}`,
+    none: "No series yet.",
+  },
+  best: {
+    title: "Recommended products",
+    help: "The page shows this brand's best-sellers of the last 30 days. When too few were sold it shows these products instead, in this order (to move one, remove it and add it again). At most five are shown, and only those in stock. Empty: nothing is shown then.",
+    label: "Find a product of this brand",
+    placeholder: "Type a product's name",
+    noMatch: "No product of this brand that is on sale matches.",
+    loadError: "The products could not be read. Try again in a moment.",
+    more: "Only the first ones are shown: type to find the others.",
+    refused: "One of these is not a product of this brand any more. Remove it and save again.",
+  },
+  seo: {
+    title: "Search appearance (SEO)",
+    help: "Empty: the brand's name, its number of products and its categories are used. Google shows about 60 characters of a title and 155 of a description.",
+    titleLabel: "Search title",
+    descriptionLabel: "Search description",
+    image: "Sharing image link",
+    imageHelp: "Shown when the page is shared on Facebook or WhatsApp.",
+  },
+  problems: {
+    too_long: (max: number) => `Too long: at most ${max} characters.`,
+    too_many: (max: number) => `At most ${max}.`,
+    html: "Plain text only: remove the HTML tags.",
+    both: "Write both, or leave both empty: the shop shows them only together.",
+    og_image: "Use an https:// link, or a path on this shop such as /media/photo.jpg.",
+    series_link:
+      "Use a page of this shop, such as /cctv-camera?attr_series=pro or /search?q=pro, without /bn or #.",
+    series_label: "Write the English name: the button needs it.",
+    check: "Check this value.",
+  },
+  productsCard: {
+    title: "Products",
+    count: (n: number) =>
+      n === 0
+        ? "No product has this brand yet, so its page is not on the shop."
+        : n === 1
+          ? "1 product"
+          : `${n} products`,
+    see: "See its products",
+    help: "A product gets its brand on its own page, in the card Brand.",
+  },
+  remove: {
+    title: "Delete this brand",
+    inUse: (n: number) =>
+      `${n === 1 ? "1 product still has" : `${n} products still have`} this brand, so it cannot be deleted. Give ${n === 1 ? "it" : "them"} another brand first, or switch off “Show on the shop” to hide the brand.`,
+    free: "No product has this brand, so it can be deleted.",
+    button: "Delete brand",
+    confirmTitle: (name: string) => `Delete ${name}?`,
+    confirmBody: (handle: string) =>
+      `Its page /brand/${handle}, its filter pages and all its texts go away. Old links to them then show “page not found”: nothing leads them to another page. You cannot undo this here.`,
+    confirm: "Delete",
+    cancel: "Keep it",
+    done: (name: string) => `${name} is deleted.`,
+    refused: "Not deleted: a product has this brand now. Give it another brand first.",
+    failed: "Not deleted. Try again in a moment; if it keeps happening, tell our support.",
+    forbidden: "Your role does not allow deleting a brand.",
+  },
+} as const;
+
 /** Customers: the list and one customer (issue 422, B11 150:2292). Read-only for now. */
 export const CUSTOMERS = {
   title: "Customers",
@@ -1010,6 +1213,7 @@ export const SHELL = {
     actions: {
       catalogue: "Catalogue",
       products: "Products",
+      brands: "Brands",
       newProduct: "Add product",
       noPrice: "Find products with no price",
       drafts: "Show draft products",
@@ -2201,6 +2405,12 @@ export const STAFF_ROLES = {
     body: "They are signed out everywhere at once and cannot use the admin until switched on again. Invites they sent that are still pending are cancelled, and their two-factor setup is removed (they set it up again if switched back on).",
     confirm: "Switch off",
   },
+  cancelInviteAsk: {
+    title: (email: string) => `Cancel the invite for ${email}?`,
+    body: "Its link stops working at once. To let this person in later, send a new invite.",
+    confirm: "Cancel invite",
+    keep: "Keep it",
+  },
   done: {
     invited: (email: string) => `Invite sent to ${email}.`,
     noEmail:
@@ -2452,5 +2662,164 @@ export const SHIPMENTS = {
       title: "No parcels sent in the last 30 days",
       description: "The figures appear when parcels are given to a courier.",
     },
+  },
+} as const;
+
+/** Reviews & Q&A (issue 427, A11 145:1163). */
+export const REVIEWS = {
+  title: "Reviews & Q&A",
+  meta: "An approved review and an answered question show on the product page. Answers can also go in the product FAQ.",
+  settings: "Settings",
+  settingsNote: " for reviews and questions on the shop (opens the old admin in a new tab)",
+  tabsLabel: "Reviews and questions",
+  tabs: {
+    pending: "Pending reviews",
+    unanswered: "Unanswered questions",
+    published: "Published",
+    hidden: "Hidden",
+    blocked: "Blocked customers",
+  },
+  kind: { label: "Show", reviews: "Reviews", questions: "Questions" },
+  search: "Search",
+  searchHelp: "Words in the text, or a product",
+  list: { reviews: "Reviews", questions: "Questions", blocks: "Blocked customers" },
+  empty: {
+    pending: {
+      title: "No reviews are waiting",
+      description: "New reviews come here to be approved.",
+    },
+    unanswered: {
+      title: "No questions are waiting",
+      description: "New questions from product pages come here to be answered.",
+    },
+    published: {
+      title: "Nothing published yet",
+      description: "Approved reviews and answered questions are listed here.",
+    },
+    hidden: {
+      title: "Nothing is hidden",
+      description: "What you take off the product page is kept here, so you can show it again.",
+    },
+    blocked: {
+      title: "No one is blocked",
+      description: "Customers you stop from writing reviews and questions are listed here.",
+    },
+  },
+  noMatch: { title: "Nothing matches", description: "Try other words, or clear the search." },
+  clear: "Clear search",
+  bulk: {
+    selectAll: (n: number) => `Select the reviews on this page (up to ${n} at a time)`,
+    select: (who: string) => `Select the review by ${who}`,
+    approve: "Bulk approve",
+    approveN: (n: number) => `Bulk approve (${n})`,
+    hint: "Tick the reviews to approve first",
+    done: (n: number) => (n === 1 ? "1 review approved." : `${n} reviews approved.`),
+    // Toasts are one line: short enough to be read whole.
+    changed: (n: number) => `${n} not approved: changed meanwhile.`,
+    failed: (n: number) => `${n} not approved. Try again.`,
+  },
+  customer: "Customer",
+  on: "on",
+  noProduct: "a product that is no longer in the shop",
+  rated: (n: number) => `Rated ${n} out of 5`,
+  verified: "Verified buyer",
+  blocked: "Blocked",
+  nameHidden: "Customers see “Customer”, not this name",
+  status: { rejected: "Rejected", hidden: "Hidden" } as Record<string, string>,
+  question: "Question",
+  askedBy: "asked by",
+  shopReply: "Reply from the shop",
+  answerBy: (who: string) => `Answer from ${who}`,
+  theShop: "the shop",
+  inFaq: "In the product FAQ",
+  actions: {
+    approve: "Approve",
+    reply: "Reply publicly",
+    editReply: "Edit reply",
+    removeReply: "Remove reply",
+    hide: "Hide",
+    publish: "Publish answer",
+    editAnswer: "Edit answer",
+    remove: "Delete",
+    block: "Block customer",
+    unblock: "Unblock",
+    /** For screen readers: which review or question the button is for. */
+    of: (action: string, what: string) => `${action}: ${what}`,
+  },
+  form: {
+    reply: "Public reply",
+    replyHelp: "Everyone can read it under the review.",
+    approveReply: "Approve with this reply",
+    saveReply: "Save reply",
+    answer: "Answer",
+    answerHelp: "Everyone can read it on the product page.",
+    as: "Answer as",
+    shop: (name: string) => `The shop (${name})`,
+    staff: (name: string) => `My name (${name})`,
+    staffNone: "My name (not in your profile)",
+    staffHelp: "To answer under your own name, add it to your profile in the old admin.",
+    shownAs: (name: string) => `Customers will see: ${name}`,
+    faq: "Show in the product FAQ",
+    saveAnswer: "Save answer",
+    cancel: "Cancel",
+  },
+  stale: {
+    changed:
+      "This changed while you were writing. The card shows how it is now. Your text is still in the box, but it is not saved.",
+    gone: "This left the list while you were writing, so your text is not saved. Copy it if you still need it.",
+    keep: "Go on with my text",
+    drop: "Drop my text",
+  },
+  dropAsk: {
+    title: "Drop what you typed?",
+    body: "Your text is not saved and will be lost.",
+    confirm: "Drop it",
+    /** Under the question before Delete. */
+    also: "What you typed here is lost as well.",
+  },
+  removeAsk: {
+    title: "Delete this for good?",
+    body: "It leaves the shop and this list and cannot be brought back. To take it off the page and keep it, use Hide.",
+    /** For a role that can block: once everything they sent is deleted, there is no way to. */
+    blockFirst: "To block this customer as well, do that first.",
+    confirm: "Delete",
+  },
+  blockAsk: {
+    title: (who: string) => `Block ${who}?`,
+    body: "They can no longer write reviews or ask questions, and are not told why. What they sent before stays here. You can unblock them under Blocked customers.",
+    confirm: "Block",
+  },
+  unblockAsk: {
+    title: (who: string) => `Unblock ${who}?`,
+    body: "They can write reviews and ask questions again.",
+    confirm: "Unblock",
+  },
+  cancel: "Cancel",
+  close: "Close",
+  columns: { customer: "Customer", since: "Blocked on", actions: "Actions" },
+  blockedHelp:
+    "These customers cannot write reviews or ask questions. What they sent before stays in the lists.",
+  done: {
+    approved: "Review approved.",
+    replied: "Reply saved.",
+    replyRemoved: "Reply removed.",
+    hidden: "Hidden. It is not on the product page.",
+    answered: "Answer published.",
+    answerSaved: "Answer saved.",
+    removed: "Deleted.",
+    blocked: "Customer blocked.",
+    unblocked: "Customer unblocked.",
+    alreadyBlocked: "Someone else blocked this customer already.",
+    alreadyUnblocked: "Someone else unblocked this customer already.",
+  },
+  errors: {
+    session: SIGN_IN_ERRORS.expired,
+    // These two are toasts, one line each.
+    changed: "Not saved: someone else changed it first.",
+    gone: "Not saved: it was deleted meanwhile.",
+    forbidden: "Your role does not allow this.",
+    invalid: "The shop did not accept this, and nothing was saved. The list is up to date again.",
+    unavailable:
+      "The shop's server did not answer. Check in the list whether it was saved before you try again.",
   },
 } as const;

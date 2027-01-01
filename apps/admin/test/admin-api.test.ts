@@ -107,6 +107,26 @@ describe("allowedRoute", () => {
     ).toBeNull();
   });
 
+  it("lets Reviews & Q&A moderate, answer and block, by Medusa's ids only (issue 427)", () => {
+    const ulid = "01JG3Z8Q4W5E6R7T8Y9W0V1000";
+    for (const [methods, path] of [
+      [["GET"], "/admin/reviews"],
+      [["POST", "DELETE"], `/admin/reviews/prev_${ulid}`],
+      [["POST"], "/admin/reviews/bulk/approve"],
+      [["GET"], "/admin/questions"],
+      [["POST", "DELETE"], `/admin/questions/pques_${ulid}`],
+      [["GET", "POST"], "/admin/review-blocks"],
+      [["DELETE"], `/admin/review-blocks/rblk_${ulid}`],
+    ] as const) {
+      for (const method of ["GET", "POST", "DELETE"]) {
+        const open = (methods as readonly string[]).includes(method);
+        expect(allowedRoute(method, path) !== null, `${method} ${path}`).toBe(open);
+      }
+    }
+    expect(allowedRoute("POST", `/admin/reviews/pques_${ulid}`)).toBeNull();
+    expect(allowedRoute("POST", "/admin/reviews/prev_1")).toBeNull();
+  });
+
   it("lets the drawer open the order's invoice, GET only, and no other file (issue 2406)", () => {
     const order = "order_01JG3Z8Q4W5E6R7T8Y9W0V1000";
     const route = allowedRoute("GET", `/admin/orders/${order}/invoice.pdf`);
@@ -342,11 +362,21 @@ describe("allowedRoute", () => {
     expect(passed).toEqual({ body: other, contentType: "application/json; charset=x-odd" });
   });
 
+  it("lets the Brands screen change and delete one brand and its texts (issue 394)", () => {
+    const one = "/admin/brands/brand_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    for (const method of ["GET", "POST", "DELETE"]) {
+      expect(allowedRoute(method, one), method).not.toBeNull();
+    }
+    expect(allowedRoute("POST", `${one}/content`)).not.toBeNull();
+    expect(allowedRoute("DELETE", `${one}/content`)).toBeNull();
+    expect(allowedRoute("POST", `${one}/products`)).toBeNull();
+    expect(allowedRoute("POST", "/admin/brands/batch")).toBeNull();
+  });
+
   it("lets a New product picker add a brand or a category, and nothing more (issue 2360)", () => {
     expect(allowedRoute("POST", "/admin/brands")).not.toBeNull();
     expect(allowedRoute("POST", "/admin/product-categories")).not.toBeNull();
-    // Editing or deleting one stays in the old admin.
-    expect(allowedRoute("POST", "/admin/brands/brand_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")).toBeNull();
+    // Editing or deleting a category stays in the old admin.
     expect(
       allowedRoute("POST", "/admin/product-categories/pcat_01JG3Z8Q4W5E6R7T8Y9W0V1A2B"),
     ).toBeNull();
@@ -388,6 +418,9 @@ describe("allowedRoute", () => {
             "brand",
             "user",
             "invite",
+            "review",
+            "question",
+            "review_block",
           ],
           route.path,
         ).toContain(seg.slice(1));

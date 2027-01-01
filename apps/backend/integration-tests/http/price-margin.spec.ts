@@ -1076,7 +1076,9 @@ medusaIntegrationTestRunner({
                 const { data } = await api.get(`/admin/audit?product_id=${id}`, {
                   headers: owner,
                 });
-                if (data.count === many) return data.entries[0].after?.below_margin_reason ?? null;
+                // The count and the entries are two queries: an entry can come in between.
+                if (data.count === many && data.entries.length === many)
+                  return data.entries[0].after?.below_margin_reason ?? null;
                 await new Promise((r) => setTimeout(r, 50));
               }
               throw new Error(`no ${many} entries`);
