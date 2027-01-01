@@ -497,6 +497,13 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(res.out + log(s) + output(s)).not.toContain(value);
   });
 
+  it("ADMIN_ACCESS=off is still refused without the two-factor key", () => {
+    const res = shop({ ...KEYS, ADMIN_ACCESS: "off" }).run();
+    expect(res.code).toBe(1);
+    expect(res.out).toContain(`✖ ADMIN_ACCESS=off needs ${MFA}`);
+    expect(res.calls).not.toContain(START);
+  });
+
   it("names only the keys that are missing", () => {
     const res = shop({ ...KEYS, MEDUSA_PUBLISHABLE_KEY: "" }).run({}, "--first-install");
     expect(res.out).toContain("Set MEDUSA_PUBLISHABLE_KEY.");
@@ -527,5 +534,51 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(res.code).toBe(0);
     expect(jobsIn(res.cron)).toEqual([0, 0, 0, 0]);
     expect(res.calls).not.toMatch(/seed-store|medusa user/);
+  });
+});
+
+describe("check-env.sh", () => {
+  const check = (vars: Record<string, string>, mode = 0o600) => {
+    const { dir } = shop(vars);
+    chmodSync(join(dir, ".env"), mode);
+    const res = spawnSync("bash", [join(infra, "scripts/check-env.sh"), dir], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH } as never,
+    });
+    return { code: res.status, out: res.stdout + res.stderr };
+  };
+
+  it("warns while the two-factor key is empty, whatever ADMIN_ACCESS says, except off", () => {
+    const shops: Record<string, string>[] = [
+      {},
+      { [MFA]: "" },
+      { ADMIN_ACCESS: "on" },
+      { ADMIN_ACCESS: "Off" },
+    ];
+    for (const vars of shops) {
+      const res = check(vars);
+      expect(res.code).toBe(0);
+      expect(res.out).toContain(`⚠⚠⚠ ${MFA} is empty`);
+    }
+    const off = check({ ADMIN_ACCESS: "off" });
+    expect(off.code).toBe(1);
+    expect(off.out).toContain(`✖ ADMIN_ACCESS=off needs ${MFA}`);
+  });
+
+  it("says nothing about a key that is set, and never shows a value", () => {
+    const value = randomUUID();
+    for (const access of ["on", "off"]) {
+      const res = check({ [MFA]: value, ADMIN_ACCESS: access });
+      expect(res).toMatchObject({ code: 0, out: expect.stringMatching(/^✔ .*\n$/) });
+      expect(res.out).not.toContain(value);
+    }
+  });
+
+  it("refuses a file a deploy would refuse, without showing the value", () => {
+    expect(check({}, 0o644)).toMatchObject({ code: 1, out: expect.stringContaining("mode 600") });
+    const value = `${randomUUID()} x`;
+    const res = check({ [MFA]: value });
+    expect(res).toMatchObject({ code: 1, out: expect.stringContaining("use KEY=value") });
+    expect(res.out).not.toContain(value.slice(0, 36));
   });
 });

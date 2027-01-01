@@ -149,7 +149,7 @@ medusaIntegrationTestRunner({
         const email = (await buildOrderEmailData(container, id))!.order;
         // ORDER_FIELDS of apps/storefront/src/lib/order.ts.
         const { data } = await api.get(
-          `/store/orders/${id}?fields=%2Bcustomer_id,*payment_collections.payments,%2Bitem_discount_total,%2Bpromotions.code,%2Bpromotions.is_automatic`,
+          `/store/orders/${id}?fields=%2Bcustomer_id,*payment_collections.payments,%2Bitem_discount_total,%2Bpromotions.id,%2Bpromotions.code,%2Bpromotions.is_automatic`,
           { headers: { ...store, "x-order-token": token } },
         );
         const page = orderAmounts(data.order);
@@ -160,7 +160,7 @@ medusaIntegrationTestRunner({
         const same = (o: {
           items: { total?: number; ordered?: number }[];
           subtotal: number;
-          discount?: number;
+          discounts?: { code: string | null; amount: number }[];
           returned?: number;
           adjustment?: number;
           total: number;
@@ -168,7 +168,7 @@ medusaIntegrationTestRunner({
         }) => ({
           items: o.items.map((i) => i.ordered ?? i.total),
           subtotal: o.subtotal,
-          discount: o.discount,
+          discounts: o.discounts,
           returned: o.returned,
           adjustment: o.adjustment,
           total: o.total,
@@ -253,6 +253,25 @@ medusaIntegrationTestRunner({
         const noDelivery = await papers(await order(undefined, 2));
         expect(noDelivery.invoice).toMatchObject({ subtotal: 10000, shipping: 0, total: 10000 });
         expect(noDelivery.invoice.vat[0]!.amount).toBeCloseTo(inside(10000), 6);
+      });
+
+      it("a coupon kept with its VAT and an automatic percentage kept without: each its own amount (issue 2045)", async () => {
+        expect((await saveTax(VAT_PCT)).status).toBe(200);
+        const automatic = coupon("AUTO10", 10);
+        await container.resolve(Modules.PROMOTION).createPromotions([
+          {
+            ...automatic,
+            is_automatic: true,
+            application_method: { ...automatic.application_method, type: "percentage" },
+          },
+        ]);
+        const { lines } = await papers(await order("FIVEHUNDRED"));
+        // ৳500, then 10% of the ৳4,500 that is left.
+        expect(lines.slice(0, 3)).toEqual([
+          ["Subtotal", 5000, false],
+          ["Discount", -450, false],
+          ["Coupon (FIVEHUNDRED)", -500, false],
+        ]);
       });
 
       it("two rates on one order: one line each, and the lines still add up", async () => {

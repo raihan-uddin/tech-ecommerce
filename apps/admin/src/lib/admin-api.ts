@@ -38,6 +38,8 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET", "POST"], path: "/admin/products/:product" },
   { methods: ["POST"], path: "/admin/products/:product/details" },
   { methods: ["GET", "POST"], path: "/admin/products/:product/attributes" },
+  // The Bangla version card (#2371): the route's other content keys are not sent.
+  { methods: ["POST"], path: "/admin/products/:product/content" },
   { methods: ["POST"], path: "/admin/products/:product/variants/:variant" },
   // Prices (R1-5, R1-9).
   { methods: ["GET", "POST"], path: "/admin/variants/:variant/pricing" },
