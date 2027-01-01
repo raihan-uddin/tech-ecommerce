@@ -29,12 +29,22 @@ export async function adminFetch<T>(
     throw new ApiError(401);
   }
   if (res.status === 400) throw new ApiError(400, await messageOf(res));
+  if (res.status === 409) throw new ApiError(409, null, await codeOf(res));
   if (!res.ok) throw new ApiError(res.status);
   if (res.status === 204) return null as T;
   try {
     return (await res.json()) as T;
   } catch {
     throw new ApiError(503);
+  }
+}
+
+async function codeOf(res: Response): Promise<string | null> {
+  try {
+    const body = (await res.json()) as { code?: unknown } | null;
+    return typeof body?.code === "string" && body.code.length <= 60 ? body.code : null;
+  } catch {
+    return null;
   }
 }
 

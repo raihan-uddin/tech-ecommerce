@@ -18,10 +18,16 @@ export class ApiError extends Error {
    * 2316). Never shown: it can name internals.
    */
   readonly detail: string | null;
-  constructor(status: number, detail: string | null = null) {
+  /**
+   * The API's own `code` of a 409 (`below_margin`, `sale_changed` …), for code that says which
+   * conflict it was (issue 2390). Null when it sent none (another save still running).
+   */
+  readonly code: string | null;
+  constructor(status: number, detail: string | null = null, code: string | null = null) {
     super(`admin api ${status}`);
     this.state = stateOf(status);
     this.status = status;
     this.detail = detail;
+    this.code = code;
   }
 }
