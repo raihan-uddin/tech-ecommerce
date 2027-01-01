@@ -10,6 +10,7 @@ const v1 = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V01";
 const v2 = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1V02";
 const pricing = `/admin/variants/${v1}/pricing`;
 const shopPrice = `/admin/variants/${v1}/shop-price`;
+// Every shop price save sends the prices it was made from (`expected`, issue 2377).
 const cost = `/admin/variants/${v1}/cost`;
 
 const role = (name: string, permissions: string[]) => ({
@@ -159,7 +160,11 @@ test("a whole-taka price saves through the shop-price route with Enter; the tile
   await page.keyboard.press("Enter");
   await expect(tile(page, "Cash price")).toContainText("৳19,000");
   await expect(prices(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  expect(await posted(shopPrice)).toEqual({ amount: 19000, remove_region: false });
+  expect(await posted(shopPrice)).toEqual({
+    amount: 19000,
+    remove_region: false,
+    expected: expect.any(Object),
+  });
   expect(await writes()).toEqual([`POST ${shopPrice}`]);
 });
 
@@ -183,7 +188,11 @@ test("a region price is explained in one sentence and removed on save (ticked by
   await page.getByLabel("New cash price (whole taka)").fill("19000");
   await prices(page).getByRole("button", { name: "Save", exact: true }).click();
   await expect(tile(page, "Cash price")).toContainText("৳19,000");
-  expect(await posted(shopPrice)).toEqual({ amount: 19000, remove_region: true });
+  expect(await posted(shopPrice)).toEqual({
+    amount: 19000,
+    remove_region: true,
+    expected: expect.any(Object),
+  });
   await expect(page.getByText("“Price Bangladesh”")).toHaveCount(0);
 });
 
@@ -195,7 +204,11 @@ test("unticked, the region price stays", async ({ page }) => {
   await page.getByLabel("New cash price (whole taka)").fill("19000");
   await page.keyboard.press("Enter");
   await expect(prices(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  expect(await posted(shopPrice)).toEqual({ amount: 19000, remove_region: false });
+  expect(await posted(shopPrice)).toEqual({
+    amount: 19000,
+    remove_region: false,
+    expected: expect.any(Object),
+  });
   await expect(tile(page, "Cash price")).toContainText("৳17,500");
 });
 
@@ -267,6 +280,7 @@ test("call for price off: asks for the new price in the same step", async ({ pag
   // One save: call for price goes off together with the price (issue 2355).
   expect(await writes()).toEqual([`POST ${shopPrice}`]);
   expect(await posted(shopPrice)).toEqual({
+    expected: expect.any(Object),
     amount: 20000,
     remove_region: false,
     call_for_price: false,
@@ -342,6 +356,7 @@ test("cash price rise past the card price: the card field is prefilled and saved
   await expect(tile(page, "Card price")).toContainText("৳21,000");
   expect(await writes()).toEqual([`POST ${shopPrice}`]);
   expect(await posted(shopPrice)).toEqual({
+    expected: expect.any(Object),
     amount: 19500,
     remove_region: false,
     card_amount: 21000,
@@ -362,6 +377,7 @@ test("cash price with the card price removed instead; a price that fits sends no
   await page.keyboard.press("Enter");
   await expect(tile(page, "Card price")).toContainText("Not set");
   expect(await posted(shopPrice)).toEqual({
+    expected: expect.any(Object),
     amount: 30000,
     remove_region: false,
     card_amount: null,
@@ -467,7 +483,11 @@ test("margin: a cost.view role gets “Price is too low” with the lowest price
   await page.getByLabel("New cash price (whole taka)").press("Enter");
   await page.getByRole("button", { name: "Save anyway" }).click();
   await expect(tile(page, "Cash price")).toContainText("৳17,000");
-  expect(await posted(shopPrice)).toEqual({ amount: 17000, remove_region: false });
+  expect(await posted(shopPrice)).toEqual({
+    amount: 17000,
+    remove_region: false,
+    expected: expect.any(Object),
+  });
 });
 
 test("margin: a role without cost.view gets no warning and never receives the cost", async ({
