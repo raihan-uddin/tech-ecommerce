@@ -5,6 +5,7 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { MASK, recordAudit } from "../../src/lib/audit/record";
 import { Migration20261203100008 } from "../../src/modules/audit-log/migrations/Migration20261203100008";
+import { UNREADABLE_TEXT } from "../../src/lib/plain-path";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { seedStore } from "../../src/lib/seed-store";
@@ -1079,7 +1080,7 @@ medusaIntegrationTestRunner({
             });
           });
 
-          it("text the database cannot store as it is: the values are kept", async () => {
+          it("half of a character pair is refused; a long text cut in an emoji is kept", async () => {
             const owner = await staffUser(getContainer(), "owner");
             const half = "\ud800";
             const save = async (body: object, many: number) => {
@@ -1088,23 +1089,22 @@ medusaIntegrationTestRunner({
               await batches("price.batch", many);
               return (await entriesFor(owner.headers)).entries[0]!;
             };
-            // In an id that is not there, beside a change of a price.
+            // In an id that is not there, beside a change of a price, and in a description.
+            const before = (await entriesFor(owner.headers)).count;
             const prices = [{ currency_code: "bdt", amount: 5100 }];
             const priced = { id: productId, variants: [{ id: variantId, prices }] };
-            const price = await save({ update: [priced], delete: [`prod_${half}`] }, 2);
-            expect(price).toMatchObject({
-              before: { [variantId]: { prices: [{ amount: 5000 }] } },
-              after: { state: { [variantId]: { prices: [{ amount: 5100 }] } } },
-            });
-            const [rest] = await audit.listAuditEntries({ action: "price.batch", entity_id: null });
-            expect(rest!.after).toMatchObject({ request: { delete: ["prod_\ufffd"] } });
-            // In a description.
-            const text = await save({ update: [{ id: productId, description: half }] }, 3);
-            expect(text.after).toMatchObject({ request: { update: [{ description: "\ufffd" }] } });
+            for (const body of [
+              { update: [priced], delete: [`prod_${half}`] },
+              { update: [{ id: productId, description: half }] },
+            ]) {
+              const res = await post("/admin/products/batch", body, owner.headers);
+              expect([res.status, res.data.message]).toEqual([400, UNREADABLE_TEXT]);
+            }
+            expect((await entriesFor(owner.headers)).count).toBe(before);
             // Cut in the middle of an emoji: with one letter more or less, one of the two is.
             for (const [i, start] of ["", "a"].entries()) {
               const description = start + "\ud83d\ude00".repeat(9000);
-              const long = await save({ update: [{ id: productId, description }] }, 4 + i);
+              const long = await save({ update: [{ id: productId, description }] }, 1 + i);
               expect(long.after).toMatchObject({
                 _truncated: true,
                 head: expect.stringContaining("\ud83d\ude00"),

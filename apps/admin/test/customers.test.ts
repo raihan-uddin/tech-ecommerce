@@ -7,6 +7,7 @@ import {
   addressLines,
   codRisk,
   dhakaDaysAgo,
+  emailRecoveryPath,
   customerPath,
   isFiltered,
   listPath,
@@ -18,10 +19,15 @@ import {
   parseParams,
   pastCap,
   quotationsPath,
+  recoveryBody,
+  recoveryError,
+  showsRecovery,
   summaryPath,
   toSearch,
   type Address,
+  type Customer,
 } from "../src/lib/customers.ts";
+import { ApiError } from "../src/lib/api-state.ts";
 
 const CUS = "cus_01JG3Z8Q4W5E6R7T8Y9W0V1C0A";
 const parse = (qs: string) => parseParams(new URLSearchParams(qs));
@@ -54,12 +60,7 @@ describe("the customer routes through the pass-through (issue 422)", () => {
     ]) {
       expect(allowedRoute("GET", path), path).toBeNull();
     }
-    for (const path of [
-      `/admin/customers/${CUS}/erase`,
-      `/admin/customers/${CUS}/email-recovery`,
-    ]) {
-      expect(allowedRoute("POST", path), path).toBeNull();
-    }
+    expect(allowedRoute("POST", `/admin/customers/${CUS}/erase`)).toBeNull();
     expect(isCustomerId(CUS)).toBe(true);
     expect(isCustomerId("cus_1")).toBe(false);
   });
@@ -207,5 +208,66 @@ describe("how a customer reads", () => {
     expect(actionLabel("customers.cuaddr_01ABC")).toBe("Address changed");
     expect(actionLabel("customer.password_changed")).toBe("Password changed");
     expect(actionLabel("something.else")).toBe("something.else");
+  });
+});
+
+describe("forgot the password, no email (issue 2000)", () => {
+  const phoneOnly: Customer = {
+    id: CUS,
+    email: null,
+    first_name: "Test",
+    last_name: null,
+    company_name: null,
+    phone: "01700000000",
+    has_account: true,
+    created_at: "2026-12-01T00:00:00Z",
+  };
+
+  it("the pass-through lets the link through, POST only, for a customer id only", () => {
+    expect(allowedRoute("POST", emailRecoveryPath(CUS))).not.toBeNull();
+    expect(allowedRoute("GET", emailRecoveryPath(CUS))).toBeNull();
+    expect(allowedRoute("POST", emailRecoveryPath("prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B"))).toBeNull();
+  });
+
+  it("is the Owner's card, for an account without an email; it stays after sending", () => {
+    expect(showsRecovery(phoneOnly, true, false)).toBe(true);
+    expect(showsRecovery(phoneOnly, false, false)).toBe(false);
+    expect(showsRecovery({ ...phoneOnly, has_account: false }, true, false)).toBe(false);
+    const added = { ...phoneOnly, email: "new@example.com" };
+    expect(showsRecovery(added, true, false)).toBe(false);
+    expect(showsRecovery(added, true, true)).toBe(true);
+    expect(showsRecovery(added, false, true)).toBe(false);
+  });
+
+  it("sends only after both checks and with an address, trimmed", () => {
+    const ready = {
+      email: " a@example.com ",
+      called: true,
+      proof: "recent_order",
+      locale: "bn",
+    } as const;
+    expect(recoveryBody(ready)).toEqual({
+      new_email: "a@example.com",
+      called_number: true,
+      proof: "recent_order",
+      locale: "bn",
+    });
+    expect(recoveryBody({ ...ready, called: false })).toBeNull();
+    expect(recoveryBody({ ...ready, proof: "" })).toBeNull();
+    expect(recoveryBody({ ...ready, email: "a@example" })).toBeNull();
+    expect(recoveryBody({ ...ready, email: "  " })).toBeNull();
+  });
+
+  it("says why a send was refused, never with the API's own words", () => {
+    expect(recoveryError(new ApiError(409, null, "email_in_use"))).toBe("email_in_use");
+    expect(recoveryError(new ApiError(409, null, "has_email"))).toBe("has_email");
+    expect(recoveryError(new ApiError(409, null, "no_password"))).toBe("no_password");
+    expect(recoveryError(new ApiError(409, null, "other"))).toBe("unavailable");
+    expect(recoveryError(new ApiError(404))).toBe("not_found");
+    expect(recoveryError(new ApiError(429))).toBe("too_many");
+    expect(recoveryError(new ApiError(403))).toBe("forbidden");
+    expect(recoveryError(new ApiError(400, "internal words"))).toBe("invalid");
+    expect(recoveryError(new ApiError(503))).toBe("unavailable");
+    expect(recoveryError(new Error("x"))).toBe("unavailable");
   });
 });

@@ -144,6 +144,27 @@ describe("levels and parts in a body", () => {
   );
 });
 
+describe("half of a character pair", () => {
+  const passes = (originalUrl: string, body: unknown) => {
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    noNulCharacter({ originalUrl, url: originalUrl, body } as never, res as never, next);
+    return next.mock.calls.length === 1;
+  };
+
+  it("is refused in what staff send, in values and keys; a whole emoji is fine", () => {
+    for (const path of ["/admin/brands", "/ADMIN/brands?x=1"]) {
+      expect(passes(path, { name: "a\ud800b" })).toBe(false);
+      expect(passes(path, { deep: [{ "a\udc00": 1 }] })).toBe(false);
+      expect(passes(path, { name: "\ud83d\ude00 ক্যামেরা" })).toBe(true);
+    }
+  });
+
+  it("does not stop a customer", () => {
+    expect(passes("/store/contact", { message: "cut \ud83d" })).toBe(true);
+  });
+});
+
 describe("fields with their own rule (issue 2142)", () => {
   const passes = (originalUrl: string, body: unknown) => {
     const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };

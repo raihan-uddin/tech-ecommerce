@@ -1196,7 +1196,7 @@ export const PRICE_TABLE = {
     removeFor: (name: string) => `Remove the card price of ${name} instead`,
     removed: "Removed when you save",
   },
-  cfpOnWarning: "Switching it on deletes the cash price when you save.",
+  cfpOnWarning: "Switching it on deletes the cash price and any special prices when you save.",
   rowErrors: {
     required: "Type a price, or switch call for price on.",
     whole: "Whole taka above 0 only.",
@@ -1256,7 +1256,6 @@ export const PRICE_TABLE = {
     /** On the row once the question is closed. */
     again: "Not saved: below cost plus the minimum margin. Save again to give a reason.",
   },
-  leave: "You have unsaved price changes. Leave without saving them?",
   empty: {
     title: "No products yet",
     description: "Products appear here once they are added or imported.",
@@ -1274,6 +1273,40 @@ export const PRICE_TABLE = {
   },
   close: "Close",
   noPhoto: "No photo",
+} as const;
+
+/** The stock columns of Catalogue → Prices (issue 2319). English only in R1. */
+export const PRICE_STOCK = {
+  title: "Prices & stock",
+  intro:
+    "Change the prices and stock of many products, then save them together. The price is what customers pay.",
+  column: (place: string) => `Stock: ${place}`,
+  notSold: "not sold in the shop",
+  label: (name: string, place: string) => `Stock of ${name} at ${place}`,
+  reserved: (n: number) => `${n} reserved`,
+  untracked: "Not counted",
+  untrackedHelp: "Stock is not counted: customers can order any number.",
+  kit: "Kit",
+  kitHelp: "A kit's stock comes from its parts: change it on the parts.",
+  none: "–",
+  noneHelp: "No stock here yet. Count it first on the product page.",
+  invalid: "Enter a whole number from 0 to 1,000,000.",
+  changed: "Changed",
+  saved: "Saved",
+  failed: {
+    changed: (now: number) =>
+      `Changed by someone else meanwhile: it is ${now} now. Check your number and save again.`,
+    busy: "Not saved: someone is changing this stock right now. Save again in a moment.",
+    unclear: "Changed meanwhile, and the new number could not be read. Not saved.",
+    forbidden: "Not saved: your role cannot change stock here.",
+    unavailable: "Not saved: the shop's server did not answer. Save again.",
+    session: "Not saved: you were signed out.",
+    conflict: "Not saved: changed meanwhile. Save again.",
+    error: "Not saved. Save again; if it keeps happening, tell our support.",
+  },
+  loadFailed: "The stock could not be loaded, so the stock columns are hidden.",
+  retry: "Try again",
+  leave: "You have unsaved changes. Leave without saving them?",
 } as const;
 
 /** The product screen's SEO card (issue 2362, A05 143:414). */
@@ -1631,6 +1664,9 @@ export const PROMOTIONS = {
     readAgain: "Read it again",
     stale:
       "Someone changed this campaign after you opened it. Nothing was saved. Load it again, then make your change.",
+    // Someone else changed it while this page's save was writing (issue 2429).
+    staleDuring: (off: boolean) =>
+      `Someone changed this campaign while your save ran, so the rest of your change was not saved. Part of it may be saved already${off ? ", and the campaign is switched off now" : ""}. Load it again, then make your change.`,
     loadAgain: "Load it again",
     savedCapCheck:
       "Saved, but the sold-out check could not run, so a sold-out product may be on sale at the deal price. The check runs again with the next order; check the flash deal on the Promotions page.",
@@ -1930,8 +1966,32 @@ export const ORDERS = {
     oldAdminShort: "· old admin",
     openOld: "Open in the old admin",
     noOldAdmin: "The old admin's address is not set for this shop.",
+    // Writing a COD call or a staff note (issue 2405).
+    codForm: {
+      title: "COD confirmation call",
+      help: "Phone the customer before sending a Cash on Delivery order, then record what they said.",
+      result: "Call result",
+      choose: "Choose a result…",
+      note: "Call note (optional)",
+      noteHelp: "Only staff see this.",
+      save: "Save call",
+      saved: "Call saved.",
+    },
+    noteForm: {
+      label: "Add a note",
+      help: "Only staff see notes. A note cannot be changed or removed once added.",
+      save: "Add note",
+      saved: "Note added.",
+    },
+    saving: "Saving…",
+    tooLong: (max: string) => `Too long: at most ${max} characters.`,
+    writeFailed: {
+      forbidden: "Your role does not allow this.",
+      notFound: "This order no longer exists.",
+      other:
+        "Not saved. What you typed is kept: try again, and if it keeps happening, tell our support.",
+    },
     act: {
-      codCall: "Record a COD call",
       pack: "Pack",
       booking: "Book the courier",
       invoice: "Print the invoice",
@@ -2011,4 +2071,42 @@ export const QUANTITY_PRICES = {
   },
   restricted:
     "At least one of these prices is for one customer group or one region only, so they cannot be changed here. To keep that price, or if you are not sure which one it is, remove nothing and ask the Owner or our support. To remove it, in the old admin: open “Bulk pricing” under Price Lists and press “Edit prices” in the Products box. Press the small icon in the price cell of the variant, remove the row with its X and press “Save”, then save the page too. After that you can change the prices here again. Prices in this card are for every customer: do not type the price of one group here.",
+} as const;
+
+/**
+ * A customer with an account but no email who forgot the password (issue 2000): the Owner has the
+ * shop send a link that adds the address. Texts as in the old admin's card.
+ */
+export const EMAIL_RECOVERY = {
+  title: "Forgot the password, no email",
+  intro:
+    "This account has no email, so the customer cannot get a new password. After the two checks below, the shop sends a link to the customer's email address. The address is added only when the customer opens that link and enters the mobile number they sign in with. After that, they press “Forgot password?” on the login page of the shop.",
+  called: "I called the number of this account myself and spoke to the customer",
+  proof: "Second check",
+  proofs: {
+    recent_order: "They described a recent order",
+    id_with_name: "They showed an ID with the name on this account in the showroom",
+  },
+  checkHelp:
+    "Someone who calls you is not enough: call the number yourself. Let the customer describe the order, and do not give any details yourself. Do not send a link if the account has no orders and no name, or if the customer no longer has the number. They can order without an account, or make a new account with another mobile number. This number cannot be used to register again.",
+  address: "The customer's email address",
+  addressHelp: "Read the address back to the customer, letter by letter.",
+  invalidAddress: "Enter a full email address, like name@example.com.",
+  language: "Language of the email",
+  languages: { en: "English", bn: "বাংলা" },
+  send: "Send the link",
+  sending: "Sending…",
+  sent: "The link is sent. Tell the customer: open it within 30 minutes and enter the mobile number you sign in with. If it is not in the inbox, look in the spam folder. When the email shows on this page, call the customer's number once more and tell them. Did they not add it themselves? Tell our support at once.",
+  errors: {
+    has_email:
+      "This account has an email now. The customer can press “Forgot password?” on the login page of the shop.",
+    no_password: "This account signs in with Google only, so it has no password to reset.",
+    email_in_use: "Another account uses this email address.",
+    not_found: "This customer has no account any more. Reload the page.",
+    too_many:
+      "The link was not sent: a limit for this hour or today is reached (links you sent, links to this address or wrong numbers entered). Try again later.",
+    forbidden: "Only the Owner can send this link.",
+    invalid: "Check the email address and both checks.",
+    unavailable: "The link was not sent. Try again later. If it happens again, tell the developer.",
+  },
 } as const;

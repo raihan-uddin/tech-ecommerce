@@ -93,6 +93,7 @@ export type PriceList = {
   starts_at?: string | null;
   ends_at?: string | null;
   updated_at?: string | null;
+  created_at?: string | null;
   rules_count?: number | null;
   /** Medusa's answer: `{"customer.groups.id": [...]}` for a customer group's list. */
   rules?: Record<string, unknown> | null;
