@@ -263,6 +263,35 @@ describe("order queue rows (#342)", () => {
     expect(at([done, packed], { status: "canceled" }).to_send).toBe(false);
   });
 
+  it("a replacement still to send shows its own courier, not the delivered original's", () => {
+    const done = {
+      shipped_at: "2026-12-04",
+      delivered_at: "2026-12-05",
+      metadata: { courier: "pathao" },
+      labels: [{ tracking_number: "PA123" }],
+    };
+    const old = { id: "item_1", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 1 } };
+    const fresh = { id: "item_9", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 0 } };
+    const at = (fulfillments: QueueOrder["fulfillments"], items = [old]) =>
+      toRow(order({ items, fulfillment_status: "partially_delivered", fulfillments }), codes);
+    // Not packed yet: no courier yet, so the filter "none" finds it.
+    const unpacked = at([done], [old, fresh]);
+    expect(unpacked).toMatchObject({ to_send: true, courier: null, tracking_number: null });
+    expect(matchesFilters(unpacked, { courier: "none" })).toBe(true);
+    // Packed, no courier chosen yet.
+    expect(at([done, {}])).toMatchObject({ to_send: true, courier: null, tracking_number: null });
+    // Booked with another courier: that one, also once it is on its way.
+    const booked = { metadata: { courier: "redx" }, labels: [{ tracking_number: "RX9" }] };
+    expect(at([done, booked])).toMatchObject({ courier: "RedX", tracking_number: "RX9" });
+    expect(at([done, { ...booked, shipped_at: "2026-12-06" }])).toMatchObject({
+      to_send: false,
+      courier: "RedX",
+      tracking_number: "RX9",
+    });
+    // Everything delivered: the courier it went with.
+    expect(at([done])).toMatchObject({ courier: "Pathao", tracking_number: "PA123" });
+  });
+
   it("a claimed product whose parcel did not arrive is not to send again, only the new one", () => {
     // Marked "not arrived": Medusa takes the parcel back, and the claim wrote the old unit off.
     const items = [

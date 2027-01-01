@@ -247,6 +247,12 @@ export function toRow(
               Number(i.detail?.written_off_quantity ?? 0),
           }))
           .filter((i) => i.quantity > 0);
+  const to_send =
+    (to_pack.length > 0 && status !== "new" && status !== "paid") ||
+    (PAST_PACKED.has(status) && undelivered.some((f) => !f.shipped_at));
+  // Courier and number of the parcel that is still work, not of the delivered original: a
+  // replacement still to send has none yet (filter "no courier yet").
+  const current = to_send || undelivered.length > 0 ? undelivered : shipments;
   return {
     id: order.id,
     display_id: order.display_id,
@@ -270,9 +276,9 @@ export function toRow(
         ? (lastCall!.outcome as CodOutcome)
         : null,
     delivery,
-    courier: shipments.map((f) => courierName(f.metadata?.courier)).find(Boolean) ?? null,
+    courier: current.map((f) => courierName(f.metadata?.courier)).find(Boolean) ?? null,
     tracking_number:
-      shipments.flatMap((f) => f.labels ?? []).find((l) => l.tracking_number)?.tracking_number ??
+      current.flatMap((f) => f.labels ?? []).find((l) => l.tracking_number)?.tracking_number ??
       null,
     status,
     stock_short:
@@ -280,9 +286,7 @@ export function toRow(
       (openStockShort(order.metadata).length > 0 ||
         (!order.metadata?.[USE_RESERVED] && products.some((i) => withoutStock.has(i.id)))),
     to_pack,
-    to_send:
-      (to_pack.length > 0 && status !== "new" && status !== "paid") ||
-      (PAST_PACKED.has(status) && undelivered.some((f) => !f.shipped_at)),
+    to_send,
     parcel_waiting: status !== "cancelled" && undelivered.length > 0,
   };
 }
