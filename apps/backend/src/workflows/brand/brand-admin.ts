@@ -152,8 +152,10 @@ const updateBrandStep = createStep(
   async ({ id, data }: UpdateInput, { container }) => {
     const before = pick((await brands(container).retrieveBrand(id)) as unknown as Brand);
     await assertUnique(container, data, id);
-    const after = pick((await brands(container).updateBrands({ id, ...data })) as unknown as Brand);
-    return new StepResponse({ before, after }, before);
+    const saved = await brands(container).updateBrands({ id, ...data });
+    const after = pick(saved as unknown as Brand);
+    // Beside the audited fields: the next save's `expected_updated_at` (issue 394).
+    return new StepResponse({ before, after, updated_at: saved.updated_at }, before);
   },
   async (before, { container }) => {
     if (before) await brands(container).updateBrands(before as never);
@@ -180,7 +182,9 @@ export const updateBrandWorkflow = createWorkflow("update-brand", (input: Update
     })),
   );
   syncSearchStep(transform({ input }, ({ input }) => ({ brand_ids: [input.id] })));
-  return new WorkflowResponse(transform({ result }, ({ result }) => result.after));
+  return new WorkflowResponse(
+    transform({ result }, ({ result }) => ({ ...result.after, updated_at: result.updated_at })),
+  );
 });
 
 type DeleteInput = { id: string; actor: AuditActor };

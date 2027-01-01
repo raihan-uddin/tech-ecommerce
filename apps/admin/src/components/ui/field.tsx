@@ -23,6 +23,8 @@ export type FieldProps = {
   softLimit?: number;
   /** Shows "count / max"; the field still takes more, so the person sees it and shortens it. */
   maxLength?: number;
+  /** How the counter counts; default code points. `charCount` for texts limited as readers count. */
+  counter?: (value: string) => number;
   /** Suggestions as chips under the field, from the current value; a click puts one in. */
   onSuggest?: (value: string) => readonly string[];
   /** Names the chips group; "Suggestions" by default. */
@@ -41,6 +43,7 @@ export function Field({
   validate,
   softLimit,
   maxLength,
+  counter,
   onSuggest,
   suggestLabel,
   value,
@@ -57,7 +60,7 @@ export function Field({
   if (!touched && value !== first) setTouched(true);
   const live = touched && validate ? validate(value) : null;
   const shown = error || live;
-  const count = [...value].length;
+  const count = counter ? counter(value) : [...value].length;
   const counted = maxLength !== undefined || softLimit !== undefined;
   const tone = counterTone(count, softLimit, maxLength);
   const suggestions = (onSuggest?.(value) ?? []).filter((s) => s && s !== value).slice(0, 4);
