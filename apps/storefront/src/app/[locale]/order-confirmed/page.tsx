@@ -8,6 +8,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { cache, type ReactNode } from "react";
 import { currentCustomer } from "../../../lib/account.ts";
 import { storedAddressText } from "../../../lib/addresses.ts";
+import { orderInstallations } from "../../../lib/builder/cart-package.ts";
 import { areaName } from "../../../lib/area-names.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/data/settings.ts";
@@ -26,6 +27,7 @@ import { FocusedAlert } from "../../../components/FocusedAlert.tsx";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
 import { PlacedOrderRefresh } from "../../../components/checkout/PlacedOrderRefresh.tsx";
 import { DropQueryParam } from "../../../components/DropQueryParam.tsx";
+import { OrderInstallations } from "../../../components/order/OrderInstallations.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -131,6 +133,7 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
   // Read through ORDER_FIELDS (lib/order.ts), but not in the SDK's `StoreOrder` type.
   const { promotions } = order as Pick<DiscountSource, "promotions">;
   const coupon = typedCoupon(promotions) ?? undefined;
+  const installations = orderInstallations(order.items ?? []);
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const hours = settings?.opening_hours ?? [];
   const hotline = settings?.hotline;
@@ -367,6 +370,9 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
               <span className="tabular-nums">{formatPrice(v.amount)}</span>
             </p>
           ))}
+          {installations.length ? (
+            <OrderInstallations list={installations} locale={locale} />
+          ) : null}
         </OrderSummary>
       </div>
 

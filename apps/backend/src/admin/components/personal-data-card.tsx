@@ -6,6 +6,7 @@ import { PageHeader } from "./notices";
 import { shortDay } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
+import { orderCardKey } from "../lib/orders";
 import { usePermissions } from "../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText } from "../lib/sdk";
 import { OWNER_ROLE } from "../lib/staff";
@@ -48,7 +49,8 @@ type DoneEmail = "sent" | "failed" | "no_address" | "not_confirmed" | null;
  * Personal data requests (security review M2, docs/runbooks/personal-data-requests.md): the
  * Owner downloads everything the shop holds about this customer, or erases their personal
  * details. Both are audited on the server, which also refuses every other role.
- * `orderId` instead of a customer: an order without a customer record (issue 2059), erase only.
+ * `orderId`: the card is on that order's page. Without a customer it is about an order that has no
+ * customer record (issue 2059), erase only.
  */
 export function PersonalDataCard({
   customer,
@@ -74,7 +76,9 @@ export function PersonalDataCard({
   const erased = !!customer?.erased;
   const path = customer ? `/admin/customers/${customer.id}` : `/admin/orders/${orderId}`;
   const q = useQuery({
-    queryKey: ["customer-open-points", customer?.id ?? orderId],
+    queryKey: orderId
+      ? orderCardKey(orderId, "open-points")
+      : ["customer-open-points", customer?.id],
     queryFn: () => apiGet<{ open_points: OpenPoints }>(`${path}/open-points`),
     enabled: owner,
   });

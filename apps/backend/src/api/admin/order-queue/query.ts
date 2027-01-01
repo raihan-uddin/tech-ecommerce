@@ -8,6 +8,7 @@ import {
   loadQueue,
   matchesFilters,
   PAYMENTS,
+  inTab,
   TABS,
 } from "../../../lib/order-queue";
 import { can, LIST_DEPTH_CAP, staffAccess } from "../../../lib/rbac/guard";
@@ -53,6 +54,6 @@ export async function queueFor(req: MedusaRequest) {
   }
   const { rows: all, capped } = await loadQueue(req.scope, query);
   const filtered = all.filter((r) => matchesFilters(r, query));
-  const rows = query.tab === "all" ? filtered : filtered.filter((r) => r.status === query.tab);
+  const rows = filtered.filter((r) => inTab(r, query.tab));
   return { query, all, filtered, rows, capped };
 }

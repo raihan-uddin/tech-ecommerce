@@ -3,6 +3,7 @@ import type { AdminOrder, DetailWidgetProps } from "@medusajs/framework/types";
 import { useQuery } from "@tanstack/react-query";
 import { PersonalDataCard, type OpenPoints } from "../components/personal-data-card";
 import type { Text as Pair } from "../lib/i18n";
+import { orderCardKey } from "../lib/orders";
 import { usePermissions } from "../lib/permissions";
 import { apiGet } from "../lib/sdk";
 import { OWNER_ROLE } from "../lib/staff";
@@ -26,7 +27,7 @@ const OrderDeletedCustomerWidget = ({ data: order }: DetailWidgetProps<AdminOrde
   const { me } = usePermissions();
   const id = order.customer_id;
   const q = useQuery({
-    queryKey: ["customer-open-points", id],
+    queryKey: orderCardKey(order.id, "open-points"),
     queryFn: () => apiGet<{ open_points: OpenPoints }>(`/admin/customers/${id}/open-points`),
     // The order comes without the customer when the record is deleted.
     enabled: me?.role === OWNER_ROLE && !!id && !order.customer,
@@ -34,7 +35,9 @@ const OrderDeletedCustomerWidget = ({ data: order }: DetailWidgetProps<AdminOrde
   const points = q.data?.open_points;
   if (!id) return <PersonalDataCard orderId={order.id} note={NO_CUSTOMER} />;
   if (!points?.deleted) return null;
-  return <PersonalDataCard customer={{ id, erased: points.erased }} note={NOTE} />;
+  return (
+    <PersonalDataCard customer={{ id, erased: points.erased }} orderId={order.id} note={NOTE} />
+  );
 };
 
 export const config = defineWidgetConfig({ zone: "order.details.after" });

@@ -1,7 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-const ADMIN = resolve(__dirname, "../..");
+const SOURCE = resolve(__dirname, "../../.."); // the admin, and the server's own answers
+/** Read or search typed Bangla digits, and hold no text that anybody is shown. */
+const NO_TEXT = [
+  "lib/bd-mobile.ts",
+  "lib/error-tracking.ts", // the same file as in the storefront
+  "lib/search/bangla-terms.ts",
+  "lib/search/settings.ts",
+];
 
 /**
  * Lines (from 1) that show Bangla digits: written in the source, or formatted with a "bn" locale
@@ -28,12 +35,12 @@ function banglaDigitLines(source: string): number[] {
 }
 
 // docs/l10n/glossary.md rule 3, like the bn.json check in apps/storefront/test/messages.test.ts.
-describe("Latin digits in the admin's Bangla", () => {
-  it("no admin source line shows Bangla digits", () => {
-    const bad = readdirSync(ADMIN, { recursive: true, encoding: "utf8" })
-      .filter((f) => /\.tsx?$/.test(f) && !f.includes("__tests__"))
+describe("Latin digits in the backend's Bangla", () => {
+  it("no source line of the admin or the server shows Bangla digits", () => {
+    const bad = readdirSync(SOURCE, { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.tsx?$/.test(f) && !f.includes("__tests__") && !NO_TEXT.includes(f))
       .flatMap((f) =>
-        banglaDigitLines(readFileSync(join(ADMIN, f), "utf8")).map((n) => `${f}:${n}`),
+        banglaDigitLines(readFileSync(join(SOURCE, f), "utf8")).map((n) => `${f}:${n}`),
       );
     expect(bad).toEqual([]);
   });
