@@ -1,0 +1,242 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import {
+  createProductCategoriesWorkflow,
+  createProductsWorkflow,
+} from "@medusajs/medusa/core-flows";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
+import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(240 * 1000);
+
+// Issue 2391: a sale price list filled from brands, categories (with subcategories) and hand-picked
+// products. Minimum margin 10%. 15% off:
+// - "Dome" (Dahua, IP cameras ⊂ Cameras): 1,000 → 850, cost 800 needs 889: below the margin.
+// - "Bullet" (Dahua, Cameras): 2,000 → 1,700, cost 1,000: margin 41.2%.
+// - "Hik" (Hikvision, IP cameras): another brand, not in the campaign.
+// - "Asked" (Dahua, IP cameras): call for price.
+// - "Draft" (Dahua, Cameras): not published.
+// - "Cable" (no brand, no category): hand-picked, 500 → 425, no cost.
+const ok = { validateStatus: () => true };
+const [client] = loadAllClients();
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("sale campaigns", () => {
+      let container: MedusaContainer;
+      let owner: Record<string, string>;
+      let manager: Record<string, string>;
+      let showroom: Record<string, string>;
+      const product: Record<string, string> = {};
+      const variant: Record<string, string> = {};
+      let cameras: string;
+      let dahua: string;
+
+      const post = (path: string, body: object, headers = owner) =>
+        api.post(`/admin/${path}`, body, { headers, ...ok });
+
+      beforeEach(async () => {
+        container = getContainer();
+        await seedStore(container, client!);
+        await seedRoles(container);
+        owner = (await staffUser(container, "owner")).headers;
+        manager = (await staffUser(container, "manager")).headers; // prices.edit, cost.view
+        showroom = (await staffUser(container, "sales_showroom")).headers; // prices.view only
+        const { result: roots } = await createProductCategoriesWorkflow(container).run({
+          input: { product_categories: [{ name: "Cameras", is_active: true }] },
+        });
+        cameras = roots[0]!.id;
+        const { result: subs } = await createProductCategoriesWorkflow(container).run({
+          input: {
+            product_categories: [
+              { name: "IP cameras", is_active: true, parent_category_id: cameras },
+            ],
+          },
+        });
+        const ip = subs[0]!.id;
+        const make = (title: string, amount: number, more: object = {}) => ({
+          title,
+          status: ProductStatus.PUBLISHED,
+          options: [{ title: "Default", values: ["Default"] }],
+          variants: [
+            {
+              title: "Default",
+              options: { Default: "Default" },
+              manage_inventory: false,
+              prices: [{ currency_code: "bdt", amount }],
+            },
+          ],
+          ...more,
+        });
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              make("Dome", 1000, { category_ids: [ip] }),
+              make("Bullet", 2000, { category_ids: [cameras] }),
+              make("Hik", 3000, { category_ids: [ip] }),
+              make("Asked", 4000, { category_ids: [ip] }),
+              make("Draft", 5000, { category_ids: [cameras], status: ProductStatus.DRAFT }),
+              make("Cable", 500),
+            ] as never,
+          },
+        });
+        for (const p of result) {
+          product[p.title] = p.id;
+          variant[p.title] = p.variants[0]!.id;
+        }
+        dahua = (await post("brands", { name: "Dahua" })).data.brand.id;
+        const hik = (await post("brands", { name: "Hikvision" })).data.brand.id;
+        for (const [title, brand] of [
+          ["Dome", dahua],
+          ["Bullet", dahua],
+          ["Asked", dahua],
+          ["Draft", dahua],
+          ["Hik", hik],
+        ]) {
+          const res = await post(`products/${product[title!]}`, {
+            additional_data: { brand_id: brand },
+          });
+          expect(res.status).toBe(200);
+        }
+        expect(
+          (
+            await post(`variants/${variant.Asked}/pricing`, {
+              card_amount: null,
+              call_for_price: true,
+            })
+          ).status,
+        ).toBe(200);
+        await container
+          .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+          .createVariantCosts([
+            { variant_id: variant.Dome!, cost_amount: 800, source: "manual" as const },
+            { variant_id: variant.Bullet!, cost_amount: 1000, source: "manual" as const },
+          ]);
+        expect((await post("settings/pricing", { value: { min_margin_pct: 10 } })).status).toBe(
+          200,
+        );
+      });
+
+      const scope = () => ({
+        brand_ids: [dahua],
+        category_ids: [cameras],
+        product_ids: [product.Cable!],
+        type: "percentage",
+        value: 15,
+      });
+      const newList = async () =>
+        (
+          await post("price-lists", {
+            title: "Eid sale",
+            description: "Eid sale",
+            type: "sale",
+            status: "active",
+          })
+        ).data.price_list.id as string;
+      const listPrices = async (id: string) =>
+        (
+          await container
+            .resolve(Modules.PRICING)
+            .listPrices({ price_list_id: [id] }, { take: null })
+        )
+          .map((p) => Number(p.amount))
+          .sort((a, b) => a - b);
+
+      it("previews the scope: brand and category with subcategories, plus hand-picked", async () => {
+        const res = await post("price-campaigns/preview", scope(), manager);
+        expect(res.status).toBe(200);
+        expect(res.data.campaign).toMatchObject({
+          products: 2,
+          variants: 2,
+          lines_cut: false,
+          skipped: { below_margin: 1, call_for_price: 1, no_price: 0, too_big: 0, sold_out: 0 },
+          below_margin_products: [{ product_id: product.Dome, title: "Dome" }],
+          lowest_margin_pct: 41.2,
+          not_checked: 1,
+        });
+        expect(
+          res.data.campaign.lines.map((l: { title: string; price: number; sale: number }) => [
+            l.title,
+            l.price,
+            l.sale,
+          ]),
+        ).toEqual([
+          ["Bullet", 2000, 1700],
+          ["Cable", 500, 425],
+        ]);
+
+        // Without cost.view: the counts, no margin and no names below it.
+        const blind = (await post("price-campaigns/preview", scope(), showroom)).data.campaign;
+        expect(blind.skipped.below_margin).toBe(1);
+        expect(blind).not.toHaveProperty("lowest_margin_pct");
+        expect(blind).not.toHaveProperty("below_margin_products");
+
+        const none = await post("price-campaigns/preview", { type: "percentage", value: 10 });
+        expect(none.status).toBe(400);
+      });
+
+      it("fills the list, keeps the scope, audits; the Owner alone includes below the margin", async () => {
+        const id = await newList();
+        expect(
+          (await post(`price-lists/${id}/campaign`, { campaign: scope() }, showroom)).status,
+        ).toBe(403);
+
+        const filled = await post(`price-lists/${id}/campaign`, { campaign: scope() }, manager);
+        expect(filled.status).toBe(200);
+        expect(filled.data.campaign).toMatchObject({ products: 2, variants: 2 });
+        expect(await listPrices(id)).toEqual([425, 1700]);
+        const [list] = await container
+          .resolve(Modules.PRICING)
+          .listPriceLists({ id: [id] }, { select: ["id", "metadata"] });
+        expect(list!.metadata).toMatchObject({
+          campaign: { ...scope(), include_below_margin: false },
+        });
+
+        const reason = { campaign: scope(), below_margin_reason: "Clear old stock" };
+        expect((await post(`price-lists/${id}/campaign`, reason, manager)).status).toBe(403);
+        const forced = await post(`price-lists/${id}/campaign`, reason);
+        expect(forced.status).toBe(200);
+        // Replaced, not added to: one price per variant.
+        expect(await listPrices(id)).toEqual([425, 850, 1700]);
+
+        const entries = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ entity_id: id, action: "price_list.campaign.update" });
+        expect(entries).toHaveLength(2);
+        expect(entries.map((e) => (e.after as { reason?: string }).reason).sort()).toEqual([
+          "Clear old stock",
+          undefined,
+        ]);
+      });
+
+      it("refuses a campaign that gives nothing, and a list that is not a sale", async () => {
+        const id = await newList();
+        const nothing = await post(`price-lists/${id}/campaign`, {
+          campaign: { product_ids: [product.Asked], type: "amount", value: 100 },
+        });
+        expect(nothing.status).toBe(400);
+        expect(await listPrices(id)).toEqual([]);
+
+        const override = (
+          await post("price-lists", {
+            title: "Dealer",
+            description: "Dealer",
+            type: "override",
+            status: "active",
+          })
+        ).data.price_list.id;
+        expect((await post(`price-lists/${override}/campaign`, { campaign: scope() })).status).toBe(
+          400,
+        );
+      });
+    });
+  },
+});

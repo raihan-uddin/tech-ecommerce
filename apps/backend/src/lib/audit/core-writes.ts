@@ -313,6 +313,8 @@ export const SELF_AUDITED = [
   "/admin/variants/:id/quantity-prices", // price.bulk.update in its workflow
   "/admin/promotions/:id/activate", // promotions.activate in its workflow (issue 352)
   "/admin/price-lists/:id/flash-deal", // price_list.flash_deal.update in its workflow
+  "/admin/price-campaigns/preview", // reads only (issue 2391)
+  "/admin/price-lists/:id/campaign", // price_list.campaign.update in its workflow
   "/admin/stock-count/preview", // reads only
   "/admin/stock-count/apply", // one entry per changed level, in apply-stock-count
   "/admin/email-opt-outs", // email_opt_out.create in the route, before anything changes

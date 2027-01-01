@@ -811,3 +811,27 @@ describe("Notifications (issue 368)", () => {
     stored = null;
   });
 });
+
+describe("Sale campaigns (issue 2391)", () => {
+  const need = (method: string, path: string, body?: unknown) => {
+    const rule = findRule(method, path)!;
+    return resolveNeed(rule.need, ctx(body, paramsOf(rule.path, path)));
+  };
+  const can = async (r: string, method: string, path: string, body?: unknown) =>
+    satisfies(role(r), await need(method, path, body));
+  const fill = "/admin/price-lists/plist_1/campaign";
+
+  it("previews with prices.view, fills with prices.edit, below the margin only as the Owner", async () => {
+    expect(await need("POST", "/admin/price-campaigns/preview", {})).toEqual({
+      all: ["prices.view"],
+    });
+    expect(await need("POST", fill, { campaign: {} })).toEqual({ all: ["prices.edit"] });
+    expect(await can("manager", "POST", fill, { campaign: {} })).toBe(true);
+    expect(await can("manager", "POST", fill, { below_margin_reason: "clear old stock" })).toBe(
+      false,
+    );
+    expect(await can("owner", "POST", fill, { below_margin_reason: "clear old stock" })).toBe(true);
+    expect(await can("writer", "POST", "/admin/price-campaigns/preview", {})).toBe(false);
+    expect(await can("sales_showroom", "POST", fill, { campaign: {} })).toBe(false);
+  });
+});

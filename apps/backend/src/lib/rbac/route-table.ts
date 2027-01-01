@@ -689,6 +689,21 @@ export const ROUTE_TABLE: Rule[] = [
   // Flash deal mark and deal quantities of a sale price list (issue 1073).
   { methods: ["GET"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.edit") },
+  // Sale campaigns (issue 2391): a preview changes nothing; products below the margin only with
+  // the Owner's reason (as promotions, issue 352).
+  {
+    methods: ["POST"],
+    path: "/admin/price-campaigns/preview",
+    need: key("prices.view"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/price-lists/:id/campaign",
+    need: {
+      check: ({ body }) =>
+        hasKeyDeep(body, ["below_margin_reason"]) ? OWNER : key("prices.edit"),
+    },
+  },
   // Their answers let a reader work out cost prices (issue 352). Promotions stay Owner only.
   { methods: ["GET"], path: "/admin/promotions/:id/margin-check", need: OWNER },
   { methods: ["POST"], path: "/admin/promotions/:id/activate", need: OWNER },

@@ -64,6 +64,8 @@ import { EraseCustomerBody } from "./admin/customers/[id]/erase/route";
 import { EraseOrderBody } from "./admin/orders/[id]/erase/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetFlashDealBody } from "./admin/price-lists/[id]/flash-deal/route";
+import { FillCampaignBody } from "./admin/price-lists/[id]/campaign/route";
+import { CampaignPreviewBody } from "./admin/price-campaigns/preview/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
 import { SetQuantityPricesBody } from "./admin/variants/[id]/quantity-prices/route";
 import { SetShopPriceBody } from "./admin/variants/[id]/shop-price/route";
@@ -1655,6 +1657,16 @@ export default defineMiddlewares({
       matcher: "/admin/price-lists/:id/flash-deal",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetFlashDealBody)],
+    },
+    {
+      matcher: "/admin/price-campaigns/preview",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CampaignPreviewBody)],
+    },
+    {
+      matcher: "/admin/price-lists/:id/campaign",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(FillCampaignBody)],
     },
     {
       matcher: "/admin/variants/:id/cost",
