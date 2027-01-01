@@ -34,8 +34,7 @@ export const ALLOWED: readonly Route[] = [
   // A new product (R1-14): the sales channel the shop sells through.
   { methods: ["GET"], path: "/admin/shop-channel" },
   // Product screen: basics, a new product, specifications (R1-8, R1-11).
-  // GET: Catalogue → Prices (R1-15) reads the variants of a page of products.
-  { methods: ["GET", "POST"], path: "/admin/products" },
+  { methods: ["POST"], path: "/admin/products" },
   { methods: ["GET", "POST"], path: "/admin/products/:product" },
   { methods: ["POST"], path: "/admin/products/:product/details" },
   { methods: ["GET", "POST"], path: "/admin/products/:product/attributes" },
