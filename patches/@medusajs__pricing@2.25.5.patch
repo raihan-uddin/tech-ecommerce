@@ -1,5 +1,5 @@
 diff --git a/dist/services/pricing-module.js b/dist/services/pricing-module.js
-index 2e1606c070fc33666203bac1337f3eccdcaf23a1..51f2901c6dc08d35da1efefbb98015c999bf803d 100644
+index 2e1606c070fc33666203bac1337f3eccdcaf23a1..a0e1c56403270096fd263dbe0778ec7bcebedf99 100644
 --- a/dist/services/pricing-module.js
 +++ b/dist/services/pricing-module.js
 @@ -493,9 +493,11 @@ class PricingModuleService extends BaseClass {
@@ -17,3 +17,12 @@ index 2e1606c070fc33666203bac1337f3eccdcaf23a1..51f2901c6dc08d35da1efefbb98015c9
              }
              pricesToUpsert.set(entry.id ?? entryHash, entry);
          });
+@@ -1222,7 +1224,7 @@ const hashPrice = (price) => {
+     }
+     // Add price rules in a deterministic way if present
+     if ("price_rules" in price && price.price_rules) {
+-        const sortedRules = price.price_rules.map((pr) => `${pr.attribute}=${pr.value}`);
++        const sortedRules = price.price_rules.map((pr) => JSON.stringify([pr.attribute, pr.value])).sort();
+         if (sortedRules.length) {
+             parts.push(`rules:${sortedRules.join(",")}`);
+         }

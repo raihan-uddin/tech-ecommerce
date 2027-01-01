@@ -551,6 +551,163 @@ medusaIntegrationTestRunner({
         },
       );
 
+      describe("removed, changed and added in one save of a price list", () => {
+        type Line = {
+          amount: number;
+          rules?: Record<string, string>;
+          min_quantity?: number | null;
+        };
+        const all = { min_quantity: null, max_quantity: null };
+        const tier = { min_quantity: 5, max_quantity: 9 };
+        const line = (over: Line) => ({
+          variant_id: camera,
+          currency_code: "bdt",
+          ...all,
+          ...over,
+        });
+        const pricing = () => getContainer().resolve(Modules.PRICING);
+        const region = () => ({ region_id: regionId });
+
+        /** A running price list with these prices, whatever they are. */
+        async function listOf(...prices: Line[]) {
+          const body = { title: "List", description: "List", type: "sale", status: "active" };
+          const made = await post("/admin/price-lists", body, manager);
+          const id = made.data.price_list.id as string;
+          const { data } = await getContainer()
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({
+              entity: "product_variant",
+              fields: ["price_set.id"],
+              filters: { id: camera },
+            });
+          const price_set_id = (data[0] as unknown as { price_set: { id: string } }).price_set.id;
+          await pricing().addPriceListPrices([
+            {
+              price_list_id: id,
+              prices: prices.map((p) => ({ price_set_id, currency_code: "bdt", ...all, ...p })),
+            },
+          ]);
+          const rows = async () =>
+            (
+              (await pricing().listPrices(
+                { price_list_id: [id] },
+                { relations: ["price_rules"] },
+              )) as unknown as {
+                id: string;
+                amount: number;
+                min_quantity: number | null;
+                rules_count: number;
+                price_rules: { attribute: string; value: string }[];
+              }[]
+            )
+              .map((p) => ({
+                id: p.id,
+                amount: Number(p.amount),
+                from: Number(p.min_quantity ?? 1),
+                rules: p.price_rules.map((r) => `${r.attribute} ${r.value}`).sort(),
+                count: p.rules_count,
+              }))
+              .sort((x, y) => x.amount - y.amount);
+          const pays = async () =>
+            Number(
+              (
+                await pricing().calculatePrices(
+                  { id: [price_set_id] },
+                  { context: { currency_code: "bdt", region_id: regionId } },
+                )
+              )[0]!.calculated_amount,
+            );
+          const save = (body: object, who = manager) =>
+            post(`/admin/price-lists/${id}/prices/batch`, body, who);
+          return { rows, pays, save };
+        }
+
+        it.each([
+          ["a quantity price, the same", tier, false, 1300],
+          ["a quantity price, raised", tier, false, 1350],
+          ["a quantity price of a region", tier, true, 1350],
+          ["a region's price", all, true, 1350],
+        ])("%s: it is there afterwards", async (_name, range, ruled, amount) => {
+          const over = { ...range, ...(ruled ? { rules: region() } : {}) };
+          const { rows, save } = await listOf({ amount: 1400 }, { amount: 1300, ...over });
+          const old = (await rows())[0]!;
+          const body = { create: [line({ amount, ...over })], delete: [old.id] };
+          expect(answer(await save(body))).toEqual(SAVED);
+          const now = await rows();
+          expect(now.map((r) => ({ ...r, id: "" }))).toEqual([
+            { ...old, id: "", amount },
+            { id: "", amount: 1400, from: 1, rules: [], count: 0 },
+          ]);
+          expect(now[0]!.id).not.toBe(old.id);
+        });
+
+        it("a region's price over a low one stays what its customers pay; taken away it is refused", async () => {
+          const { rows, pays, save } = await listOf(
+            { amount: 500 },
+            { amount: 1300, rules: region() },
+            { amount: 1450, ...tier },
+          );
+          const [, high, spare] = await rows();
+          expect(await pays()).toBe(1300);
+          expect(answer(await save({ delete: [high!.id] }))).toEqual(BELOW);
+          // One price named twice: only one of the two lines would be saved.
+          const before = await rows();
+          const other = { id: spare!.id, ...line({ amount: 1300, rules: region() }) };
+          const back = { id: spare!.id, ...line({ amount: 1450, rules: {} }) };
+          for (const body of [
+            { update: [other], delete: [high!.id, spare!.id] },
+            { update: [other, back], delete: [high!.id] },
+            { update: [back, other] },
+            { update: [back], delete: [spare!.id] },
+          ]) {
+            const res = await save(body);
+            expect([res.status, res.data.message]).toEqual([
+              400,
+              "Nothing was saved. One price is named twice.",
+            ]);
+          }
+          expect(await rows()).toEqual(before);
+          expect(await pays()).toBe(1300);
+
+          const again = { create: [line({ amount: 1300, rules: region() })], delete: [high!.id] };
+          expect(answer(await save(again))).toEqual(SAVED);
+          expect(await pays()).toBe(1300);
+        });
+
+        it("a save that fails leaves every price as it was", async () => {
+          const { rows, save } = await listOf({ amount: 1400 }, { amount: 1300, ...tier });
+          const before = await rows();
+          const [low, high] = before;
+          const res = await save({
+            update: [{ id: high!.id, ...line({ amount: 1450 }) }],
+            delete: [low!.id],
+            create: [
+              line({ amount: 1350, ...tier }),
+              { ...line({ amount: 1 }), variant_id: "none" },
+            ],
+          });
+          expect(res.status).toBe(400);
+          expect(await rows()).toEqual(before);
+        });
+
+        it("a price is another one's only with the same rules, in any order", async () => {
+          const both = { "customer.groups.id": "vip", ...region() };
+          const { rows, save } = await listOf({ amount: 1200, rules: both });
+          const [old] = await rows();
+          const like = { "customer.groups.id": `vip,region_id=${regionId}` };
+          expect(answer(await save({ create: [line({ amount: 1300, rules: like })] }))).toEqual(
+            SAVED,
+          );
+          expect(await rows()).toEqual([old, expect.objectContaining({ amount: 1300, count: 1 })]);
+          const turned = { ...region(), "customer.groups.id": "vip" };
+          expect(answer(await save({ create: [line({ amount: 1250, rules: turned })] }))).toEqual(
+            SAVED,
+          );
+          expect((await rows())[0]).toEqual({ ...old, amount: 1250 });
+          expect(await rows()).toHaveLength(2);
+        });
+      });
+
       it("more prices than one variant can have: 400 at once", async () => {
         const path = `/admin/products/${productId}/variants/${camera}`;
         const many = (n: number) =>

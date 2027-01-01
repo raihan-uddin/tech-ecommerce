@@ -347,6 +347,13 @@ export async function priceListPricesMarginGuard(
     const saved = await savedList(req);
     if (!saved) return []; // Medusa answers 404
     const named = [...(body.delete ?? []), ...(body.update ?? []).map((p) => String(p.id))];
+    // Each price is named once, as Medusa's page sends it.
+    if (new Set(named).size !== named.length) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "Nothing was saved. One price is named twice.",
+      );
+    }
     if (named.length) {
       const here = (await req.scope
         .resolve(Modules.PRICING)
