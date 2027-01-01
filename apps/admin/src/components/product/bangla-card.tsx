@@ -71,7 +71,11 @@ export function BanglaCard() {
   return (
     <Card
       id="bangla"
-      title={`${T.titleBn} ${T.titleEn}`}
+      title={
+        <>
+          <span lang="bn">{T.titleBn}</span> {T.titleEn}
+        </>
+      }
       save={{ ...mutation, saved: false }}
       // Save appears only with changes (owner, 1 Jan 2027), and stays while it runs or failed.
       onSave={canEdit && (dirty || mutation.isPending || mutation.isError) ? onSave : undefined}
