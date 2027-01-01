@@ -5,7 +5,10 @@ import { auditActor } from "../../../../../../../../lib/audit/actor";
 import { cancelBooking, withBookingLock } from "../../../../../../../../lib/courier-api/booking";
 import { CourierError } from "../../../../../../../../lib/courier-api/provider";
 import { withOrderMetadataLock } from "../../../../../../../../lib/order-metadata";
-import { openWhatNextParcelCollects } from "../../../../../../../../lib/parcel-not-arrived";
+import {
+  notLowered,
+  openWhatNextParcelCollects,
+} from "../../../../../../../../lib/parcel-not-arrived";
 
 export const CourierCancelBody = z.object({ reason: z.string().trim().min(1).max(200) }).strict();
 
@@ -34,11 +37,11 @@ export async function POST(
     // cancelled by now, so an order that stays busy must not turn the answer into an error.
     await withOrderMetadataLock(req.scope, ids.orderId, () =>
       openWhatNextParcelCollects(req.scope, { order_id: ids.orderId, actor }),
-    ).catch((err: Error) =>
-      req.scope
-        .resolve(ContainerRegistrationKeys.LOGGER)
-        .error(`[courier] cash of ${ids.orderId} not looked at after a cancel: ${err.message}`),
-    );
+    ).catch((err: Error) => {
+      const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER);
+      logger.error(notLowered(ids.orderId));
+      logger.error(`[courier] cash of ${ids.orderId} not looked at after a cancel: ${err.message}`);
+    });
     res.json({ booking });
   } catch (err) {
     if (!(err instanceof CourierError)) throw err;

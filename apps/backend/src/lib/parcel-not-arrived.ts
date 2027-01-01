@@ -14,6 +14,7 @@ import {
   bookingUnderWay,
   type FulfilmentRow,
 } from "./courier-api/booking";
+import { JOB_ALERT } from "./job-alerts";
 import {
   LOCATION_GONE,
   LOCATION_UNKNOWN,
@@ -162,6 +163,10 @@ export async function closeNotArrived(container: MedusaContainer, input: Input) 
   return closed;
 }
 
+/** The owner gets this line by email (infra/scripts/log-alerts.sh): the record id only. */
+export const notLowered = (orderId: string) =>
+  `${JOB_ALERT} cash payment not lowered after a parcel was closed or cancelled: ids=${orderId}`;
+
 /**
  * After a parcel was closed, or its booking cancelled at the courier: the order's total may have gone
  * down while it was out with more to collect. That amount stayed open; now the next parcel collects what
@@ -176,9 +181,9 @@ export async function openWhatNextParcelCollects(
     const cash = await readCash(container, order_id);
     if (cash && cashOutBefore(cash) === 0) await openWhatIsOwed(container, order_id, actor);
   } catch (err) {
-    container
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .error(`[not-arrived] cash of ${order_id} not looked at: ${(err as Error).message}`);
+    const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+    logger.error(notLowered(order_id));
+    logger.error(`[not-arrived] cash of ${order_id} not looked at: ${(err as Error).message}`);
   }
 }
 

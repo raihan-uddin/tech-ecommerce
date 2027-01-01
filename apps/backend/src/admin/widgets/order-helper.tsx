@@ -947,6 +947,11 @@ const CLOSE_IT_FIRST: Pair = {
   en: 'If that parcel came back or is lost, first press "The parcel came back or is lost" above, under "Courier booking (manual)", and save what happened. After that you can record the money here.',
   bn: 'ওই পার্সেলটি ফেরত এলে বা হারিয়ে গেলে আগে ওপরে "কুরিয়ার বুকিং (হাতে)" অংশে "পার্সেল ফেরত এসেছে বা হারিয়ে গেছে" চাপুন এবং কী হয়েছে তা সেভ করুন। এরপর এখানে টাকা রেকর্ড করতে পারবেন।',
 };
+/** The same when the delivered parcels' cash is recorded already (`ahead`): nothing is left to record then. */
+const CLOSE_IT_ONLY: Pair = {
+  en: 'If that parcel came back or is lost, press "The parcel came back or is lost" above, under "Courier booking (manual)", and save what happened. Then there is nothing to record here any more. If the customer still has to pay something, it is collected with the next parcel.',
+  bn: 'ওই পার্সেলটি ফেরত এলে বা হারিয়ে গেলে ওপরে "কুরিয়ার বুকিং (হাতে)" অংশে "পার্সেল ফেরত এসেছে বা হারিয়ে গেছে" চাপুন এবং কী হয়েছে তা সেভ করুন। তখন এখানে আর কিছু রেকর্ড করতে হবে না। গ্রাহকের কোনো টাকা বাকি থাকলে তা পরের পার্সেলের সাথে নেওয়া হবে।',
+};
 const NO_BUTTON: Pair = {
   en: "Don't have the button? Ask the Manager.",
   bn: "বাটনটি নেই? ম্যানেজারকে বলুন।",
@@ -1134,7 +1139,9 @@ function CashSection({
         </Badge>
       </div>
       <Help {...(cash?.waiting ? STILL_ON_ITS_WAY : (changed?.help ?? text.help))} />
-      {canEdit && cash?.waiting && <Help {...CLOSE_IT_FIRST} />}
+      {canEdit && cash?.waiting && (
+        <Help {...(cash.record.kind === "ahead" ? CLOSE_IT_ONLY : CLOSE_IT_FIRST)} />
+      )}
       {canEdit && cash?.waiting && !can("orders.fulfil") && <Help {...NO_BUTTON} />}
       {changed?.choice && canChoose && (
         <Help

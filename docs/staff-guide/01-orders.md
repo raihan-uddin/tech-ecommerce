@@ -130,6 +130,7 @@ Are there too few products left? The order says how many are short. Add stock fi
   2. In **Inventory → Stock by location**, raise the number by the products in the parcel. Pack the order again right away: that takes them out of stock again.
   3. Press **Mark as shipped** with the same courier and tracking number, then **Mark as delivered**.
   4. Ask the courier for the cash. Record it only when it is in the shop.
+  5. Does the order page ask for no cash, or for less than the courier collected? Record nothing and tell the Owner. The order's total went down earlier, so the old amount was taken off when you marked the parcel as lost. The Owner finds it in **Settings → Activity log**: the line `payment.cash_due_changed` of this order, under **Details**.
 
 ## When the parcel is delivered
 

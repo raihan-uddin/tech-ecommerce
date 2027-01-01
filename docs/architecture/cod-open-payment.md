@@ -145,8 +145,14 @@ delivered parcel.
 amount can be recorded: "Cash received" refuses both (409 `not_delivered`). While the parcel is on its way only
 the Owner can choose (`parcel_lost`, as above). The open payment becomes what is owed, or is closed when that is
 0, when staff close the parcel as came back or lost, and when its booking is cancelled with the button here
-(`openWhatNextParcelCollects`). It does not while the courier says "returning": the courier may still deliver
-it with the amount of before. The order page then already shows what the next parcel collects.
+(`openWhatNextParcelCollects`). While the courier says "returning" it is not lowered by itself: the courier may
+still deliver the parcel with the amount of before. Another change of the order does lower it then. The order
+page already shows what the next parcel collects. When lowering fails, the change before it stands and the log
+gets `[jobs] ALERT cash payment not lowered after a parcel was closed or cancelled: ids=<order>`.
+
+**A lost parcel that is delivered after all.** Its old amount is not open any more: with nothing owed its cash
+cannot be recorded, and with less owed only that much. Staff record nothing and tell the Owner. The old amount
+is in the activity log: `before.open` of `payment.cash_due_changed`.
 
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
@@ -231,6 +237,10 @@ customer "Cancel order".
 - A courier booking by API uses its own lock while it asks the courier. A booking in the same second as
   the change may tell the courier the old amount; that amount is saved with the parcel, so the lists say
   "Check".
+- A parcel that was cancelled here while its courier booking is still live (Pathao and Steadfast cannot be
+  cancelled from here) may still be at the courier with its cash. When the total went down, the open amount
+  stays too high and "Cash received" is refused for everyone, until the booking is cancelled at the courier and
+  the shop knows it, or the next parcel is delivered.
 
 ## Orders that already have the fault
 
@@ -295,8 +305,14 @@ What staff do with an order on the list:
 
 Not listed: orders paid online or in two ways, and orders without any payment row.
 
-An order that staff change again after the release is put right by that change. There is no button for the
-others: the query comes first.
+Run the same query once per shop after the release with #2100 too: an order whose parcel was closed before it
+can still have more open than it owes. What puts an order right:
+
+- a later confirmed change of its total, or an advance that the customer really paid;
+- otherwise send the next parcel by hand, and after its delivery choose the lower amount, if that is what the
+  customer paid.
+
+Never record an advance only to repair an order: that is money nobody paid. There is no button for it.
 
 ## Cash orders marked as paid before the delivery
 

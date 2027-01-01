@@ -17,7 +17,7 @@ import {
 } from "../../src/lib/seed-store";
 import { cancelBlock, CANCEL_FIELDS, type CancelRow } from "../../src/lib/order-cancel";
 import { buildInvoices } from "../../src/lib/invoice/data";
-import { withOrderMetadataLock } from "../../src/lib/order-metadata";
+import { orderMetadataLockKey, withOrderMetadataLock } from "../../src/lib/order-metadata";
 import {
   FAKE_COURIER,
   FAKE_VALUES,
@@ -1755,6 +1755,30 @@ medusaIntegrationTestRunner({
             await lowered(id, off, off < 2000 ? [[id, null]] : []);
           },
         );
+
+        it("the booking is cancelled, but lowering fails: the answer stands and the owner gets the alert", async () => {
+          const { id, parcel } = await start(500, false);
+          const locking = getContainer().resolve(Modules.LOCKING);
+          const execute = locking.execute.bind(locking);
+          jest.spyOn(locking, "execute").mockImplementation((async (...args) => {
+            if (args[0] === orderMetadataLockKey(id)) throw new Error("test failure");
+            return execute(...args);
+          }) as typeof locking.execute);
+          const error = jest.spyOn(
+            getContainer().resolve(ContainerRegistrationKeys.LOGGER),
+            "error",
+          );
+          await post(`/admin/orders/${id}/fulfillments/${parcel}/courier-booking/cancel`, {
+            reason: "Customer changed mind",
+          });
+          const alerts = error.mock.calls
+            .map(([line]) => String(line))
+            .filter((line) => line.includes("[jobs] ALERT"));
+          expect(alerts).toEqual([
+            `[jobs] ALERT cash payment not lowered after a parcel was closed or cancelled: ids=${id}`,
+          ]);
+          expect(await money(id)).toMatchObject({ open: [2000], recorded: 5080 });
+        });
 
         it.each([500, 2000])("lost, credit %s: the same", async (off) => {
           const { id, parcel, save } = await start(off, true);
