@@ -6,6 +6,7 @@ import {
   IconGift,
   IconGrid,
   IconHome,
+  IconList,
   IconMonitor,
   IconPackage,
   IconPlug,
@@ -16,12 +17,13 @@ import {
 } from "@technova/ui/icons";
 import { usePathname } from "next/navigation";
 import type { ComponentType } from "react";
-import type { RailItem } from "../lib/nav.ts";
+import { currentItem, type RailItem } from "../lib/nav.ts";
 
 const ICONS: Record<string, ComponentType<IconProps>> = {
   home: IconHome,
   orders: IconPackage,
   catalogue: IconGrid,
+  prices: IconList,
   promotions: IconGift,
   automations: IconBolt,
   "site-editor": IconEdit,
@@ -34,6 +36,7 @@ const ICONS: Record<string, ComponentType<IconProps>> = {
 
 export function Rail({ items, mark }: { items: RailItem[]; mark: string }) {
   const path = usePathname();
+  const currentId = currentItem(items, path);
   return (
     <nav
       aria-label="Admin"
@@ -44,11 +47,7 @@ export function Rail({ items, mark }: { items: RailItem[]; mark: string }) {
       </span>
       {items.map((item) => {
         const Icon = ICONS[item.id] ?? IconHome;
-        const current = item.external
-          ? false
-          : item.href === "/"
-            ? path === "/"
-            : path === item.href || path.startsWith(`${item.href}/`);
+        const current = item.id === currentId;
         return (
           <a
             key={item.id}
