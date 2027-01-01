@@ -232,6 +232,35 @@ test("a file the API finds is no image is refused with the same reason", async (
   ).toBeVisible();
 });
 
+test("a file over the API's own limit: the text names that limit, and there is no Retry (issue 2337)", async ({
+  page,
+}) => {
+  await open(page);
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: "/admin/uploads",
+    status: 413,
+    body: { code: "file_too_large", max_bytes: 3 * 1024 * 1024, message: "Too large." },
+  });
+  await upload(page, "big.png");
+  const card = photos(page);
+  await expect(card.getByText("Too big: at most 3 MB.")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Dismiss" }).click();
+  await expect(card.getByText("Too big", { exact: false })).toHaveCount(0);
+
+  // A 413 that does not name a limit: the panel's own.
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: "/admin/uploads",
+    status: 413,
+    body: { error: "size" },
+  });
+  await upload(page, "big.png");
+  await expect(card.getByText("Too big: at most 5 MB.")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Retry" })).toHaveCount(0);
+});
+
 test("upload shows its progress", async ({ page }) => {
   await open(page);
   await fakePost("/fake/answer", {

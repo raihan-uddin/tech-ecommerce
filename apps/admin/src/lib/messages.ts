@@ -682,7 +682,9 @@ export const PHOTOS = {
     progress: (name: string) => `Upload of ${name}`,
     failed: {
       type: "Not a photo we take: use JPEG, PNG, WebP, AVIF or GIF.",
-      size: "Too big: at most 5 MB.",
+      // Rounded down: a file of the size named is never refused again.
+      size: (maxBytes: number) =>
+        `Too big: at most ${Math.floor((maxBytes / (1024 * 1024)) * 10) / 10} MB.`,
       forbidden: "Your role does not allow adding photos.",
       conflict:
         "This product was changed meanwhile. Press Retry: it loads the product again and adds the photo.",

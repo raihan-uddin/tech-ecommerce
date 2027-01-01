@@ -24,6 +24,7 @@ import {
   photoProblem,
   photosOf,
   PHOTO_FIELDS,
+  PHOTO_MAX_BYTES,
   PHOTO_TYPES,
   sameOrder,
   uploadFailure,
@@ -53,6 +54,8 @@ type Upload = {
   /** Set once the file is stored, so a retry only adds it to the product. */
   url?: string;
   failure?: UploadFailure;
+  /** The size the API allows, when it refused the file for its size and said so. */
+  maxBytes?: number | null;
 };
 
 /** B06's photo strip (149:2618): 4:3 tiles on the soft tile colour. */
@@ -210,6 +213,7 @@ export function PhotoStrip() {
       update(item.key, {
         state: "failed",
         failure: uploadFailure(e instanceof ApiError ? e.status : 0, uploading),
+        maxBytes: e instanceof ApiError ? e.maxBytes : null,
       });
     }
   }
@@ -639,7 +643,9 @@ function UploadRow({
         <p className="truncate text-body-sm text-fg-primary">{item.file.name}</p>
         {item.state === "failed" ? (
           <p role="alert" className="text-caption text-status-danger-text">
-            {T.upload.failed[item.failure ?? "error"]}
+            {item.failure === "size"
+              ? T.upload.failed.size(item.maxBytes ?? PHOTO_MAX_BYTES)
+              : T.upload.failed[item.failure ?? "error"]}
           </p>
         ) : item.state === "uploading" ? (
           <>
