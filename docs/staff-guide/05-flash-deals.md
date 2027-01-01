@@ -38,7 +38,7 @@ In the new admin, open the product. The card **Sale** puts this one product on s
 - The sale price must be lower than the normal price, which the card shows under the field.
 - Below cost plus the minimum margin, the card warns you. Only the Owner can save such a sale, with a reason. The activity log keeps the reason, so do not write cost prices there.
 - **End sale** stops a running sale now. **Cancel sale** stops one that has not started.
-- If the product is also in a campaign, the card says so. Customers get the lower price, and sales never add up.
+- If the product is also in a campaign, the card says so. Customers get the lower price, and sales never add up. If the campaign is cheaper, the **Cash price** tile shows the campaign's price.
 - The sale is also under **Price Lists**, as "Sale: …". Do not change it there: the card may then no longer be able to save it.
 
 ## Check it
