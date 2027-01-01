@@ -283,7 +283,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
             {scoped("seo-advanced", <AdvancedSeoCard />)}
           </div>
           {/* Last on a phone; from lg under the short cards. */}
-          <div className="min-w-0 lg:col-start-2 lg:row-start-2">
+          <div className="min-w-0 empty:hidden lg:col-start-2 lg:row-start-2">
             {scoped("activity", <ActivityCard storeHost={storeHost} />)}
           </div>
         </div>

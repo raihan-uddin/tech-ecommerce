@@ -211,7 +211,6 @@ medusaIntegrationTestRunner({
         const first = "disconnect@example.test";
         const one = await guestOrder(first, "01711211306");
         const away = await signUp("01711211306", first);
-        await confirmed(away.id, first);
         await auth.createAuthIdentities([
           {
             app_metadata: { customer_id: away.id },
@@ -224,6 +223,7 @@ medusaIntegrationTestRunner({
             ],
           },
         ]);
+        await confirmed(away.id, first);
         expect((await api.delete(google, away.auth)).status).toBe(200);
         await becomes(one, away.id);
 
