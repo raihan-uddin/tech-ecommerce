@@ -476,3 +476,53 @@ export const PRODUCTS = {
     showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
   },
 } as const;
+
+/** The product screen's SEO card (issue 2362, A05 143:414). */
+export const SEO = {
+  title: "Search appearance (SEO)",
+  help: "Leave a field empty to use the product's name and description.",
+  titleEn: "Search title (English)",
+  titleBn: "Search title (বাংলা)",
+  descriptionEn: "Search description (English)",
+  descriptionBn: "Search description (বাংলা)",
+  counter: (count: number, shown: number) => `${count} / ${shown}`,
+  counterHelp: {
+    ok: "Fits in a search result.",
+    warn: "Google cuts it about here: the rest may not show.",
+    error: "Too long to save.",
+  },
+  fallbackBn: "Empty: the English text is used.",
+  suggest: "Suggest",
+  suggestion: (text: string) => `Use suggestion: ${text}`,
+  problems: {
+    too_long: "Too long to save: shorten it.",
+    html: "Plain text only, no HTML tags.",
+    og_image: "Use an https:// link, or a path on this shop such as /media/photo.jpg.",
+  },
+  fixFirst: "Fix the fields marked in red, then save.",
+  image: {
+    label: "Sharing image",
+    help: "Shown when the page is shared on Facebook or WhatsApp. Empty: the first product photo is used.",
+    none: "No sharing image of its own",
+    current: "Current sharing image",
+    fromPhotos: "Use one of the product's photos",
+    usePhoto: (n: number) => `Use photo ${n}`,
+    library: "Pick from library",
+    link: "Or paste a link",
+    clear: "Remove",
+  },
+  library: {
+    title: "Pick a sharing image",
+    search: "Search name, tag or product",
+    noMatch: "No photo in the library matches.",
+    use: (name: string) => `Use ${name}`,
+    previous: "Previous",
+    next: "Next",
+    cancel: "Cancel",
+  },
+  preview: {
+    title: "Search result preview",
+    en: "English",
+    bn: "বাংলা",
+  },
+} as const;

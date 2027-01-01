@@ -650,6 +650,7 @@ const server = createServer(async (req, res) => {
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)
   if (madeAnswer) return send(res, ...madeAnswer);
   if (pricesRoute(req, url, body, res)) return;
+  if (seoRoute(req, url, body, res)) return;
   if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
     if (req.method === "POST") {
       if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
@@ -884,6 +885,32 @@ function pricesRoute(req, url, body, res) {
     return true;
   }
   return false;
+}
+
+// --- Search appearance of the product screen (issue 2362) ---
+// POST /admin/products/:id/seo with the route table's rights; `/fake/seo {...}` sets metadata keys
+// (someone else's save, or a product that already has them).
+function seoRoute(req, url, body, res) {
+  if (req.method === "POST" && url.pathname === "/fake/seo") {
+    product.metadata = { ...product.metadata, ...body };
+    touch();
+    send(res, 204);
+    return true;
+  }
+  if (req.method !== "POST" || url.pathname !== `/admin/products/${PRODUCT_ID}/seo`) return false;
+  if (!can("catalogue.edit") && !can("catalogue.edit_content")) {
+    refused(res, ["catalogue.edit_content"]);
+    return true;
+  }
+  const og = body.og_image;
+  if (typeof og === "string" && og && !/^(https:\/\/|\/(?![/\\]))\S+$/.test(og)) {
+    send(res, 400, { type: "invalid_data", message: "og_image" });
+    return true;
+  }
+  product.metadata = { ...product.metadata, ...body };
+  touch();
+  send(res, 200, { seo: body });
+  return true;
 }
 
 server.listen(port, "127.0.0.1");
