@@ -3,7 +3,7 @@
 import { Button, cx, Modal, Select, Toggle } from "@technova/ui";
 import { IconChevronDown, IconTrash } from "@technova/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import {
   DISPLAYS,
@@ -21,6 +21,7 @@ import { QueryView } from "../screen-state.tsx";
 import { Card } from "../ui/index.ts";
 import { Grip, IconButton } from "./icon-button.tsx";
 import { SaveError } from "./save-error.tsx";
+import { useFocusAfter } from "./use-focus-after.ts";
 
 const T = CATEGORIES.filters;
 
@@ -41,25 +42,28 @@ export function FiltersCard({ id, canEdit }: { id: string; canEdit: boolean }) {
     <Card title={T.title}>
       <p className="text-body-sm text-fg-secondary">{T.help}</p>
       <QueryView query={query}>
-        {(data) => <Filters id={id} queryKey={key} rows={data.attributes} canEdit={canEdit} />}
+        {(data) => <Filters id={id} queryKey={key} read={data} canEdit={canEdit} />}
       </QueryView>
     </Card>
   );
 }
 
 const arrowId = (id: string, way: "up" | "down") => `filter-${way}-${id}`;
+const removeId = (id: string) => `filter-remove-${id}`;
+const ADD_ID = "filter-add";
 
 function Filters({
   id,
   queryKey,
-  rows,
+  read,
   canEdit,
 }: {
   id: string;
   queryKey: string[];
-  rows: CategoryFilter[];
+  read: { attributes: CategoryFilter[] };
   canEdit: boolean;
 }) {
+  const rows = read.attributes;
   const qc = useQueryClient();
   const all = useQuery({
     queryKey: ["attributes"],
@@ -70,35 +74,40 @@ function Filters({
   const [said, setSaid] = useState("");
   const [drag, setDrag] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
-  const focus = useRef<string | null>(null);
   const change = useMutation({
-    mutationFn: (body: Change) => adminFetch(filterWritePath(id), { method: "POST", body }),
+    mutationFn: ({ body }: { body: Change; focus?: string[] }) =>
+      adminFetch(filterWritePath(id), { method: "POST", body }),
     // Saved or refused: the list as it is now.
-    onSettled: () => {
+    onSettled: async (_data, _error, { focus = [] }) => {
       setRemoving(null);
-      return readAgain(qc, queryKey);
+      await readAgain(qc, queryKey);
+      focusAfter.current = focus;
     },
   });
   const busy = change.isPending;
   // Not `disabled` while saving: the switch or list would lose the keyboard's place.
-  const save = (body: Change) => {
-    if (!busy) change.mutate(body);
+  const save = (body: Change, focus?: string[]) => {
+    if (!busy) change.mutate({ body, focus });
   };
-  useEffect(() => {
-    if (!focus.current || busy) return;
-    document.getElementById(focus.current)?.focus();
-    focus.current = null;
-  }, [rows, busy]);
+  const focusAfter = useFocusAfter(queryKey, read, !busy && !removing);
 
   const ids = rows.map((r) => r.id);
   const place = (from: number, to: number, arrow?: string) => {
     if (from === to) return;
     const name = filterName(rows[from]!);
-    focus.current = arrow ?? null;
     change.mutate(
-      { order: reordered(ids, from, to), expected_order: ids },
+      {
+        body: { order: reordered(ids, from, to), expected_order: ids },
+        focus: arrow ? [arrow] : [],
+      },
       { onSuccess: () => setSaid(T.moved(name, to + 1, ids.length)) },
     );
+  };
+  // Its row goes: on at the next one, else the one before it, else where one is added.
+  const remove = (gone: string) => {
+    const at = ids.indexOf(gone);
+    const next = [gone, ids[at + 1], ids[at - 1]].filter((i) => i !== undefined);
+    change.mutate({ body: { remove: gone }, focus: [...next.map(removeId), ADD_ID] });
   };
   const unused = (all.data?.attributes ?? []).filter((a) => !ids.includes(a.id));
   return (
@@ -178,7 +187,12 @@ function Filters({
                     >
                       <IconChevronDown size={16} />
                     </IconButton>
-                    <IconButton label={T.remove(name)} off={busy} onClick={() => setRemoving(row)}>
+                    <IconButton
+                      id={removeId(row.id)}
+                      label={T.remove(name)}
+                      off={busy}
+                      onClick={() => setRemoving(row)}
+                    >
                       <IconTrash size={16} />
                     </IconButton>
                   </span>
@@ -194,11 +208,14 @@ function Filters({
       </ol>
       {canEdit && unused.length ? (
         <Select
+          id={ADD_ID}
           label={T.add}
           value=""
           placeholder={T.choose}
           aria-disabled={busy || undefined}
-          onChange={(e) => e.target.value && save({ add: e.target.value })}
+          onChange={(e) =>
+            e.target.value && save({ add: e.target.value }, [ADD_ID, removeId(e.target.value)])
+          }
           options={unused.map((a) => ({ value: a.id, label: filterName(a) }))}
         />
       ) : null}
@@ -216,7 +233,7 @@ function Filters({
               <Button variant="secondary" onClick={() => setRemoving(null)}>
                 {T.ask.cancel}
               </Button>
-              <Button disabled={busy} onClick={() => change.mutate({ remove: removing.id })}>
+              <Button disabled={busy} onClick={() => remove(removing.id)}>
                 {T.ask.confirm}
               </Button>
             </div>

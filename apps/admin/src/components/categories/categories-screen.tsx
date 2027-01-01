@@ -3,7 +3,7 @@
 import { Alert, Button, Modal, Select } from "@technova/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import {
@@ -34,6 +34,7 @@ import { AddressChange } from "./address-change.tsx";
 import { CategoryPanel } from "./category-panel.tsx";
 import { arrowId, CategoryTree, moveId } from "./category-tree.tsx";
 import { SaveError } from "./save-error.tsx";
+import { useFocusAfter } from "./use-focus-after.ts";
 
 const BASE = "/catalogue/categories";
 
@@ -98,12 +99,7 @@ export function CategoriesScreen({
               {T.tree.old}
             </Alert>
           ) : null}
-          <Loaded
-            tree={tree.data.product_categories}
-            rights={rights}
-            storeHost={storeHost}
-            reordering={reordering}
-          />
+          <Loaded read={tree.data} rights={rights} storeHost={storeHost} reordering={reordering} />
         </>
       ) : (
         <QueryView query={tree} isEmpty={() => true} empty={T.tree.empty}>
@@ -127,17 +123,21 @@ function openCategory(id: string): boolean {
   return true;
 }
 
+/** `focus`: the ids of what gets the focus afterwards, the first that is there. */
+type Move = { id: string; parent: string | null; position?: number; focus: string[] };
+
 function Loaded({
-  tree,
+  read,
   rights,
   storeHost,
   reordering,
 }: {
-  tree: TreeCategory[];
+  read: { product_categories: TreeCategory[] };
   rights: CategoryRights;
   storeHost: string;
   reordering: boolean;
 }) {
+  const tree = read.product_categories;
   const qc = useQueryClient();
   const counts = useQuery({
     queryKey: [...CATEGORIES_KEY, "counts"],
@@ -158,16 +158,15 @@ function Loaded({
 
   const [moving, setMoving] = useState<string | null>(null);
   const [said, setSaid] = useState("");
-  const focusAfter = useRef<string[]>([]);
   const nameOf = (id: string | null) => tree.find((c) => c.id === id)?.name ?? "";
 
   const move = useMutation({
-    mutationFn: ({ id, ...to }: { id: string; parent: string | null; position?: number }) =>
+    mutationFn: ({ id, parent, position }: Move) =>
       adminFetch<{ siblings: string[] }>(movePath(id), {
         method: "POST",
-        body: moveBody(tree, id, to),
+        body: moveBody(tree, id, { parent, position }),
       }),
-    onSuccess: async ({ siblings }, { id, parent, position }) => {
+    onSuccess: async ({ siblings }, { id, parent, position, focus }) => {
       // Read before it is said: the row is then in its new place.
       await readAgain(qc, CATEGORIES_KEY);
       void qc.invalidateQueries({ queryKey: ["filter-pages"] });
@@ -179,24 +178,17 @@ function Loaded({
             : T.tree.movedTop(nameOf(id)),
       );
       setMoving(null);
+      focusAfter.current = focus;
     },
     // Refused because of a colleague, or the answer was lost: show the tree as it is.
-    onError: async () => {
+    onError: async (_, { focus }) => {
       setMoving(null);
       await readAgain(qc, CATEGORIES_KEY);
+      focusAfter.current = focus;
     },
   });
-  // The row moved in the page, and its arrow or "Move" lost the focus with it: the first of these
-  // ids that is there gets it.
-  useEffect(() => {
-    if (!focusAfter.current.length || move.isPending) return;
-    const ids = focusAfter.current;
-    ids
-      .map((id) => document.getElementById(id))
-      .find((el) => el !== null)
-      ?.focus();
-    focusAfter.current = [];
-  }, [tree, move.isPending]);
+  // The row moved in the page, and its arrow or "Move" lost the focus with it.
+  const focusAfter = useFocusAfter(TREE_KEY, read, !move.isPending && !moving);
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[--spacing(80)_minmax(0,1fr)] xl:grid-cols-[--spacing(90)_minmax(0,1fr)]">
@@ -226,9 +218,8 @@ function Loaded({
           reordering={reordering && rights.edit}
           busy={move.isPending}
           onPlace={(id, position, focus) => {
-            focusAfter.current = focus ? [focus] : [];
             const parent = tree.find((c) => c.id === id)?.parent_category_id ?? null;
-            move.mutate({ id, parent, position });
+            move.mutate({ id, parent, position, focus: focus ? [focus] : [] });
           }}
           onMoveAway={(id) => {
             move.reset();
@@ -258,8 +249,8 @@ function Loaded({
           pending={move.isPending}
           onMove={(parent) => {
             // The new main category's sub-categories can be closed: then its own arrow.
-            focusAfter.current = [moveId(moving), ...(parent ? [arrowId(parent, "up")] : [])];
-            move.mutate({ id: moving, parent });
+            const focus = [moveId(moving), ...(parent ? [arrowId(parent, "up")] : [])];
+            move.mutate({ id: moving, parent, focus });
           }}
           onClose={() => setMoving(null)}
         />

@@ -183,6 +183,44 @@ test("another main category: the new address is shown first", async ({ page }) =
   ).toBeFocused();
 });
 
+// The move, the new tree and the closing window reach the page in no fixed order.
+for (const [when, slow] of [
+  ["the window closes before the new tree is drawn", "news"],
+  ["the new tree is answered late", "answer"],
+] as const) {
+  test(`after a move the keyboard is back at the row when ${when}`, async ({ page }) => {
+    if (slow === "news") {
+      // What was read and saved is told to the page by a timer: a busy computer runs it late.
+      await page.addInitScript(() => {
+        const real = window.setTimeout;
+        window.setTimeout = ((run: TimerHandler, ms = 0, ...more: unknown[]) =>
+          real(run, ms || 60, ...more)) as typeof window.setTimeout;
+      });
+    }
+    await open(page);
+    await page.getByRole("button", { name: "Reorder" }).click();
+    const away = page.getByRole("button", { name: "Move Router to another place in the tree" });
+    await away.click();
+    const ask = page.getByRole("dialog", { name: "Move Router" });
+    await ask.getByLabel("Put it under").selectOption({ label: "CCTV Camera" });
+    // Late: the answer to the move (so that "saving" is drawn first), or the new tree.
+    await page.route(slow === "news" ? /\/move$/ : /\/product-categories\?/, async (route) => {
+      await new Promise((done) => setTimeout(done, 300));
+      await route.continue();
+    });
+    await ask.getByRole("button", { name: "Move category" }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(tree(page).getByRole("status")).toHaveText("Router is now under CCTV Camera.");
+    await expect(away).toBeFocused();
+
+    // The arrows too.
+    const up = page.getByRole("button", { name: "Move Router up" });
+    await up.click();
+    await expect(tree(page).getByRole("status")).toHaveText("Router is now number 3 of 4.");
+    await expect(up).toBeFocused();
+  });
+}
+
 test("a place where the address belongs to the shop itself is refused, with the reason", async ({
   page,
 }) => {
@@ -370,9 +408,15 @@ test("filters: order by keyboard, shown, how they look, add and remove", async (
   await filters.getByLabel("How the filter Audio looks").selectOption("chip");
   await filters.getByLabel("Add a filter").selectOption({ label: "IR range" });
   await names(["Audio", "Megapixels", "Night colour", "IR range"]);
+  // Nothing is left to add: the keyboard goes on at the new filter.
+  await expect(filters.getByRole("button", { name: "Remove the filter IR range" })).toBeFocused();
   await filters.getByRole("button", { name: "Remove the filter Megapixels" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove filter" }).click();
   await names(["Audio", "Night colour", "IR range"]);
+  // Its row is gone: the keyboard goes on at the next one.
+  await expect(
+    filters.getByRole("button", { name: "Remove the filter Night colour" }),
+  ).toBeFocused();
   expect((await state()).filters[0].category).toMatchObject({ is_facet: true, display: "chip" });
 });
 
