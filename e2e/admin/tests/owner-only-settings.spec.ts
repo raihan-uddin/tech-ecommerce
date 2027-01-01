@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { ok, staffApi } from "../api.ts";
 import { staffState } from "../staff.ts";
 
-// The minimum margin and the order alert addresses are the Owner's: the Manager reads them, and
-// both cards say why nothing can be changed, in English and বাংলা.
+// The minimum margin, the order alert addresses and the tracking links are the Owner's: the Manager
+// reads them, and the cards say why nothing can be changed, in English and বাংলা.
 
 test.use({ storageState: staffState("manager") });
 
@@ -13,6 +13,8 @@ const CARDS = {
     tabs: [
       ["Pricing", "Minimum margin (%)", "Save"],
       ["Order alerts", "Order alert emails", "Save alert emails"],
+      // Shown as text, not in a box.
+      ["Couriers", "", "Save tracking links"],
     ],
   },
   bn: {
@@ -20,6 +22,7 @@ const CARDS = {
     tabs: [
       ["দাম", "ন্যূনতম মার্জিন (%)", "সেভ করুন"],
       ["অর্ডার অ্যালার্ট", "অর্ডার অ্যালার্টের ইমেইল", "অ্যালার্টের ইমেইল সেভ করুন"],
+      ["কুরিয়ার", "", "ট্র্যাকিং লিংক সেভ করুন"],
     ],
   },
 };
@@ -37,7 +40,8 @@ for (const [lang, { note, tabs }] of Object.entries(CARDS)) {
     for (const [tab, field, save] of tabs) {
       await page.getByRole("tab", { name: tab!, exact: true }).click();
       const panel = page.getByRole("tabpanel");
-      await expect(panel.getByLabel(field!)).toBeDisabled();
+      if (field) await expect(panel.getByLabel(field)).toBeDisabled();
+      else await expect(panel.getByRole("textbox")).toHaveCount(0);
       await expect(panel.getByText(note, { exact: true })).toBeVisible();
       await expect(panel.getByRole("button", { name: save!, exact: true })).toHaveCount(0);
     }

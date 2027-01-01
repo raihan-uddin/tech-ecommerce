@@ -89,6 +89,7 @@ export function AddressForm({
         <Input
           label={t("fullName")}
           name="name"
+          maxLength={200}
           autoComplete="name"
           required
           defaultValue={address?.name ?? defaults.name}

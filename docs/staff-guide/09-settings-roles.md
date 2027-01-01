@@ -20,12 +20,12 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 | VAT | The VAT rate, and whether prices already include it. Ask your accountant first. Orders already placed do not change. A saved rate counts for new carts; an order from a cart that was already open can still have the old VAT, or none, on its invoice. So save a rate at a quiet hour, and check the invoice of a test order from a new cart |
 | Delivery | Free delivery above an amount (empty = off) |
 | Payments | The order and the names of the payment methods, from and up to which amount each one shows, for which districts, and the customer fee for online payment (percent). You can also let unpaid pickup orders be cancelled after some hours (empty = never) |
-| Couriers | The tracking link of each courier |
+| Couriers | The tracking link of each courier. Only the Owner can change the links |
 | Integrations | Email sending (Brevo key, sender and **live** mode), Google Analytics, payment companies, couriers and Cloudflare Access |
 
 **Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu. There are two columns, **Price BDT** and **Price Bangladesh**. Type the same number in both and press **Save**. If they differ, the website and checkout both use **Price Bangladesh**, and **Settings → Business & legal**, tab **Delivery**, tells you so. **Never leave a box empty**: without a price customers cannot choose that delivery. Do not add a price that depends on the order amount here: the website cannot show it. For free delivery use the tab **Delivery** only.
 
-Bangla address fields start empty: until you fill them the Bangla shop shows the English address.
+Bangla address fields start empty: until you fill them the Bangla shop shows the English address. A web address in the showroom address here, or in the shop's name under **Settings → Store**, must be the shop's own.
 
 **Keys and passwords** go only into the Integrations cards. They are stored scrambled and never shown again. An empty key box keeps the saved key; **Remove key** deletes it (cancel it at the provider too). Never send them by chat or email.
 
@@ -45,7 +45,7 @@ Not happy? In the list of versions, choose an older one and press **Roll back**.
 
 ## Notifications
 
-**Settings → Notifications:** the words of the emails that the shop sends. An empty box keeps the built-in text. Keep the words in curly brackets, such as `{order_no}`: the shop puts the real number there. Look at the preview before you save. SMS and push are not connected yet: switching one on sends nothing.
+**Settings → Notifications:** the words of the emails that the shop sends. An empty box keeps the built-in text. Keep the words in curly brackets, such as `{order_no}`: the shop puts the real number there. A web address in a message must be on the shop's own website; for a parcel or a product use the link in curly brackets, such as `{tracking_url}` or `{product_url}`, if the “Variables” line of that message has it. Look at the preview before you save. SMS and push are not connected yet: switching one on sends nothing.
 
 ## Staff and roles
 

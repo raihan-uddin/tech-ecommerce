@@ -76,6 +76,10 @@ test("shows parcels sent by hand and offers no booking while no courier is conne
       },
     }),
   );
+  // A typed link leads to the website of a courier whose link the Owner saved.
+  const couriers = (tracking_url_templates: object) =>
+    owner.post("/admin/settings/couriers", { data: { value: { tracking_url_templates } } });
+  await ok(await couriers({ sundarban: "https://courier.example/{tracking_number}" }));
   await ok(
     await owner.post(`/admin/orders/${hand.orderId}/fulfillments/${hand.id}/shipments`, {
       data: {
@@ -91,6 +95,7 @@ test("shows parcels sent by hand and offers no booking while no courier is conne
       },
     }),
   );
+  await ok(await couriers({}));
 
   await open(page);
   await expect(row(page, hand)).toContainText("Sent by hand");

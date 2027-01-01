@@ -1,3 +1,4 @@
+import { nameOf, unlinkedText, withoutAddress } from "./typed-text";
 import { formatPrice } from "./format";
 import type { EmailMessage } from "./brevo";
 import type { OrderInstallation } from "../order-installation";
@@ -79,6 +80,8 @@ export type OrderEmailData = {
     installations?: OrderInstallation[];
   };
   shipment?: { courier: string | null; tracking_number: string; tracking_url: string | null };
+  /** The shop's own page that shows where an order is, in the email's language. */
+  track_url: string;
   /** The shop's own people bring the parcel: it has no `shipment`. */
   own_delivery?: boolean;
   /**
@@ -488,6 +491,12 @@ type Block =
   | { rows: [string, string][] }
   | { link: { label: string; href: string } };
 
+/** In an email to staff, above what a visitor or customer typed. */
+export const WRITTEN_BY_VISITOR = [
+  "Written by a visitor. Do not open links or enter a password.",
+  "এটি ওয়েবসাইটের একজন ভিজিটরের লেখা। কোনো লিংক খুলবেন না, পাসওয়ার্ডও দেবেন না।",
+];
+
 function render(locale: Locale, subject: string, blocks: Block[], store: OrderEmailData["store"]) {
   const footer: Block = { p: `${store.name} · ${store.url}` };
   const all = [...blocks, footer];
@@ -547,7 +556,7 @@ const NO_NUMBER = "No number yet";
 
 function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   const items: [string, string][] = o.items.map((i) => [
-    `${i.title} × ${i.quantity}` +
+    `${unlinkedText(i.title)} × ${i.quantity}` +
       (i.returned ? ` (${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining})` : ""),
     formatPrice(i.total),
   ]);
@@ -634,14 +643,15 @@ function contact(t: Strings, store: OrderEmailData["store"], showroom: boolean):
 /** Order number, then courier, tracking number and link when the parcel has them. */
 function parcel(t: Strings, data: OrderEmailData): Block[] {
   const s = data.shipment;
+  const [courier, number] = [nameOf(s?.courier), withoutAddress(s?.tracking_number)];
   const href = safeUrl(s?.tracking_url);
   return [
     {
       rows: [
         [t.orderNumber, `#${data.order.display_id}`],
         ...(data.own_delivery ? ([[t.deliveredBy, t.ownDelivery]] as [string, string][]) : []),
-        ...(s?.courier ? ([[t.courier, s.courier]] as [string, string][]) : []),
-        ...(s ? ([[t.trackingNumber, s.tracking_number]] as [string, string][]) : []),
+        ...(courier ? ([[t.courier, courier]] as [string, string][]) : []),
+        ...(number ? ([[t.trackingNumber, number]] as [string, string][]) : []),
       ],
     },
     ...(href ? [{ link: { label: t.trackOrder, href } }] : []),
@@ -651,10 +661,10 @@ function parcel(t: Strings, data: OrderEmailData): Block[] {
 /** One changed line: the product, and what is different now. */
 function changeRow(t: Strings, c: LineChange): [string, string] {
   const { before, after } = c.quantity;
-  if (after === null) return [c.title, t.editRemoved];
-  if (before === null) return [c.title, t.editAdded(after)];
+  if (after === null) return [unlinkedText(c.title), t.editRemoved];
+  if (before === null) return [unlinkedText(c.title), t.editAdded(after)];
   return [
-    c.title,
+    unlinkedText(c.title),
     [
       before !== after && t.editQuantity(before, after),
       c.price && t.editPrice(formatPrice(c.price.before), formatPrice(c.price.after)),
@@ -843,7 +853,7 @@ export function renderEmail(
               ...customerRow(o),
               ...(o.missing_locks ?? []).map(({ quantity, title }): [string, string] => [
                 "Lock missing (not enough in stock), call the customer",
-                `${quantity} × ${title}`,
+                `${quantity} × ${unlinkedText(title)}`,
               ]),
             ],
           },
@@ -870,8 +880,12 @@ export function renderEmail(
               ? "It was paid online, so it was not cancelled. Call the customer, then refund it in admin and cancel it."
               : "Cancelled from the order page before it was packed. Its stock is back on sale; do not pack or send it.",
           },
+          ...(o.customer_cancel?.reason ? WRITTEN_BY_VISITOR.map((p) => ({ p })) : []),
           {
-            rows: [["Reason", o.customer_cancel?.reason ?? "None given"], ...customerRow(o)],
+            rows: [
+              ["Reason", unlinkedText(o.customer_cancel?.reason ?? "None given")],
+              ...customerRow(o),
+            ],
           },
           ...summary(t, o),
         ],
@@ -890,7 +904,10 @@ export function renderEmail(
           ...(o.stock_short?.length
             ? [
                 {
-                  rows: o.stock_short.map((m): [string, string] => [m.title, `${m.short} missing`]),
+                  rows: o.stock_short.map((m): [string, string] => [
+                    unlinkedText(m.title),
+                    `${m.short} missing`,
+                  ]),
                 },
               ]
             : []),
@@ -1197,7 +1214,10 @@ export function renderProductRequests(data: {
       },
       {
         rows: [
-          ...products.map((p): [string, string] => [p.title, `Quantity: ${p.quantity}`]),
+          ...products.map((p): [string, string] => [
+            unlinkedText(p.title),
+            `Quantity: ${p.quantity}`,
+          ]),
           ...(more > 0 ? [[`and ${more} more`, ""] as [string, string]] : []),
         ],
       },
@@ -1285,7 +1305,8 @@ export function renderBackInStock(
 ): Pick<EmailMessage, "subject" | "html" | "text"> {
   const locale: Locale = data.locale === "bn" ? "bn" : "en";
   const t = T[locale];
-  const { title, price, url } = data.product;
+  const { price, url } = data.product;
+  const title = unlinkedText(data.product.title);
   return render(
     locale,
     t.backSubject(title),
@@ -1316,7 +1337,8 @@ export function renderPriceDrop(
 ): Pick<EmailMessage, "subject" | "html" | "text"> {
   const locale: Locale = data.locale === "bn" ? "bn" : "en";
   const t = T[locale];
-  const { title, price, target, url } = data.product;
+  const { price, target, url } = data.product;
+  const title = unlinkedText(data.product.title);
   return render(
     locale,
     t.dropSubject(title),
@@ -1403,7 +1425,7 @@ export function renderReviewRequest(
       { rows: [[t.orderNumber, `#${data.order.display_id}`]] },
       ...data.products.flatMap((p) => {
         const href = safeUrl(p.url);
-        return href ? [{ link: { label: t.reviewLink(p.title), href } }] : [];
+        return href ? [{ link: { label: t.reviewLink(unlinkedText(p.title)), href } }] : [];
       }),
       { p: t.reviewNote },
       ...contact(t, data.store, false),

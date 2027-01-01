@@ -1,3 +1,4 @@
+import { WRITTEN_BY_VISITOR } from "../email/templates";
 import {
   leadPackage,
   preferredDateError,
@@ -78,6 +79,11 @@ describe("renderLeadEmail", () => {
     expect(mail.text).toContain("Mobile: 01712345678");
     expect(mail.text).toContain("Language: Bangla");
     expect(mail.text).toContain("No package attached.");
+    for (const line of WRITTEN_BY_VISITOR) {
+      expect(mail.text.indexOf(line)).toBeGreaterThan(-1);
+      expect(mail.text.indexOf(line)).toBeLessThan(mail.text.indexOf("Call after 5"));
+      expect(mail.html).toContain(line);
+    }
   });
 
   it("lists the package's parts and total", () => {
