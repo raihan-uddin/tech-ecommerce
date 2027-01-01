@@ -5,6 +5,7 @@ import {
   Modules,
   OrderWorkflowEvents,
 } from "@medusajs/framework/utils";
+import { atMost } from "../at-most";
 import { recordAudit, recordAuditInTransaction } from "../audit/record";
 import { orderNumberFact } from "../order-number";
 import { saveOrderSaleUnits } from "../order-sale-unit";
@@ -115,7 +116,8 @@ export type StartedPayment = {
  * The cart, the session and `started` must come from the server's own record, never from a request:
  * for a session that is gone, nothing here can tell whose payment it was.
  *
- * Takes the cart's lock: the caller must not hold it. Safe when pressed twice. Throws only when the
+ * Takes the cart's lock: the caller must not hold it. Safe when pressed twice. One at a time; who
+ * waits 20 seconds gets `unclear`, with nothing saved. Throws only when the
  * database fails.
  */
 export async function savePaymentForOrder(
@@ -123,9 +125,15 @@ export async function savePaymentForOrder(
   input: { orderId: string; cartId: string; sessionId: string; started?: StartedPayment },
 ): Promise<SavePaymentResult> {
   // Longer than a gateway takes to answer: a colleague may have pressed at the same moment.
-  const saved = await withCart(container, input.cartId, 20, () => saveForOrder(container, input));
+  const save = () => withCart(container, input.cartId, 20, () => saveForOrder(container, input));
+  const busy = new Error("busy");
+  const saved = await oneSave(Date.now() + 20_000, () => busy, save).catch((err) => {
+    if (err !== busy) throw err;
+  });
   return saved ?? { refused: "unclear" };
 }
+/** The gateway is asked inside the transaction of `saveForOrder` (gateway-refunds.ts). */
+const oneSave = atMost(1);
 
 /** SQL: the number of an order that never got its messages. Bindings: its id, then `ONLINE`. */
 const neverAnnounced = () => `

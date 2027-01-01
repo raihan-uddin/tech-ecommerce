@@ -50,8 +50,8 @@ export function useStockColumns(
     setDrafts((all) => {
       const seen = all[key]?.seen ?? stocked;
       const out = { ...all };
-      // Back at the number on hand that was seen: nothing left to save.
-      if (text === String(stocked) && seen === stocked) delete out[key];
+      // Back at the number on hand: nothing left to save.
+      if (text === String(stocked)) delete out[key];
       else out[key] = { text, seen };
       return out;
     });
@@ -103,7 +103,12 @@ export function useStockColumns(
     }
     setDrafts((all) => {
       const out = { ...all };
-      for (const key of settled) delete out[key];
+      for (const key of settled) {
+        const saved = batch.find((c) => c.key === key)!.quantity;
+        // Not read again: the saved number stays in the box, as the number seen.
+        if (read.isSuccess) delete out[key];
+        else out[key] = { text: String(saved), seen: saved };
+      }
       for (const [key, seen] of Object.entries(moved)) {
         if (out[key]) out[key] = { ...out[key], seen };
       }
@@ -187,7 +192,7 @@ export function StockCells({
               : T.failed[state.reason]
             : bad && (showErrors || draft?.text !== "")
               ? T.invalid
-              : state?.kind === "saved" && !draft
+              : state?.kind === "saved" && !changed
                 ? T.saved
                 : changed
                   ? T.changed
@@ -199,10 +204,7 @@ export function StockCells({
               ? "text-status-success-text"
               : "text-fg-secondary";
         return (
-          <td
-            key={place.id}
-            className={cx(className, (changed || bad || draft) && "bg-brand-primary-soft")}
-          >
+          <td key={place.id} className={cx(className, (changed || bad) && "bg-brand-primary-soft")}>
             {cell.kind === "edit" ? (
               <Input
                 id={`stock-${key}`}

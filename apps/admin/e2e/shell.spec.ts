@@ -35,7 +35,7 @@ const search = (page: Page) => page.getByRole("combobox", { name: "Search pages 
 /** The shortcut hint is drawn once the page's script runs: ⌘K works from then on. */
 async function ready(page: Page) {
   await expect(
-    page.getByRole("button", { name: /Ask or jump anywhere/ }).locator("kbd"),
+    page.getByRole("button", { name: /Search products or pages/ }).locator("kbd"),
   ).toBeVisible();
 }
 
@@ -71,20 +71,20 @@ test("⌘K opens the palette; typing ranks pages and Enter jumps", async ({ page
   await expect(palette(page)).toBeHidden();
 
   // Esc closes and returns focus to the opener.
-  await page.getByRole("button", { name: /Ask or jump anywhere/ }).click();
+  await page.getByRole("button", { name: /Search products or pages/ }).click();
   await expect(palette(page)).toBeVisible();
   // The last jump is first, as Recent.
   await expect(palette(page).getByRole("option").first()).toHaveText(/Catalogue/);
   await page.keyboard.press("Escape");
   await expect(palette(page)).toBeHidden();
-  await expect(page.getByRole("button", { name: /Ask or jump anywhere/ })).toBeFocused();
+  await expect(page.getByRole("button", { name: /Search products or pages/ })).toBeFocused();
 });
 
 test("⌘K finds a product by name or SKU and an action", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, OWNER);
   await page.goto("/");
-  await page.getByRole("button", { name: /Ask or jump anywhere/ }).click();
+  await page.getByRole("button", { name: /Search products or pages/ }).click();
   await search(page).fill("TN-NVR");
   const product = palette(page).getByRole("option", { name: /Zenit Recorder 16/ });
   await expect(product).toContainText("SKU TN-NVR-0016");
@@ -101,6 +101,13 @@ test("⌘K finds a product by name or SKU and an action", async ({ page }) => {
     .getByRole("option", { name: /Find products with no price/ })
     .click();
   await expect(page).toHaveURL(/\/catalogue\?noprice=1$/);
+  // The list is there: its request must not come in during the next test.
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("link", { name: /Acme|Zenit/ })
+      .first(),
+  ).toBeVisible();
 });
 
 test("⌘K offers only what the role may use", async ({ page }) => {
@@ -183,7 +190,7 @@ test("on a phone the rail is a bottom bar and search opens full screen", async (
   await menu.getByRole("link", { name: "Automations" }).click();
   await expect(page).toHaveURL(/\/automations$/);
 
-  await page.getByRole("button", { name: /Ask or jump anywhere/ }).click();
+  await page.getByRole("button", { name: /Search products or pages/ }).click();
   await expect(palette(page)).toBeVisible();
   const box = await palette(page).boundingBox();
   expect(box?.width).toBeGreaterThanOrEqual(388);
@@ -208,7 +215,7 @@ test("the rail and the top bar stay in view while a long list scrolls", async ({
     await expect(page.getByRole("link", { name: "Page 2" })).toBeInViewport();
     const rail = page.getByRole("navigation", { name: "Admin" });
     await expect(rail).toBeInViewport({ ratio: 0.95 });
-    await expect(page.getByRole("button", { name: /Ask or jump anywhere/ })).toBeInViewport();
+    await expect(page.getByRole("button", { name: /Search products or pages/ })).toBeInViewport();
     await expect(page.getByRole("button", { name: "Account" })).toBeInViewport();
     // The bar is --admin-bar tall, and anchors and focus land below it.
     const bar = await page.evaluate(() => {
@@ -228,6 +235,6 @@ test("the rail and the top bar stay in view while a long list scrolls", async ({
     // On a short screen the rail scrolls inside itself to its last item.
     await rail.getByRole("link", { name: "Settings" }).scrollIntoViewIfNeeded();
     await expect(rail.getByRole("link", { name: "Settings" })).toBeInViewport();
-    await expect(page.getByRole("button", { name: /Ask or jump anywhere/ })).toBeInViewport();
+    await expect(page.getByRole("button", { name: /Search products or pages/ })).toBeInViewport();
   }
 });

@@ -1,0 +1,13 @@
+diff --git a/dist/services/product-module-service.js b/dist/services/product-module-service.js
+index d313fa6f3b33c1cb3f4b2757b31f7abae980d2db..e039aa8812ee8187b4fcc075a957017c260ec0f7 100644
+--- a/dist/services/product-module-service.js
++++ b/dist/services/product-module-service.js
+@@ -1965,7 +1965,7 @@ class ProductModuleService extends (0, utils_1.MedusaService)({
+         const pairs = Array.isArray(data) ? data : [data];
+         const productVariantProductImages = await this.productVariantProductImageService_.list({
+             $or: pairs,
+-        });
++        }, {}, sharedContext);
+         await this.productVariantProductImageService_.delete(productVariantProductImages.map((p) => p.id), sharedContext);
+     }
+     async getVariantImages(variants, context = {}) {

@@ -162,6 +162,8 @@ function freshValues() {
 let attrValues = freshValues();
 /** `/fake/door-product`: the product has a door value, so its door fields are listed. */
 let doorProduct = false;
+/** `/fake/door-category` (issue 2400): the product is in one of the client's door categories. */
+let doorCategory = false;
 
 function attributesAnswer() {
   const mayEditDoor = me.permissions.includes("builder.edit");
@@ -169,6 +171,7 @@ function attributesAnswer() {
   return {
     attributes,
     door_attributes: doorProduct || !mayEditDoor ? [] : DOOR,
+    door_product: doorProduct || doorCategory,
     read_only: doorProduct && !mayEditDoor ? DOOR.map((d) => d.id) : [],
     values: Object.entries(attrValues).map(([attribute_id, v]) => ({
       attribute_id,
@@ -634,7 +637,8 @@ function priceTableRoute(req, url, body) {
 // Each variant of the Prices catalogue has a stock item with a level per location, except the
 // Recorder (a kit: read-only) and the Cable (not counted). Where staff may change stock is the
 // Stock card's `stock.own`. `/fake/prices/stock {variant, location, stocked}` is someone else's
-// count meanwhile; `/fake/prices/stock-lock {on}` holds the stock lock (409, number unchanged).
+// count meanwhile; `/fake/prices/stock-lock {on}` holds the stock lock (409, number unchanged);
+// `/fake/prices/stock-read {fail}` makes reading the stock fail (500).
 const itemOf = (variantId) => variantId.replace("variant_", "iitem_");
 function freshPriceStock() {
   const levels = new Map();
@@ -648,7 +652,7 @@ function freshPriceStock() {
       [LOCATIONS[1].id]: { stocked: 3, reserved: 0 },
     });
   }
-  return { levels, lock: false };
+  return { levels, lock: false, readFails: false };
 }
 let priceStock = freshPriceStock();
 function priceStockRoute(req, url, body) {
@@ -657,6 +661,7 @@ function priceStockRoute(req, url, body) {
     const ids = url.searchParams.get("product_ids");
     if (!ids) return null;
     if (!has("stock.view")) return [403, { message: "forbidden" }];
+    if (priceStock.readFails) return [500, { message: "down" }];
     const wanted = new Set(ids.split(","));
     const rows = priceCatalogue
       .filter((p) => wanted.has(p.id))
@@ -1073,6 +1078,7 @@ const server = createServer(async (req, res) => {
     stock = freshStock();
     attrValues = freshValues();
     doorProduct = false;
+    doorCategory = false;
     uploads = 0;
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
@@ -1150,6 +1156,10 @@ const server = createServer(async (req, res) => {
     if (level) level.stocked = stocked;
     return send(res, 204);
   }
+  if (req.method === "POST" && url.pathname === "/fake/prices/stock-read") {
+    priceStock.readFails = !!JSON.parse(raw).fail;
+    return send(res, 200, {});
+  }
   if (req.method === "POST" && url.pathname === "/fake/prices/stock-lock") {
     priceStock.lock = !!JSON.parse(raw).on;
     return send(res, 204);
@@ -1179,6 +1189,10 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/fake/prices/variant") {
     return send(res, 200, allVariants().find((v) => v.id === url.searchParams.get("id")) ?? null);
   }
+  if (req.method === "POST" && url.pathname === "/fake/door-category") {
+    doorCategory = true;
+    return send(res, 204);
+  }
   if (req.method === "POST" && url.pathname === "/fake/door-product") {
     doorProduct = true;
     attrValues.attr_door = { value_text: "lock" };
@@ -1192,6 +1206,13 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "POST" && url.pathname === "/fake/brand") {
     brand = { ...DEFAULT_BRAND, ...JSON.parse(raw) };
+    return send(res, 204);
+  }
+  // Someone else sets its categories: Medusa leaves `updated_at` as it was then.
+  if (req.method === "POST" && url.pathname === "/fake/product/categories") {
+    product.categories = CATEGORIES.filter((c) => JSON.parse(raw).ids.includes(c.id)).map(
+      ({ id, name }) => ({ id, name }),
+    );
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/brands") {
@@ -1630,6 +1651,7 @@ function freshPrices() {
   return {
     shop: 18500,
     region: null,
+    special: 0,
     card: 19425,
     cfp: false,
     cost: 16000,
@@ -1659,6 +1681,7 @@ function pricingView(id) {
     amount: paid,
     shop_amount: v.shop,
     region_amount: v.region,
+    special_prices: v.special,
     card_amount: v.card,
     call_for_price: v.cfp,
     price_updated_at: v.updated,
@@ -1715,6 +1738,7 @@ function pricesRoute(req, url, body, res) {
     if (cfp) {
       v.shop = null;
       v.region = null;
+      v.special = 0;
     }
     const cash = cfp ? null : (v.region ?? v.shop);
     if (card !== null && (cash === null || card < cash || card > cash * 1.5)) {

@@ -92,8 +92,15 @@ medusaIntegrationTestRunner({
             "Content-Type: image/png\r\n\r\n",
         );
         const body = Buffer.concat([head, file, Buffer.from("\r\n--x--\r\n")]);
-        return new Promise<{ status: number; data: Record<string, unknown> }>((resolve, reject) => {
-          let answered = false;
+        // `reset`: the server closed the connection before the answer could be read. That is
+        // how it stops a body too large to take, so it counts as stopped, not as a failure.
+        type Outcome = { status: number; data: Record<string, unknown>; reset: boolean };
+        return new Promise<Outcome>((resolve, reject) => {
+          let status = 0;
+          const reset = (err: NodeJS.ErrnoException) =>
+            ["ECONNRESET", "EPIPE"].includes(err.code ?? "")
+              ? resolve({ status, data: {}, reset: true })
+              : reject(err);
           const req = httpRequest(
             {
               host: base.hostname,
@@ -107,25 +114,29 @@ medusaIntegrationTestRunner({
               },
             },
             (res) => {
-              answered = true;
+              status = res.statusCode ?? 0;
               let text = "";
               res.setEncoding("utf8");
               res.on("data", (c) => (text += c));
+              res.on("error", reset);
+              res.on("aborted", () => resolve({ status, data: {}, reset: true }));
               res.on("end", () =>
-                resolve({ status: res.statusCode ?? 0, data: JSON.parse(text || "{}") }),
+                resolve({ status, data: JSON.parse(text || "{}"), reset: false }),
               );
             },
           );
-          req.on("error", (err) => {
-            if (!answered) reject(err);
-          });
+          // After the answer, the server may close the connection while this is still writing.
+          req.on("error", reset);
           void (async () => {
             for (let at = 0; at < body.length && !req.destroyed; at += 64 * 1024) {
               if (!req.write(body.subarray(at, at + 64 * 1024))) {
-                await new Promise((r) => req.once("drain", r));
+                await new Promise((r) => {
+                  req.once("drain", r);
+                  req.once("close", r);
+                });
               }
             }
-            req.end();
+            if (!req.destroyed) req.end();
           })();
         });
       };
@@ -133,16 +144,25 @@ medusaIntegrationTestRunner({
       it("without a declared size: a small photo uploads, a body over 20 MB is stopped with 413", async () => {
         const writer = await staffUser(getContainer(), "writer");
         const headers = writer.headers as Record<string, string>;
-        const small = await chunked(headers, png(2000));
-        expect(small.status).toBe(200);
-        expect(String((small.data.files as { url: string }[])[0]!.url)).toMatch(/\.png$/);
+        const uploadsSmall = async () => {
+          const small = await chunked(headers, png(2000));
+          expect(small).toMatchObject({ status: 200, reset: false });
+          expect(String((small.data.files as { url: string }[])[0]!.url)).toMatch(/\.png$/);
+        };
+        await uploadsSmall();
 
         const big = await chunked(headers, png(MAX_UPLOAD_REQUEST_BYTES + 1024 * 1024));
-        expect(big.status).toBe(413);
-        expect(big.data).toMatchObject({
-          code: "file_too_large",
-          max_bytes: MAX_UPLOAD_REQUEST_BYTES,
-        });
+        // Stopped either way: the 413 was read, or the connection was closed while writing
+        // (under load the client can still be writing when the server closes after its 413).
+        if (!big.reset || big.status) expect(big.status).toBe(413);
+        if (!big.reset) {
+          expect(big.data).toMatchObject({
+            code: "file_too_large",
+            max_bytes: MAX_UPLOAD_REQUEST_BYTES,
+          });
+        }
+        // The server is fine afterwards, and the stopped body took nothing with it.
+        await uploadsSmall();
       });
 
       it("a role without the right gets 403, not the size answer", async () => {

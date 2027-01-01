@@ -214,7 +214,8 @@ const priceKey = (rows: PriceRow[]) =>
  * fill logs them (`price_list.campaign.prices`, `state: "after_failed_fill"`), in a write of their
  * own, so the first entry never depends on them. Written with the usual retries. Like other changes
  * (lib/audit/core-writes.ts), only the first try is waited for: the retries run without the list's
- * lock. The fill's own error is the answer.
+ * lock, so an entry can be stored after a newer fill's. `checked_at` is when this was read. The
+ * fill's own error is the answer.
  */
 async function logFailedFill(
   req: MedusaRequest,
@@ -237,6 +238,7 @@ async function logFailedFill(
   } catch {
     // Said by `readable` below.
   }
+  const checked_at = new Date().toISOString();
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const keptNow = fresh ? soldOutPrices(fresh.metadata) : null;
   const differs = [
@@ -253,7 +255,14 @@ async function logFailedFill(
     entity_type: "price_list",
     entity_id: list.id,
     before: null,
-    after: { changed, readable, differs, prices: now?.length ?? null, error: error.name },
+    after: {
+      checked_at,
+      changed,
+      readable,
+      differs,
+      prices: now?.length ?? null,
+      error: error.name,
+    },
   };
   const prices =
     changed && now
@@ -261,7 +270,7 @@ async function logFailedFill(
           list.id,
           { was, now },
           differs.includes("kept") ? { was: keptBefore, now: keptNow } : { was: null, now: null },
-          { state: "after_failed_fill" },
+          { state: "after_failed_fill", checked_at },
         )
       : [];
   await new Promise<void>((done) => {

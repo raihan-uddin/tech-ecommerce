@@ -435,7 +435,6 @@ export function photosNotSaved(err: unknown): Text | null {
 /** The names as `namesOf` (src/lib/price-margin-guard.ts) lists them, "and 4 more" in বাংলা. */
 const namesBn = (names: string) => names.replace(/ and (\d+) more$/, " এবং আরও $1টি");
 
-/** Known server messages with a number or name in them (written as the server sends it). */
 /** "2400.5" → "৳2,400.50". Not ./money: the server's typecheck reads this file and cannot take that one. */
 const taka = (amount: string) =>
   `৳${Number(amount).toLocaleString("en-IN", {
@@ -443,6 +442,7 @@ const taka = (amount: string) =>
     maximumFractionDigits: 2,
   })}`;
 
+/** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   // lib/erase-refusals.ts
   [
