@@ -2,6 +2,9 @@ import {
   NEEDS_COST_VIEW,
   PRICE_NOT_HERE,
   PRICE_TWICE,
+  FILE_BUSY_MESSAGE,
+  PHOTO_DELETED_MESSAGE,
+  PHOTO_FILE_BUSY_MESSAGE,
   PHOTOS_BUSY_MESSAGE,
   PRODUCT_CHANGED_MESSAGE,
   PROMOTION_BUSY_MESSAGE,
@@ -356,6 +359,13 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/product-photo-lock.ts (issue 2480), product-stale-write.ts (issue 2482)
   [PHOTOS_BUSY_MESSAGE]:
     "কিছু সেভ হয়নি: এই পণ্যের ছবিতে আরেকটি পরিবর্তন এখনো চলছে। একটু পরে পেজটি আবার লোড করুন, তারপর আপনার পরিবর্তনটি আবার করুন।",
+  // src/lib/product-photo-lock.ts, media.ts (issue 2489)
+  [PHOTO_DELETED_MESSAGE]:
+    "কিছু সেভ হয়নি: এই ছবিগুলোর একটি মিডিয়া লাইব্রেরি থেকে মুছে ফেলা হয়েছে। পেজটি আবার লোড করুন, তারপর অন্য একটি ছবি বেছে নিন।",
+  [PHOTO_FILE_BUSY_MESSAGE]:
+    "কিছু সেভ হয়নি: এই ছবিগুলোর একটি এই মুহূর্তে আরেকটি সেভে বা ইমপোর্টে ব্যবহার হচ্ছে, অথবা মুছে ফেলা হচ্ছে। পেজটি খোলা রাখুন, কয়েক মিনিট পরে আবার চেষ্টা করুন।",
+  [FILE_BUSY_MESSAGE]:
+    "কিছু মোছা হয়নি: যে পণ্যে এই ফাইলটি আছে, সেটি এই মুহূর্তে সেভ হচ্ছে। একটু পরে আবার চেষ্টা করুন।",
   [PRODUCT_CHANGED_MESSAGE]:
     "আপনি এডিট করার সময় পণ্যটি বদলে গেছে। পেজটি আবার লোড করে দেখুন। দরকার হলে আপনার বদলটি আবার করে সেভ করুন।",
   // src/lib/record-version.ts (issue 2429)
@@ -424,9 +434,15 @@ export const isMarginRefusal = (err: unknown) =>
   isBelowMargin(err) ||
   MARGIN_REFUSAL.test(errorMessage(err)) ||
   SPECIAL_PRICE.test(errorMessage(err)) ||
-  [NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE, PROMOTION_BUSY_MESSAGE, PHOTOS_BUSY_MESSAGE].includes(
-    errorMessage(err),
-  );
+  [
+    NEEDS_COST_VIEW,
+    RULED_PRICE,
+    PRICE_TWICE,
+    PROMOTION_BUSY_MESSAGE,
+    PHOTOS_BUSY_MESSAGE,
+    PHOTO_FILE_BUSY_MESSAGE,
+    PHOTO_DELETED_MESSAGE,
+  ].includes(errorMessage(err));
 
 /**
  * Why a save of photos in Medusa's own screens was refused, null for anything else. Of Medusa's
@@ -434,7 +450,8 @@ export const isMarginRefusal = (err: unknown) =>
  * "this product changed" is about the photos there.
  */
 export function photosNotSaved(err: unknown): Text | null {
-  if (errorMessage(err) === PHOTOS_BUSY_MESSAGE) return errorText(err);
+  const refusals = [PHOTOS_BUSY_MESSAGE, PHOTO_FILE_BUSY_MESSAGE, PHOTO_DELETED_MESSAGE];
+  if (refusals.includes(errorMessage(err))) return errorText(err);
   if (errorMessage(err) !== PRODUCT_CHANGED_MESSAGE) return null;
   return {
     en: "Nothing was saved: this product's photos changed while this page was open. Load the page again and repeat your change. Did you choose new photos here? They disappear when you load the page again: choose them once more.",

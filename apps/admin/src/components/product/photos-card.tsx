@@ -21,6 +21,7 @@ import {
   move,
   needsPhoto,
   orderBody,
+  photoRefusal,
   photoProblem,
   photosOf,
   PHOTO_FIELDS,
@@ -212,7 +213,11 @@ export function PhotoStrip() {
     } catch (e) {
       update(item.key, {
         state: "failed",
-        failure: uploadFailure(e instanceof ApiError ? e.status : 0, uploading),
+        failure: uploadFailure(
+          e instanceof ApiError ? e.status : 0,
+          uploading,
+          e instanceof ApiError ? e.code : null,
+        ),
         maxBytes: e instanceof ApiError ? e.maxBytes : null,
       });
     }
@@ -479,6 +484,11 @@ export function PhotoStrip() {
               const answer = await adminFetch<{ added: string[] }>("/admin/media/attach", {
                 method: "POST",
                 body: { product_id: product.id, media_ids: ids },
+              }).catch((e: unknown) => {
+                // The product was read just now, so a photo is what the library does not have.
+                throw e instanceof ApiError && e.status === 404
+                  ? new ApiError(409, null, "photo_deleted")
+                  : e;
               });
               added = answer.added;
             });
@@ -621,8 +631,10 @@ function UploadRow({
   onDismiss: () => void;
 }) {
   const percent = Math.round(item.progress * 100);
-  // A file refused before upload can never pass; anything else may on a second try.
-  const refusedHere = !item.url && (item.failure === "type" || item.failure === "size");
+  // A file refused before upload can never pass, nor one deleted since; anything else may on a second try.
+  const final =
+    item.failure === "deleted" ||
+    (!item.url && (item.failure === "type" || item.failure === "size"));
   return (
     <li className="flex items-center gap-3 rounded-lg border border-line-default p-2">
       {item.preview ? (
@@ -669,7 +681,7 @@ function UploadRow({
       </div>
       {item.state === "failed" ? (
         <div className="flex gap-2">
-          {refusedHere ? null : (
+          {final ? null : (
             <Button variant="secondary" disabled={retryLocked} onClick={onRetry}>
               {T.upload.retry}
             </Button>
@@ -710,15 +722,34 @@ function LibraryPicker({
         `/admin/media?kind=image&limit=${PAGE}&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
       ),
   });
-  const add = useMutation({ mutationFn: () => onAdd(picked) });
-  const conflict = add.error instanceof ApiError && add.error.state === "conflict";
+  const qc = useQueryClient();
+  const add = useMutation({
+    mutationFn: onAdd,
+    onError: async (e, ids) => {
+      if (!(e instanceof ApiError) || photoRefusal(e.code) !== "deleted") return;
+      // Only the deleted ones are no longer chosen: with them the next try would fail as well.
+      const gone = await Promise.all(
+        ids.map((id) =>
+          adminFetch(`/admin/media/${id}`).then(
+            () => false,
+            (err: unknown) => err instanceof ApiError && err.status === 404,
+          ),
+        ),
+      );
+      setPicked((now) => now.filter((id) => !gone[ids.indexOf(id)]));
+      await qc.invalidateQueries({ queryKey: ["media", "picker"] });
+    },
+  });
+  const refused = add.error instanceof ApiError ? photoRefusal(add.error.code) : null;
+  const conflict = !refused && add.error instanceof ApiError && add.error.state === "conflict";
   const buttons = useRef<HTMLDivElement>(null);
+  const addButton = () => buttons.current?.querySelector<HTMLElement>("button:last-of-type");
   const reload = useMutation({
     mutationFn: onReload,
     onSuccess: () => {
       add.reset();
       // "Load again" goes away with the message: on to the next step.
-      buttons.current?.querySelector<HTMLElement>("button:last-of-type")?.focus();
+      addButton()?.focus();
     },
   });
   const countId = useId();
@@ -733,7 +764,29 @@ function LibraryPicker({
       closeLabel={L.cancel}
       footer={
         <div className="flex flex-col gap-3">
-          {add.error ? (
+          {refused ? (
+            <Alert
+              variant="warning"
+              live
+              title={L.notAdded}
+              action={
+                refused === "busy" ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      // This button goes away with the message.
+                      addButton()?.focus();
+                      add.mutate(picked);
+                    }}
+                  >
+                    {T.upload.retry}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {L[refused](add.variables?.length ?? 1)}
+            </Alert>
+          ) : add.error ? (
             <Alert
               variant={conflict && !reload.error ? "warning" : "error"}
               live
@@ -767,7 +820,7 @@ function LibraryPicker({
               disabled={!picked.length}
               loading={add.isPending}
               aria-describedby={countId}
-              onClick={() => add.mutate()}
+              onClick={() => add.mutate(picked)}
             >
               {L.add}
             </Button>

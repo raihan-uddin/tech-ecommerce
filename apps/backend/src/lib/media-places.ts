@@ -35,6 +35,9 @@ export interface MediaHit {
 /** The part of a library upload's address that is its own (`generatedStorageKey`). */
 const GENERATED_NAME = /media-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
+/** Whether a `usageKey` is the name of a library upload. */
+export const isGeneratedName = (key: string) => GENERATED_NAME.test(key);
+
 /**
  * What tells two addresses of one file apart from another file. A library upload: its generated
  * name, wherever it stands in the address (`/_next/image?url=…` included). Any other file: the

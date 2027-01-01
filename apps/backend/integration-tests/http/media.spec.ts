@@ -1,7 +1,7 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { readProductMedia } from "../../src/lib/media-places";
+import { readProductMedia, usageKey } from "../../src/lib/media-places";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { BRAND_MODULE } from "../../src/modules/brand";
 import type BrandModuleService from "../../src/modules/brand/service";
@@ -9,8 +9,15 @@ import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { MEDIA_MODULE } from "../../src/modules/media";
+import type MediaModuleService from "../../src/modules/media/service";
 import { priceLockKey } from "../../src/lib/variant-price-lock";
-import { PHOTOS_BUSY_MESSAGE } from "../../src/lib/price-margin-text";
+import {
+  FILE_BUSY_MESSAGE,
+  PHOTO_DELETED_MESSAGE,
+  PHOTO_FILE_BUSY_MESSAGE,
+  PHOTOS_BUSY_MESSAGE,
+} from "../../src/lib/price-margin-text";
 import { afterPhotoRead } from "../helpers/after-photo-read";
 import { beforePhotoWrite } from "../helpers/before-photo-write";
 import { staffUser } from "../helpers/staff";
@@ -641,6 +648,23 @@ medusaIntegrationTestRunner({
           },
         );
 
+        it("a batch gives two products the same photo at once (issue 2489)", async () => {
+          const other = (await makeProduct("Second Camera", "second-camera", [A])).id;
+          const images = [{ url: A }, { url: b.url }];
+          const from = Date.now();
+          const res = await api.post(
+            "/admin/products/batch",
+            { update: [id, other].map((product) => ({ id: product, images })) },
+            { headers: (await staffUser(getContainer(), "owner")).headers, ...ok },
+          );
+          expect(res.status).toBe(200);
+          for (const product of [id, other]) {
+            expect((await productImages(product)).urls).toEqual([A, b.url]);
+          }
+          // A lock that is waited for costs 3 seconds.
+          expect(Date.now() - from).toBeLessThan(3000);
+        });
+
         it("one person saves again and again with the version of the last answer", async () => {
           let expected_updated_at = await versionOf(id);
           for (const url of [b.url, C, d.url]) {
@@ -658,6 +682,47 @@ medusaIntegrationTestRunner({
           );
           expect(named.status).toBe(200);
           expect(await versionOf(id)).toBe(named.data.product.updated_at);
+        });
+
+        it("a batch whose prices fail keeps the photos it wrote: a colleague is refused (issue 2489)", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          const beforeBatch = await makeSave();
+          const { data } = await api.get(`/admin/products/${id}?fields=variants.id`, { headers });
+          const [variant] = data.product.variants;
+          const prices = jest
+            .spyOn(getContainer().resolve(Modules.PRICING), "upsertPriceSets")
+            .mockRejectedValueOnce(new Error("No prices"));
+          const [failed, during] = await beforePhotoWrite(
+            getContainer(),
+            (): Promise<Answer> =>
+              api.post(
+                "/admin/products/batch",
+                {
+                  update: [
+                    {
+                      id,
+                      images: [{ url: A }, { url: b.url }],
+                      variants: [
+                        {
+                          id: variant.id,
+                          prices: [{ currency_code: "bdt", amount: 900 }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+                { headers, ...ok },
+              ),
+            makeSave,
+          );
+          prices.mockRestore();
+          expect(failed.status).toBe(500);
+          await getContainer()
+            .resolve(Modules.LOCKING)
+            .execute(`product-photos:${id}`, async () => {});
+          expect((await productImages(id)).urls).toEqual([A, b.url]);
+          expect([(await beforeBatch()).status, (await during()).status]).toEqual([409, 409]);
+          expect((await productImages(id)).urls).toEqual([A, b.url]);
         });
 
         it("a batch that fails after it wrote photos: they stay (Medusa), so a colleague is refused", async () => {
@@ -709,6 +774,111 @@ medusaIntegrationTestRunner({
             .execute(`product-photos:${id}`, async () => {});
           expect((await colleague()).status).toBe(200);
           expect((await productImages(id)).urls).toEqual([A, C]);
+        });
+
+        describe("a file is deleted from the library (issue 2489)", () => {
+          const remove = (media_id: string): Promise<Answer> =>
+            api.delete(`/admin/media/${media_id}`, { headers: seo.headers, ...ok });
+          const inLibrary = async () =>
+            (await api.get(`/admin/media/${b.id}`, { headers: seo.headers, ...ok })).status === 200;
+          const create = async (): Promise<Answer> =>
+            api.post(
+              "/admin/products",
+              {
+                title: "New Camera",
+                options: [{ title: "Size", values: ["S"] }],
+                images: [{ url: b.url }],
+              },
+              { headers: (await staffUser(getContainer(), "owner")).headers, ...ok },
+            );
+          const batch = async (): Promise<Answer> =>
+            api.post(
+              "/admin/products/batch",
+              { update: [{ id, images: [{ url: A }, { url: b.url }] }] },
+              { headers: (await staffUser(getContainer(), "owner")).headers, ...ok },
+            );
+          const ways: [string, () => Promise<Answer>, string][] = [
+            ["an add from the library", () => attach(b.id), PHOTO_DELETED_MESSAGE],
+            ["a save", () => savePhotos({}), PHOTO_DELETED_MESSAGE],
+            ["a batch", batch, PHOTO_DELETED_MESSAGE],
+            ["a new product", create, PHOTO_DELETED_MESSAGE],
+          ];
+
+          it.each(ways)(
+            "%s between the look and the delete is refused",
+            async (_, add, message) => {
+              const media = getContainer().resolve<MediaModuleService>(MEDIA_MODULE);
+              const write = media.deleteMediaItems.bind(media) as (
+                ...a: unknown[]
+              ) => Promise<void>;
+              let added!: Promise<Answer>;
+              const spy = jest
+                .spyOn(media, "deleteMediaItems")
+                .mockImplementationOnce(async (...args: unknown[]) => {
+                  added = add();
+                  await Promise.race([added, new Promise((r) => setTimeout(r, 1000))]);
+                  return write(...args);
+                });
+              const deleted = await remove(b.id);
+              spy.mockRestore();
+              const refused = await added;
+              expect(deleted.status).toBe(200);
+              expect(refused.status).toBeGreaterThanOrEqual(400);
+              expect([refused.data.code, refused.data.message]).toEqual(["photo_deleted", message]);
+              expect((await productImages(id)).urls).toEqual([A]);
+            },
+          );
+
+          it("a save under way: the delete waits, and says so when that takes too long", async () => {
+            const [saved, deleted] = await beforePhotoWrite(
+              getContainer(),
+              () => savePhotos({}),
+              () => remove(b.id),
+            );
+            expect(saved.status).toBe(200);
+            expect([deleted.status, deleted.data.message]).toEqual([409, FILE_BUSY_MESSAGE]);
+            // Done: it is in use.
+            expect((await remove(b.id)).data.used_in).toHaveLength(1);
+            expect(await inLibrary()).toBe(true);
+          });
+
+          it("a file that somebody else uses: new photos are refused with that reason, the others saved", async () => {
+            const key = `media-file:${usageKey(b.url)}`;
+            await getContainer()
+              .resolve(Modules.LOCKING)
+              .execute(key, async () => {
+                for (const add of [() => attach(b.id), () => savePhotos({}), batch, create]) {
+                  const busy = await add();
+                  expect([busy.status, busy.data.code, busy.data.message]).toEqual([
+                    409,
+                    "photo_file_busy",
+                    PHOTO_FILE_BUSY_MESSAGE,
+                  ]);
+                }
+                expect((await productImages(id)).urls).toEqual([A]);
+                // The same file on a product that has it already: nobody can delete it.
+                await getContainer()
+                  .resolve(Modules.PRODUCT)
+                  .updateProducts(id, { images: [{ url: A }, { url: b.url }] });
+                expect((await savePhotos({})).status).toBe(200);
+                expect((await batch()).status).toBe(200);
+                // A batch: the product that does not have it is still refused.
+                expect((await create()).status).toBe(409);
+              });
+            expect((await create()).status).toBe(200);
+          });
+
+          it("a product that has a deleted photo already can still be saved", async () => {
+            const gone = b.url.replace(/media-.{8}/, "media-00000000");
+            await getContainer()
+              .resolve(Modules.PRODUCT)
+              .updateProducts(id, { images: [{ url: A }, { url: gone }] });
+            expect((await savePhotos({}, gone)).status).toBe(200);
+            expect((await savePhotos({}, b.url)).status).toBe(200);
+            // Taken off: it does not come back.
+            const back = await savePhotos({}, gone);
+            expect([back.status, back.data.message]).toEqual([409, PHOTO_DELETED_MESSAGE]);
+          });
         });
 
         describe("a save of photos and prices takes both locks (issue 2480)", () => {

@@ -73,9 +73,9 @@ const DEFAULT_ME = {
 // The media library (issue 2315): one of them is already on the product.
 const photo = (name) => `http://127.0.0.1:${port}/fake/${name}.png`;
 const MEDIA = [
-  { id: "med_01", url: photo("photo"), filename: "dome-front.png" },
-  { id: "med_02", url: photo("lib-side"), filename: "dome-side.png" },
-  { id: "med_03", url: photo("lib-box"), filename: "dome-box.png" },
+  { id: "med_01JG3Z8Q4W5E6R7T8Y9W0V1A21", url: photo("photo"), filename: "dome-front.png" },
+  { id: "med_01JG3Z8Q4W5E6R7T8Y9W0V1A22", url: photo("lib-side"), filename: "dome-side.png" },
+  { id: "med_01JG3Z8Q4W5E6R7T8Y9W0V1A23", url: photo("lib-box"), filename: "dome-box.png" },
 ];
 let uploads = 0;
 let me = DEFAULT_ME;
@@ -1504,6 +1504,10 @@ const server = createServer(async (req, res) => {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const found = MEDIA.filter((m) => m.filename.includes(q));
     return send(res, 200, { items: found, count: found.length });
+  }
+  if (req.method === "GET" && url.pathname.startsWith("/admin/media/")) {
+    const item = MEDIA.find((m) => url.pathname.endsWith(`/${m.id}`));
+    return item ? send(res, 200, { item }) : send(res, 404, { type: "not_found", message: "no" });
   }
   if (req.method === "POST" && url.pathname === "/admin/media/attach") {
     // As lib/media.ts: after the product's photos, skipping ones it already shows.

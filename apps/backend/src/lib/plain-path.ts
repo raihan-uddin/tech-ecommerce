@@ -233,12 +233,13 @@ export const ALREADY_WORKING =
 const GENERAL_TEXT = "invalid_state_error";
 
 /**
- * Medusa's error handler, with three additions.
+ * Medusa's error handler, with four additions.
  * - Database errors: see `answerDatabaseError`.
  * - On `/admin` a conflict gets `ALREADY_WORKING` as its message: `type` and `code` stay, and the
  *   original text is logged. Our own 409 sentences stay: a route sends the answer itself, or
  *   throws an error with `status`, `statusCode` and `expose` (StockBusyError in stock-lock.ts). A
  *   MedusaError CONFLICT does not keep its text.
+ * - Such an error with a `code` of ours: the answer has that code too (PhotoError).
  * - Medusa looks the route up before our first middleware runs, and fails on a path that does not
  *   decode: that is the caller's mistake, so it gets the same 400 and is not logged as a server
  *   error.
@@ -258,6 +259,15 @@ export function handleError(
         ?.resolve(ContainerRegistrationKeys.LOGGER)
         .info(`Error 409 at ${req.path}: ${safeForLog(message)}`);
       res.status(409).json({ ...body, message: ALREADY_WORKING });
+      return;
+    }
+    // Medusa leaves out the code of our own 409 errors.
+    const { code, expose } = err as { code?: unknown; expose?: unknown };
+    if (statusCode === 409 && expose === true && typeof code === "string") {
+      req.scope
+        ?.resolve(ContainerRegistrationKeys.LOGGER)
+        .info(`Error 409 at ${req.path}: ${body.message}`);
+      res.status(409).json({ ...body, code });
       return;
     }
   }

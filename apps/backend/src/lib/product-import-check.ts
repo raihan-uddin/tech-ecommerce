@@ -44,8 +44,16 @@ export type FileProduct = {
   categories?: Ref[];
   tags?: Ref[];
   images?: { id?: string; url: string }[];
+  thumbnail?: string | null;
 };
-export type FileProducts = { create: FileProduct[]; update: FileProduct[] };
+/** The photos a product has, in their order. */
+export type ProductPhotos = { images: string[]; thumbnail: string | null };
+export type FileProducts = {
+  create: FileProduct[];
+  update: FileProduct[];
+  /** The photos in the shop when the file was uploaded, by product id (issue 2489). */
+  photos?: Record<string, ProductPhotos>;
+};
 
 /** What only the reading of the file shows, so not known at the second check. */
 export type FileRows = {
@@ -84,7 +92,8 @@ type ShopProduct = {
   sales_channels: Ref[] | null;
   categories: Ref[] | null;
   tags: Ref[] | null;
-  images: { id: string; url: string }[] | null;
+  images: { id: string; url: string; rank: number | null }[] | null;
+  thumbnail: string | null;
   options: { id: string; title: string; values: { value: string }[] }[] | null;
 };
 type Shop = Map<string, ShopProduct>;
@@ -96,6 +105,7 @@ async function productsInShop(container: MedusaContainer, update: FileProduct[])
     fields: [
       "id",
       "title",
+      "thumbnail",
       "variants.id",
       "variants.title",
       "variants.sku",
@@ -104,6 +114,7 @@ async function productsInShop(container: MedusaContainer, update: FileProduct[])
       "tags.id",
       "images.id",
       "images.url",
+      "images.rank",
       "options.id",
       "options.title",
       "options.values.value",
@@ -113,6 +124,15 @@ async function productsInShop(container: MedusaContainer, update: FileProduct[])
   return new Map((data as unknown as ShopProduct[]).map((p) => [p.id, p]));
 }
 
+const photosOf = (p: ShopProduct): ProductPhotos => ({
+  images: [...(p.images ?? [])].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0)).map((i) => i.url),
+  thumbnail: p.thumbnail,
+});
+
+/** The photos these products have now, by product id. */
+export const photosInShop = async (container: MedusaContainer, products: FileProduct[]) =>
+  new Map([...(await productsInShop(container, products))].map(([id, p]) => [id, photosOf(p)]));
+
 /**
  * Puts the shop's own ids into the products of the file, which it changes. Without them Medusa
  * makes the photos and options of a product new: the variants lose their photos and their option
@@ -121,6 +141,7 @@ async function productsInShop(container: MedusaContainer, update: FileProduct[])
 export async function fillImportIds(container: MedusaContainer, file: FileProducts) {
   const all = [...file.create, ...file.update];
   const shop = await productsInShop(container, file.update);
+  file.photos = Object.fromEntries([...shop].map(([id, p]) => [id, photosOf(p)]));
   for (const p of file.update) {
     const now = shop.get(p.id!);
     // The same address twice at this product: both photos stay.

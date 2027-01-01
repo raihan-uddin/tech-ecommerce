@@ -71,6 +71,9 @@ describe("uploadFailure", () => {
     expect(uploadFailure(413, true)).toBe("size");
     expect(uploadFailure(403, true)).toBe("forbidden");
     expect(uploadFailure(409, false)).toBe("conflict");
+    expect(uploadFailure(409, false, "product_changed")).toBe("conflict");
+    expect(uploadFailure(409, false, "photo_file_busy")).toBe("busy");
+    expect(uploadFailure(409, false, "photo_deleted")).toBe("deleted");
     expect(uploadFailure(503, false)).toBe("unavailable");
     expect(uploadFailure(500, true)).toBe("error");
   });
@@ -160,6 +163,7 @@ describe("the pass-through takes exactly the photo routes", () => {
   it("upload (multipart), library, attach and the photo flag", () => {
     expect(allowedRoute("POST", "/admin/uploads")?.multipart).toBe(true);
     expect(allowedRoute("GET", "/admin/media")).not.toBeNull();
+    expect(allowedRoute("GET", "/admin/media/med_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")).not.toBeNull();
     expect(allowedRoute("POST", "/admin/media/attach")).not.toBeNull();
     expect(allowedRoute("POST", `/admin/products/${id}/details`)).not.toBeNull();
   });

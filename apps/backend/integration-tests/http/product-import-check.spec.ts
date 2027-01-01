@@ -1,9 +1,13 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { PHOTOS_BUSY_MESSAGE } from "../../src/lib/price-margin-text";
 import type { ImportProblem } from "../../src/lib/product-import-problems";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
+import { MEDIA_MODULE } from "../../src/modules/media";
+import type MediaModuleService from "../../src/modules/media/service";
+import { beforePhotoWrite } from "../helpers/before-photo-write";
 import { loadAllClients } from "../helpers/clients";
 import { endWaitingImports } from "../helpers/imports";
 import { staffUser } from "../helpers/staff";
@@ -334,6 +338,247 @@ medusaIntegrationTestRunner({
           expect(await find("secret")).toBeUndefined();
         });
       });
+
+      describe.each(ROUTES)(
+        "photos that somebody changes after the upload (issue 2489): %s",
+        (route) => {
+          const [A, B, C] = ["a", "b", "c"].map((n) => `https://cdn.example.test/${n}.png`) as [
+            string,
+            string,
+            string,
+          ];
+          const products = () => getContainer().resolve(Modules.PRODUCT);
+          const setPhotos = (...urls: string[]) =>
+            products().updateProducts(dome.id, {
+              images: urls.map((url) => ({ url })),
+              thumbnail: A,
+            });
+          const photos = async () => {
+            const p = await products().retrieveProduct(dome.id, { relations: ["images"] });
+            return [
+              p.title,
+              ...p.images.sort((x, y) => (x.rank ?? 0) - (y.rank ?? 0)).map((i) => i.url),
+            ];
+          };
+          const fileWith = (...urls: string[]) =>
+            domeRows({
+              "Product Title": "Dome 2",
+              "Product Thumbnail": A,
+              ...Object.fromEntries(urls.map((url, i) => [`Product Image ${i + 1} Url`, url])),
+            });
+          const notices = async () =>
+            (
+              await getContainer()
+                .resolve(Modules.NOTIFICATION)
+                .listNotifications({ channel: "feed" } as never)
+            )
+              .map((n) => String((n.data as { description?: string }).description))
+              .filter((text) => /^The photos of \d+ product/.test(text));
+          /** Uploads the file, runs `meanwhile`, and imports it. */
+          const importAfter = async (rows: Cells[], meanwhile: () => Promise<unknown>) => {
+            const { data } = await upload(rows, route);
+            await meanwhile();
+            expect((await confirm(data.transaction_id, route)).status).toBe(202);
+            await ended(data.transaction_id);
+          };
+
+          beforeEach(() => setPhotos(A));
+
+          it("the file has the photos of the upload: the new one stays", async () => {
+            await importAfter(fileWith(A), () => setPhotos(A, C));
+            expect(await photos()).toEqual(["Dome 2", A, C]);
+            expect(await notices()).toEqual([]);
+          });
+
+          it("the file changes the photos, and nobody else did: imported, and the version moves", async () => {
+            const before = (await products().retrieveProduct(dome.id)).updated_at;
+            await importAfter(fileWith(A, B), async () => {});
+            expect(await photos()).toEqual(["Dome 2", A, B]);
+            const { updated_at } = await products().retrieveProduct(dome.id);
+            expect(new Date(updated_at).getTime()).toBeGreaterThan(new Date(before).getTime());
+            expect(await notices()).toEqual([]);
+          });
+
+          it("both changed them: the shop's stay, the rest is imported, and staff are told", async () => {
+            await importAfter(fileWith(A, B), () => setPhotos(A, C));
+            await noticed();
+            expect(await photos()).toEqual(["Dome 2", A, C]);
+            expect(await notices()).toEqual([
+              expect.stringMatching(
+                /^The photos of 1 product.* was imported\. Check.* if needed\.\n1টি পণ্যের .*\nProducts \/ পণ্য: Dome 2$/,
+              ),
+            ]);
+          });
+
+          it("three products get the same new library photo (issue 2489)", async () => {
+            const shared =
+              "https://cdn.example.test/media-11111111-2222-4333-8444-555555555555.png";
+            await getContainer()
+              .resolve<MediaModuleService>(MEDIA_MODULE)
+              .createMediaItems({ url: shared, filename: "sizes.png", mime_type: "image/png" });
+            const made = [];
+            for (const n of [1, 2, 3]) {
+              made.push(
+                await make({
+                  title: `Box ${n}`,
+                  handle: `box-${n}`,
+                  status: "published",
+                  sales_channels: [{ id: website.id }],
+                  options: [{ title: "Size", values: ["A"] }],
+                  variants: [
+                    {
+                      title: "A",
+                      sku: `BOX-${n}`,
+                      manage_inventory: false,
+                      options: { Size: "A" },
+                      prices: [{ currency_code: "bdt", amount: 5000 }],
+                    },
+                  ],
+                }),
+              );
+            }
+            const { data } = await upload(
+              made.map((p, i) => ({
+                "Product Id": p.id,
+                "Product Handle": `box-${i + 1}`,
+                "Product Title": `Box ${i + 1}`,
+                "Variant Id": p.variants[0]!.id,
+                "Variant Title": "A",
+                "Variant Sku": `BOX-${i + 1}`,
+                "Variant Price BDT": 5000,
+                "Product Image 1 Url": shared,
+              })),
+              route,
+            );
+            const from = Date.now();
+            expect((await confirm(data.transaction_id, route)).status).toBe(202);
+            await ended(data.transaction_id);
+            const took = Date.now() - from;
+            const found = await products().listProducts(
+              { id: made.map((p) => p.id) },
+              { relations: ["images"] },
+            );
+            expect(found.map((p) => p.images.map((i) => i.url))).toEqual([
+              [shared],
+              [shared],
+              [shared],
+            ]);
+            expect(await notices()).toEqual([]);
+            // A lock that is waited for costs 3 seconds.
+            expect(took).toBeLessThan(3000);
+          });
+
+          /** Imports the file while somebody else holds `key`. */
+          const importWhile = async (key: string, rows: Cells[]) => {
+            const { data } = await upload(rows, route);
+            await getContainer()
+              .resolve(Modules.LOCKING)
+              .execute(key, async () => {
+                expect((await confirm(data.transaction_id, route)).status).toBe(202);
+                await ended(data.transaction_id);
+              });
+          };
+          /** The older route's run counts as ended a moment before the notice is written. */
+          const noticed = () => wait(async () => (await notices()).length > 0);
+          /** A file in the library, with the name that an upload gets. */
+          const inLibrary = async (n: number) => {
+            const name = `media-${n}1111111-2222-4333-8444-555555555555`;
+            const url = `https://cdn.example.test/${name}.png`;
+            const media = getContainer().resolve<MediaModuleService>(MEDIA_MODULE);
+            const item = await media.createMediaItems({
+              url,
+              filename: "x.png",
+              mime_type: "image/png",
+            });
+            return { name, url, remove: () => media.deleteMediaItems(item.id) };
+          };
+
+          it("a file is busy: only the products with it keep their photos", async () => {
+            const { name, url } = await inLibrary(1);
+            await importWhile(`media-file:${name}`, fileWith(A, url));
+            await noticed();
+            expect(await photos()).toEqual(["Dome 2", A]);
+            expect(await notices()).toHaveLength(1);
+          });
+
+          it("a file is busy: only the new products with it are made without photos", async () => {
+            const { name, url } = await inLibrary(1);
+            await importWhile(`media-file:${name}`, [
+              newRow("with", { "Product Image 1 Url": url, "Product Thumbnail": url }),
+              newRow("without", { "Product Image 1 Url": C }),
+            ]);
+            await noticed();
+            const made = await products().listProducts(
+              { handle: ["with", "without"] },
+              { relations: ["images"], order: { handle: "ASC" } },
+            );
+            expect(made.map((p) => [p.thumbnail, p.images.map((i) => i.url)])).toEqual([
+              [null, []],
+              [C, [C]],
+            ]);
+            expect(await notices()).toEqual([
+              expect.stringMatching(
+                /^The photos of 1 product.*imported\. If one of these products is new, it was made without photos\. Check.*\n.*হয়েছে। এর মধ্যে কোনো পণ্য নতুন হলে সেটি ছবি ছাড়া তৈরি হয়েছে। এই.*\nProducts \/ পণ্য: New with$/,
+              ),
+            ]);
+          });
+
+          it("a busy file that the product has already stops nothing", async () => {
+            const { name, url } = await inLibrary(1);
+            await setPhotos(A, url);
+            await importWhile(`media-file:${name}`, fileWith(A, url, B));
+            expect(await photos()).toEqual(["Dome 2", A, url, B]);
+            expect(await notices()).toEqual([]);
+          });
+
+          it("a new product whose photo was deleted after the upload is made without photos", async () => {
+            const [gone, kept] = [await inLibrary(1), await inLibrary(2)];
+            await importAfter(
+              [
+                newRow("broken", {
+                  "Product Thumbnail": gone.url,
+                  "Product Image 1 Url": kept.url,
+                  "Product Image 2 Url": gone.url,
+                }),
+                newRow("whole", { "Product Image 1 Url": kept.url }),
+              ],
+              gone.remove,
+            );
+            await noticed();
+            const made = await products().listProducts(
+              { handle: ["broken", "whole"] },
+              { relations: ["images"], order: { handle: "ASC" } },
+            );
+            expect(made.map((p) => p.images.map((i) => i.url))).toEqual([[], [kept.url]]);
+            expect(made[0]!.thumbnail).toBeNull();
+            expect(await notices()).toEqual([
+              expect.stringMatching(/^The photos of 1 product.*\n.*\nProducts \/ পণ্য: New broken$/),
+            ]);
+          });
+
+          it("one product is busy: only its photos are left out", async () => {
+            await importWhile(`product-photos:${dome.id}`, fileWith(A, B));
+            await noticed();
+            expect(await photos()).toEqual(["Dome 2", A]);
+            expect(await notices()).toHaveLength(1);
+          });
+
+          it("a photo that staff add while the import writes is not lost", async () => {
+            const { data } = await upload(fileWith(A, B), route);
+            const [, added] = await beforePhotoWrite(
+              getContainer(),
+              async () => {
+                expect((await confirm(data.transaction_id, route)).status).toBe(202);
+                await ended(data.transaction_id);
+              },
+              (): Promise<{ status: number; data: { message?: string } }> =>
+                admin(`/admin/products/${dome.id}`, { images: [{ url: A }, { url: C }] }),
+            );
+            expect([added.status, added.data.message]).toEqual([409, PHOTOS_BUSY_MESSAGE]);
+            expect(await photos()).toEqual(["Dome 2", A, B]);
+          });
+        },
+      );
 
       it("a variant without a price stays without one; bulk and sale prices do not count", async () => {
         const quote = await make({

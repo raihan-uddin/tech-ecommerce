@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import type { MedusaContainer } from "@medusajs/framework/types";
+import type { IFileModuleService, MedusaContainer } from "@medusajs/framework/types";
 import { CSVNormalizer, MedusaError, Modules } from "@medusajs/framework/utils";
 import {
   importProductsAsChunksWorkflowId,
@@ -16,6 +16,7 @@ import {
   type FileProducts,
   type FileRows,
 } from "../../lib/product-import-check";
+import { notifyPhotosLeft, withImportPhotos } from "../../lib/product-import-photos";
 import {
   IMPORT_REFUSED,
   IMPORT_RUNNING,
@@ -233,8 +234,19 @@ async function productsOf(
   return {
     create: parts.flatMap((p: FileProducts) => p.create),
     update: parts.flatMap((p: FileProducts) => p.update),
+    photos: Object.assign({}, ...parts.map((p: FileProducts) => p.photos)),
   };
 }
+
+/** The file with the products that Medusa's writing step reads. */
+const storeProducts = async (files: IFileModuleService, products: FileProducts) =>
+  (
+    await files.createFiles({
+      filename: "product-import.json",
+      content: JSON.stringify(products),
+      mimeType: "application/json",
+    })
+  ).id;
 
 const LOCK = "product-csv-import";
 /** Longer than any import; it only counts when the server stops in the middle of one. */
@@ -278,12 +290,7 @@ for (const { workflowId, readStepId, writeStepId, readsText } of IMPORTS) {
       await fillImportIds(args.container, products);
       refusal = await checkProductImport(args.container, products, rows);
       if (!refusal && "chunks" in output) {
-        const checked = await files.createFiles({
-          filename: "product-import.json",
-          content: JSON.stringify(products),
-          mimeType: "application/json",
-        });
-        output.chunks = [{ ...output.chunks[0], id: checked.id }];
+        output.chunks = [{ ...output.chunks[0], id: await storeProducts(files, products) }];
       }
     } finally {
       // Medusa's own part: replaced by the one above, or refused.
@@ -299,7 +306,23 @@ for (const { workflowId, readStepId, writeStepId, readsText } of IMPORTS) {
   const writeProducts = write.invoke;
   write.invoke = async (args: Args) => {
     try {
-      return await writeProducts(args);
+      // The step takes its input from what the reading step returned.
+      const was = args.invoke?.[readStepId] as { output: { output: Chunks | FileProducts } };
+      const file = was.output.output;
+      const products = await productsOf(args.container, file);
+      let res: unknown;
+      const left = await withImportPhotos(args.container, products, async () => {
+        let output: Chunks | FileProducts = products;
+        if ("chunks" in file) {
+          const files = args.container.resolve(Modules.FILE);
+          output = { chunks: [{ id: await storeProducts(files, products) }] };
+          await files.deleteFiles(file.chunks.map((c) => c.id));
+        }
+        const now = { ...was, output: { ...was.output, output } };
+        res = await writeProducts({ ...args, invoke: { ...args.invoke, [readStepId]: now } });
+      });
+      await notifyPhotosLeft(args.container, left);
+      return res;
     } finally {
       await args.container
         .resolve(Modules.LOCKING)
