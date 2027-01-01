@@ -879,6 +879,38 @@ export const BANGLA = {
   copyEnglishHelp: "Fills the empty name and description with the English text, to translate.",
 } as const;
 
+// --- Fallback links to the old admin (issue 384) ---
+/** Places with no screen here yet open the Medusa admin, which stays at admin.<domain> meanwhile. */
+export const OLD_ADMIN = {
+  /** ⌘K shows it beside the place's name. */
+  section: "Old admin",
+  /** The rail's tooltip and screen-reader text. */
+  railNote: "Opens the old admin in a new tab",
+  srNote: " (opens the old admin in a new tab)",
+  title: "In the old admin for now",
+  laterTitle: "Comes later",
+  note: (place: string) =>
+    `${place} is not in the new admin yet. Until it is, use the old admin: it opens in a new tab, and this one stays open.`,
+  open: (place: string) => `Open ${place} in the old admin`,
+  noHost: (place: string) =>
+    `${place} is not in the new admin yet. Use the old admin for it until then.`,
+  later: (place: string) =>
+    `${place} comes in a later step of the new admin. The old admin has no page for it, so there is nothing to do here yet.`,
+  siteEditor:
+    "Pages, banners and blog posts are edited in the site editor. It opens in a new tab, and this one stays open.",
+  openSiteEditor: "Open the site editor",
+  back: "Back to Home",
+} as const;
+
+/** An address with no page (issue 384). */
+export const NOT_FOUND = {
+  title: "Page not found",
+  heading: "Nothing at this address",
+  body: "The link may be old or mistyped. Use the menu, search with Ctrl K or ⌘K, or go back to Home.",
+  home: "Back to Home",
+  products: "Open products",
+} as const;
+
 // --- Product screen: activity card (issue 2364) ---
 export const ACTIVITY = {
   title: "Activity",

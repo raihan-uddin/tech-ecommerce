@@ -19,7 +19,7 @@ import {
 } from "@technova/ui/icons";
 import { usePathname } from "next/navigation";
 import { useState, type ComponentType } from "react";
-import { SHELL } from "../lib/messages.ts";
+import { OLD_ADMIN, SHELL } from "../lib/messages.ts";
 import { currentItem, type RailItem } from "../lib/nav.ts";
 
 export const ICONS: Record<string, ComponentType<IconProps>> = {
@@ -45,6 +45,7 @@ function RailLink({ item, current, wide }: { item: RailItem; current: boolean; w
       aria-current={current ? "page" : undefined}
       target={item.external ? "_blank" : undefined}
       rel={item.external ? "noreferrer" : undefined}
+      title={item.oldAdmin ? OLD_ADMIN.railNote : undefined}
       className={cx(
         "flex items-center rounded-tile transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
         wide
@@ -58,7 +59,15 @@ function RailLink({ item, current, wide }: { item: RailItem; current: boolean; w
       <Icon size={20} />
       <span>
         {item.label}
-        {item.external ? <span className="sr-only">{SHELL.newTab}</span> : null}
+        {/* A place still done in the old admin: a small arrow says the link leaves (issue 384). */}
+        {item.oldAdmin ? (
+          <span aria-hidden className="ml-0.5 text-fg-inverse-subtle">
+            ↗
+          </span>
+        ) : null}
+        {item.external ? (
+          <span className="sr-only">{item.oldAdmin ? OLD_ADMIN.srNote : SHELL.newTab}</span>
+        ) : null}
       </span>
     </a>
   );
