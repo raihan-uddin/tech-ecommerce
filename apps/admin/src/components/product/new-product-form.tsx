@@ -2,7 +2,7 @@
 
 import { Alert, formatNumber, Modal, Radio, cx } from "@technova/ui";
 import { charCount } from "@technova/clients/content-rules";
-import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
@@ -24,7 +24,15 @@ import {
   type NewProductErrors,
 } from "../../lib/new-product.ts";
 import { MAX_PRICE } from "../../lib/price.ts";
-import { categoryOptions, DESCRIPTION_MAX, NAME_MAX, type Category } from "../../lib/product.ts";
+import {
+  categoryOptions,
+  DESCRIPTION_MAX,
+  firstWord,
+  NAME_MAX,
+  type Category,
+} from "../../lib/product.ts";
+import { brandListPath } from "../../lib/products-list.ts";
+import { useBrandSearch } from "../products/brand-filter.tsx";
 import { ErrorState, LoadingState } from "../screen-state.tsx";
 import {
   Card,
@@ -39,10 +47,8 @@ import { AlreadyInShop } from "./already-in-shop.tsx";
 import { useLeaveWarning } from "./use-leave-warning.ts";
 
 const T = NEW_PRODUCT;
-const BRANDS = "/admin/brands?limit=200";
 const CATEGORIES = "/admin/product-categories?fields=id,name,parent_category_id&limit=1000";
 const BACK = "/catalogue";
-const BRANDS_KEY = ["brands", "all"];
 const CATEGORIES_KEY = ["categories"];
 /** The products list's keys for the same lists (its filters): refreshed after an add. */
 const LIST_KEYS = [["brands"], ["product-categories"]];
@@ -85,23 +91,23 @@ export function NewProductForm() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const formId = useId();
-  const [brands, categories] = useQueries({
-    queries: [
-      {
-        queryKey: BRANDS_KEY,
-        queryFn: () => adminFetch<{ brands: Brand[] }>(BRANDS),
-        refetchOnWindowFocus: false,
-        refetchOnReconnect: false,
-      },
-      {
-        queryKey: CATEGORIES_KEY,
-        queryFn: () => adminFetch<{ product_categories: Category[] }>(CATEGORIES),
-        refetchOnWindowFocus: false,
-        refetchOnReconnect: false,
-      },
-    ],
+  const categories = useQuery({
+    queryKey: CATEGORIES_KEY,
+    queryFn: () => adminFetch<{ product_categories: Category[] }>(CATEGORIES),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const [form, setForm] = useState<NewProduct>(EMPTY);
+  // The brands are searched on the server as staff type (issue 2339), as on the lists.
+  const brandSearch = useBrandSearch(form.brandId);
+  // Suggested: the brands named in the name. Most names start with the brand ("Acme Vision Dome
+  // …"), so the server is asked for that word, as the product's Brand card does.
+  const lead = firstWord(form.title);
+  const named = useQuery({
+    queryKey: ["brands", lead],
+    queryFn: () => adminFetch<{ brands: Brand[]; count: number }>(brandListPath(lead)),
+    enabled: lead !== "",
+  });
   const [errors, setErrors] = useState<NewProductErrors>({});
   const [unfinished, setUnfinished] = useState<Unfinished | null>(null);
   // "Already in the shop?" searches for the name or SKU typed last (issue 2368).
@@ -119,13 +125,18 @@ export function NewProductForm() {
   }, [categories.data]);
   // A brand is live at once: it is added only after "Add the brand …?" (a typo + Enter is not).
   const [newBrand, setNewBrand] = useState<string | null>(null);
-  const brandList = useMemo(
-    () =>
-      [...(brands.data?.brands ?? [])]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((b) => ({ value: b.id, label: b.name })),
-    [brands.data],
+  const suggestedBrands = useMemo(
+    () => brandsNamedIn(form.title, named.data?.brands ?? []),
+    [form.title, named.data],
   );
+  // What was found for the typed text, and the suggested brands, so the picker can name them.
+  const brandList = useMemo(() => {
+    const seen = new Set(brandSearch.options.map((o) => o.value));
+    const extra = (named.data?.brands ?? [])
+      .filter((b) => suggestedBrands.includes(b.id) && !seen.has(b.id))
+      .map((b) => ({ value: b.id, label: b.name }));
+    return [...brandSearch.options, ...extra];
+  }, [brandSearch.options, named.data, suggestedBrands]);
 
   const create = useMutation({
     mutationFn: async (sent: NewProduct) => {
@@ -177,10 +188,9 @@ export function NewProductForm() {
     mutationFn: (name: string) =>
       adminFetch<{ brand: Brand }>("/admin/brands", { method: "POST", body: { name } }),
     onSuccess: ({ brand }) => {
-      queryClient.setQueryData<{ brands: Brand[] }>(BRANDS_KEY, (old) => ({
-        brands: [...(old?.brands ?? []), brand],
-      }));
-      void queryClient.invalidateQueries({ queryKey: LIST_KEYS[0], exact: true });
+      // Named at once in the picker; every brand search is read again.
+      queryClient.setQueryData(["brand", brand.id], { brand });
+      void queryClient.invalidateQueries({ queryKey: LIST_KEYS[0] });
       change("brandId", brand.id);
       toast({ variant: "success", tone: "dark", message: T.brandCreated(brand.name) });
     },
@@ -259,7 +269,7 @@ export function NewProductForm() {
     create.mutate(form);
   }
 
-  if (brands.isPending || categories.isPending) {
+  if (categories.isPending) {
     return (
       <Page>
         <LoadingState />
@@ -267,16 +277,13 @@ export function NewProductForm() {
     );
   }
   // Only without a list at all: a later read that fails keeps the list, and the form as typed.
-  if (brands.isLoadingError || categories.isLoadingError) {
-    const error = brands.error ?? categories.error;
+  if (categories.isLoadingError) {
+    const error = categories.error;
     return (
       <Page>
         <ErrorState
           state={error instanceof ApiError ? error.state : "error"}
-          onRetry={() => {
-            void brands.refetch();
-            void categories.refetch();
-          }}
+          onRetry={() => void categories.refetch()}
         />
       </Page>
     );
@@ -397,13 +404,14 @@ export function NewProductForm() {
                   options={brandList}
                   value={form.brandId || null}
                   onChange={(id) => change("brandId", id ?? "")}
-                  suggested={brandsNamedIn(form.title, brands.data.brands)}
+                  suggested={suggestedBrands}
                   recentKey="new-product-brand"
                   // Locked while adding: a late answer must not replace a newer choice.
                   disabled={addBrand.isPending}
                   onCreate={(name) => setNewBrand(name)}
                   notAdded={addBrand.isError ? addBrand.variables : null}
                   onQuery={(q) => {
+                    brandSearch.setTyped(q);
                     if (addBrand.isError && q !== addBrand.variables) addBrand.reset();
                   }}
                   error={addBrand.isError ? addFailure(addBrand.error) : undefined}

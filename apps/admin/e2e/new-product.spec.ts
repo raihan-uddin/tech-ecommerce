@@ -458,6 +458,25 @@ test("pickers suggest the brand and category named in the name", async ({ page }
   await shot(page, "new-product-suggest-1440");
 });
 
+test("the brand picker searches every brand on the server and still suggests (issue 2339)", async ({
+  page,
+}) => {
+  // 60 brands before the seeded ones: Bolt Networks is not on the first page of brands.
+  await fakePost("/fake/brands", { fillers: 60 });
+  await signIn(page);
+  await page.goto("/catalogue/products/new");
+  // A brand named in the name is suggested even when it is past the first page.
+  await page.getByLabel("Name").fill("Clearview Recorder 8");
+  const brand = page.getByRole("combobox", { name: "Brand" });
+  await brand.focus();
+  await expect(page.getByRole("option").first()).toHaveText("Clearview");
+  await expect(page.getByRole("option", { name: /^Bolt Networks/ })).toHaveCount(0);
+  // Typing asks the server: a brand past the first page is found and chosen.
+  await brand.fill("bolt");
+  await page.getByRole("option", { name: /^Bolt Networks/ }).click();
+  await expect(brand).toHaveValue("Bolt Networks");
+});
+
 test("a missing brand and category are added from their pickers and used", async ({ page }) => {
   await signIn(page);
   await page.goto("/catalogue/products/new");
