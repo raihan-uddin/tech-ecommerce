@@ -104,3 +104,52 @@ export function pricingChanged(shown: Pricing, now: Pricing): boolean {
   ] as const;
   return keys.some((k) => (shown[k] ?? null) !== (now[k] ?? null));
 }
+
+/**
+ * What customers pay after a shop-price save: the region price stays unless the save removes it
+ * (as the server reads it, `lib/shop-price.ts`).
+ */
+export const paidAfterSave = (region: number | null, removeRegion: boolean, amount: number) =>
+  (removeRegion ? null : region) ?? amount;
+
+/**
+ * The server refuses a save that changes what customers pay and leaves the card price outside
+ * 1–1.5 × it, unless the save brings a card price that fits or removes it (issue 2350,
+ * `assertCardForSave`). True when such a save needs a card price with it.
+ */
+export const cardNeeded = (card: number | null, paidNow: number | null, willPay: number) =>
+  card !== null && willPay !== paidNow && cardRefused(card, willPay);
+
+/**
+ * A card price to go with a new price customers pay (owner, 1 Jan 2027): the same markup over the
+ * price customers pay now, within the limits, in whole taka; without a price now, the card price
+ * itself within the limits. Copied from the Medusa admin's Price box (`suggestCard` in
+ * apps/backend/src/admin/lib/product-price.ts, PR #2361): this app cannot import backend code.
+ */
+export function suggestCard(card: number, paidNow: number | null, willPay: number): number {
+  const { min, max } = cardLimits(willPay);
+  const kept = paidNow ? Math.round((card / paidNow) * willPay) : card;
+  return Math.min(max, Math.max(min, kept));
+}
+
+/** The card price staff chose with a new price: typed (null: the suggestion), or removed. */
+export type CardChoice = { text: string | null; remove: boolean };
+export const NO_CARD_CHOICE: CardChoice = { text: null, remove: false };
+
+/**
+ * The `card_amount` a save sends with a new price customers pay: left out (undefined) when the
+ * card price still fits, null to remove it, the chosen card price, or "invalid" when the typed one
+ * is not whole taka within the limits (the save waits until it is).
+ */
+export function cardForSave(
+  pricing: Pick<Pricing, "card_amount" | "amount">,
+  willPay: number,
+  choice: CardChoice,
+): number | null | undefined | "invalid" {
+  const card = pricing.card_amount;
+  if (card === null || !cardNeeded(card, pricing.amount, willPay)) return undefined;
+  if (choice.remove) return null;
+  const value =
+    choice.text === null ? suggestCard(card, pricing.amount, willPay) : parseTaka(choice.text);
+  return typeof value === "number" && !cardRefused(value, willPay) ? value : "invalid";
+}

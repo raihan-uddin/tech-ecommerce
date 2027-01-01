@@ -156,6 +156,7 @@ describe("toCartView", () => {
       count: 3,
       subtotal: 5600,
       discount: 0,
+      discounts: [],
       shipping: 60,
       total: 5660,
       items: [
@@ -243,6 +244,47 @@ describe("toCartView", () => {
     } as unknown as HttpTypes.StoreCart);
     expect(auto.discount).toBe(235);
     expect(auto).not.toHaveProperty("coupon");
+    expect(auto.discounts).toEqual([{ code: null, amount: 235 }]);
+  });
+
+  it("an automatic discount and a coupon each have their own line (issue 2045)", () => {
+    const view = toCartView({
+      id: "cart_6",
+      items: [
+        line({
+          original_total: 4700,
+          total: 3730,
+          adjustments: [
+            { code: "AUTO5", amount: 470 },
+            { code: "SAVE500", amount: 500 },
+          ],
+        } as unknown as Partial<HttpTypes.StoreCartLineItem>),
+      ],
+      item_total: 3730,
+      item_discount_total: 970,
+      total: 3730,
+      promotions: [
+        { id: "p_auto", code: "AUTO5", is_automatic: true },
+        { id: "p_1", code: "SAVE500", is_automatic: false },
+      ],
+    } as unknown as HttpTypes.StoreCart);
+    expect(view.discounts).toEqual([
+      { code: null, amount: 470 },
+      { code: "SAVE500", amount: 500 },
+    ]);
+  });
+
+  it("paisa on a cart: the lines as shown add up to its total (issue 2046)", () => {
+    const view = toCartView({
+      id: "cart_7",
+      items: [line({ original_total: 500, total: 437.5 })],
+      item_total: 437.5,
+      item_discount_total: 62.5,
+      total: 437.5,
+      promotions: [{ id: "p_1", code: "EIGHTH", is_automatic: false }],
+    } as unknown as HttpTypes.StoreCart);
+    // ৳500 - ৳62 = ৳438
+    expect(view.discounts).toEqual([{ code: "EIGHTH", amount: 62 }]);
   });
 
   it("an empty cart", () => {

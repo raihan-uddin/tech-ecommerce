@@ -72,7 +72,7 @@ const noAnswer = (err: unknown) =>
  * which gateway) and the coupon (issue 917: `item_discount_total`, the promotion's code).
  */
 export const ORDER_FIELDS =
-  "+customer_id,*payment_collections.payments,+item_discount_total,+promotions.code,+promotions.is_automatic";
+  "+customer_id,*payment_collections.payments,+item_discount_total,+promotions.id,+promotions.code,+promotions.is_automatic";
 
 /** The online gateway the order was paid through (#491), if any. */
 export const onlinePayment = (order: HttpTypes.StoreOrder): OnlinePaymentCode | undefined =>

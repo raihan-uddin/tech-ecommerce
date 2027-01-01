@@ -19,7 +19,7 @@ import { markSaved, type SavedMark, undoIfStillAsLeft } from "../../lib/undo-if-
 import { PRICING_EXTRAS_MODULE } from "../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../modules/pricing-extras/service";
 import { syncSearchStep } from "../search/sync-search-step";
-import { CARD_MAX_FACTOR } from "./update-variant-price-info";
+import { assertSaneCardAmount, CARD_MAX_FACTOR } from "./update-variant-price-info";
 
 // The shop price ("Price BDT") of one variant (issue 2311, `catalogue.edit` + `prices.edit`):
 // every other price of the variant stays (lib/shop-price.ts); "Price Bangladesh" goes only when
@@ -32,6 +32,11 @@ import { CARD_MAX_FACTOR } from "./update-variant-price-info";
 // before and after also saying `call_for_price`. A new price that customers pay must keep the
 // card price (when there is one) within 1–1.5 × it: refused, not cleared, because the card price
 // is shown to customers and staff typed it; clearing it unasked would lose it unnoticed.
+//
+// `card_amount` (owner decision, 1 Jan 2027: change both together) sets the card price in the
+// same save: a whole taka above 0 checked against the new price customers pay, or null to remove
+// it. Written with call for price in one step, before the price; the audit entry then also says
+// `card_amount` before → after.
 
 /** The highest shop price staff can save (a typo guard: ৳10 crore). */
 export const MAX_SHOP_PRICE = 100_000_000;
@@ -42,6 +47,8 @@ type Input = {
   remove_region: boolean;
   /** Switch call for price off in the same save (issue 2350); else refused while it is on. */
   call_for_price_off?: boolean;
+  /** The card price to save with it; null removes it; left out: the current one must still fit. */
+  card_amount?: number | null;
   actor: AuditActor;
 };
 
@@ -60,6 +67,20 @@ export function assertCardFitsNewPrice(card: number | null, before: number | nul
   );
 }
 
+/**
+ * The card check of a save: a card price sent with it must lie between the new price customers
+ * pay and 1.5 × it; without one, the current card price must still fit (`assertCardFitsNewPrice`).
+ */
+export function assertCardForSave(
+  sent: number | null | undefined,
+  current: number | null,
+  before: number | null,
+  after: number,
+) {
+  if (sent === undefined) return assertCardFitsNewPrice(current, before, after);
+  if (sent !== null) assertSaneCardAmount(sent, after);
+}
+
 type Row = { id: string; sku: string | null; prices?: VariantPrice[] };
 
 /** The audit's snapshot of a variant's prices, as the core-write audit takes it. */
@@ -71,7 +92,10 @@ const snapshot = (v: Row, prices: { amount: number | string; currency_code: stri
 
 const planStep = createStep(
   "plan-variant-shop-price",
-  async ({ variant_id, amount, remove_region, call_for_price_off }: Input, { container }) => {
+  async (
+    { variant_id, amount, remove_region, call_for_price_off, card_amount }: Input,
+    { container },
+  ) => {
     if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_SHOP_PRICE) {
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
@@ -98,47 +122,74 @@ const planStep = createStep(
     // What customers pay before and after: the region's price when there is one (lib/shop-price).
     const read = readShopPrice(variant.prices);
     const paid = (remove_region ? null : read.region) ?? amount;
-    assertCardFitsNewPrice(info?.card_amount ?? null, read.paid, paid);
+    assertCardForSave(card_amount, info?.card_amount ?? null, read.paid, paid);
     const prices = pricesToSave(variant.prices, amount, remove_region);
     return new StepResponse({
       prices,
-      switch_off: switchOff,
+      // The price info row changes: call for price goes off, or a card price was sent.
+      write_info: switchOff || card_amount !== undefined,
       before: snapshot(variant, variant.prices ?? []),
       after: snapshot(variant, prices),
     });
   },
 );
 
-type Switched = { switched: boolean };
+type InfoInput = { variant_id: string; card_amount?: number | null; actor: AuditActor };
+/** What the step changed, for the audit entry. */
+type InfoDone = {
+  switched: boolean;
+  card: { before: number | null; after: number | null } | null;
+};
 type Undo = SavedMark & {
   variant_id: string;
   actor: string | null;
-  previous: { call_for_price: boolean; price_updated_at: Date | null };
+  /** The columns to put back; null: this save created the row, which is deleted. */
+  previous: {
+    call_for_price: boolean;
+    card_amount: number | null;
+    price_updated_at: Date | null;
+  } | null;
 };
 
 /**
- * Call for price off, before the price is saved; undone if a later step fails. Answers whether
- * it switched it (somebody may have switched it off since the plan), for the audit entry.
+ * Call for price off and, when sent, the card price, before the price is saved; undone if a later
+ * step fails. Answers what it changed (somebody may have switched call for price off since the
+ * plan), for the audit entry.
  */
-const switchOffStep = createStep(
-  "switch-off-call-for-price",
-  async ({ variant_id, actor }: { variant_id: string; actor: AuditActor }, { container }) => {
+const priceInfoStep = createStep(
+  "set-variant-price-info-with-price",
+  async ({ variant_id, card_amount, actor }: InfoInput, { container }) => {
     const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
     const [current] = await pricing.listVariantPriceInfos({ variant_id });
-    if (!current?.call_for_price)
-      return new StepResponse<Switched, Undo | null>({ switched: false }, null);
-    const saved = await pricing.updateVariantPriceInfos({
-      id: current.id,
+    const switched = !!current?.call_for_price;
+    const cardSent = card_amount !== undefined;
+    if (!switched && !cardSent) {
+      return new StepResponse<InfoDone, Undo | null>({ switched: false, card: null }, null);
+    }
+    const next = {
       call_for_price: false,
+      ...(cardSent ? { card_amount } : {}),
       price_updated_at: new Date(),
-    });
+    };
+    const saved = current
+      ? await pricing.updateVariantPriceInfos({ id: current.id, ...next })
+      : await pricing.createVariantPriceInfos({ variant_id, ...next });
     const undo: Undo = {
       variant_id,
       actor: actor.user_id,
-      previous: { call_for_price: true, price_updated_at: current.price_updated_at },
+      previous: current
+        ? {
+            call_for_price: current.call_for_price,
+            card_amount: current.card_amount,
+            price_updated_at: current.price_updated_at,
+          }
+        : null,
       ...(await markSaved(container, "variant_price_info", "id", saved.id, saved.updated_at))!,
     };
-    return new StepResponse<Switched, Undo | null>({ switched: true }, undo);
+    const card = cardSent
+      ? { before: current?.card_amount ?? null, after: card_amount ?? null }
+      : null;
+    return new StepResponse<InfoDone, Undo | null>({ switched, card }, undo);
   },
   async (undo, { container }) => {
     if (!undo) return;
@@ -148,7 +199,7 @@ const switchOffStep = createStep(
       id: undo.id,
       left_at: undo.left_at,
       restore: undo.previous,
-      what: `call for price of variant ${undo.variant_id} by ${undo.actor ?? "system"}`,
+      what: `the card price and call for price of variant ${undo.variant_id} by ${undo.actor ?? "system"}`,
     });
   },
 );
@@ -157,10 +208,11 @@ export const setVariantShopPriceWorkflow = createWorkflow(
   "set-variant-shop-price",
   (input: Input) => {
     const plan = planStep(input);
-    const switchedOff = when({ plan }, ({ plan }) => plan.switch_off).then(() =>
-      switchOffStep(
+    const info = when({ plan }, ({ plan }) => plan.write_info).then(() =>
+      priceInfoStep(
         transform({ input }, ({ input }) => ({
           variant_id: input.variant_id,
+          ...(input.card_amount === undefined ? {} : { card_amount: input.card_amount }),
           actor: input.actor,
         })),
       ),
@@ -172,16 +224,25 @@ export const setVariantShopPriceWorkflow = createWorkflow(
       })),
     });
     recordAuditStep(
-      transform({ input, plan, switchedOff }, ({ input, plan, switchedOff }) => {
-        // `call_for_price` in the entry only when this save switched it off.
-        const switched = !!switchedOff?.switched;
+      transform({ input, plan, info }, ({ input, plan, info }) => {
+        // `call_for_price` only when this save switched it off; `card_amount` when it was sent.
+        const switched = !!info?.switched;
+        const card = info?.card ?? null;
         return {
           actor: input.actor,
           action: "price.update",
           entity_type: "product_variant",
           entity_id: input.variant_id,
-          before: switched ? { ...plan.before, call_for_price: true } : plan.before,
-          after: switched ? { ...plan.after, call_for_price: false } : plan.after,
+          before: {
+            ...plan.before,
+            ...(switched ? { call_for_price: true } : {}),
+            ...(card ? { card_amount: card.before } : {}),
+          },
+          after: {
+            ...plan.after,
+            ...(switched ? { call_for_price: false } : {}),
+            ...(card ? { card_amount: card.after } : {}),
+          },
         };
       }),
     );

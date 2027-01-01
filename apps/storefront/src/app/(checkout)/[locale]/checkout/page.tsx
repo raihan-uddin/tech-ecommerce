@@ -222,6 +222,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
             subtotal={cart.subtotal}
             discount={cart.discount}
             coupon={cart.coupon}
+            discounts={cart.discounts}
             delivery={inside || outside ? { inside, outside } : undefined}
             charged={
               cart.shippingOption && cart.shipping !== null
