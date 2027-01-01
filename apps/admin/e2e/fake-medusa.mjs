@@ -162,6 +162,8 @@ function freshValues() {
 let attrValues = freshValues();
 /** `/fake/door-product`: the product has a door value, so its door fields are listed. */
 let doorProduct = false;
+/** `/fake/door-category` (issue 2400): the product is in one of the client's door categories. */
+let doorCategory = false;
 
 function attributesAnswer() {
   const mayEditDoor = me.permissions.includes("builder.edit");
@@ -169,6 +171,7 @@ function attributesAnswer() {
   return {
     attributes,
     door_attributes: doorProduct || !mayEditDoor ? [] : DOOR,
+    door_product: doorProduct || doorCategory,
     read_only: doorProduct && !mayEditDoor ? DOOR.map((d) => d.id) : [],
     values: Object.entries(attrValues).map(([attribute_id, v]) => ({
       attribute_id,
@@ -1075,6 +1078,7 @@ const server = createServer(async (req, res) => {
     stock = freshStock();
     attrValues = freshValues();
     doorProduct = false;
+    doorCategory = false;
     uploads = 0;
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
@@ -1185,6 +1189,10 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/fake/prices/variant") {
     return send(res, 200, allVariants().find((v) => v.id === url.searchParams.get("id")) ?? null);
   }
+  if (req.method === "POST" && url.pathname === "/fake/door-category") {
+    doorCategory = true;
+    return send(res, 204);
+  }
   if (req.method === "POST" && url.pathname === "/fake/door-product") {
     doorProduct = true;
     attrValues.attr_door = { value_text: "lock" };
@@ -1198,6 +1206,13 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "POST" && url.pathname === "/fake/brand") {
     brand = { ...DEFAULT_BRAND, ...JSON.parse(raw) };
+    return send(res, 204);
+  }
+  // Someone else sets its categories: Medusa leaves `updated_at` as it was then.
+  if (req.method === "POST" && url.pathname === "/fake/product/categories") {
+    product.categories = CATEGORIES.filter((c) => JSON.parse(raw).ids.includes(c.id)).map(
+      ({ id, name }) => ({ id, name }),
+    );
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/brands") {
@@ -1636,6 +1651,7 @@ function freshPrices() {
   return {
     shop: 18500,
     region: null,
+    special: 0,
     card: 19425,
     cfp: false,
     cost: 16000,
@@ -1665,6 +1681,7 @@ function pricingView(id) {
     amount: paid,
     shop_amount: v.shop,
     region_amount: v.region,
+    special_prices: v.special,
     card_amount: v.card,
     call_for_price: v.cfp,
     price_updated_at: v.updated,
@@ -1721,6 +1738,7 @@ function pricesRoute(req, url, body, res) {
     if (cfp) {
       v.shop = null;
       v.region = null;
+      v.special = 0;
     }
     const cash = cfp ? null : (v.region ?? v.shop);
     if (card !== null && (cash === null || card < cash || card > cash * 1.5)) {

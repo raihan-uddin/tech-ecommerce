@@ -669,7 +669,7 @@ function CallForPriceDialogs({
       >
         <div className="flex flex-col gap-3">
           <p className="text-body text-fg-primary">
-            {T.cfp.onBody(p.amount === null ? null : formatPrice(p.amount))}
+            {T.cfp.onBody(p.amount === null ? null : formatPrice(p.amount), p.special_prices)}
           </p>
           {on.error ? (
             <SaveError

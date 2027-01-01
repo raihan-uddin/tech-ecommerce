@@ -2,6 +2,8 @@ import {
   NEEDS_COST_VIEW,
   PRICE_NOT_HERE,
   PRICE_TWICE,
+  PHOTOS_BUSY_MESSAGE,
+  PRODUCT_CHANGED_MESSAGE,
   PROMOTION_BUSY_MESSAGE,
   RESTRICTED_PRICES,
   RULED_PRICE,
@@ -349,6 +351,11 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/variant-price-lock.ts
   "Another save of these prices is still running. Try again in a moment.":
     "এই দামগুলোর আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  // src/lib/product-photo-lock.ts (issue 2480), product-stale-write.ts (issue 2482)
+  [PHOTOS_BUSY_MESSAGE]:
+    "কিছু সেভ হয়নি: এই পণ্যের ছবিতে আরেকটি পরিবর্তন এখনো চলছে। একটু পরে পেজটি আবার লোড করুন, তারপর আপনার পরিবর্তনটি আবার করুন।",
+  [PRODUCT_CHANGED_MESSAGE]:
+    "আপনি এডিট করার সময় পণ্যটি বদলে গেছে। পেজটি আবার লোড করে দেখুন। দরকার হলে আপনার বদলটি আবার করে সেভ করুন।",
   // src/lib/record-version.ts (issue 2429)
   [PROMOTION_BUSY_MESSAGE]: "এই প্রমোশনের আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
   "This promotion changed while you were editing. Load it again, check and save again.":
@@ -409,13 +416,28 @@ const SPECIAL_PRICE =
   /^Not saved\. This save would remove a special price, for example for a customer group or from a certain quantity, of: (.+)\. Change the normal price in the box "Price" on the product's page: the special price stays\. To remove a special price, see "Change a price" in the staff guide or ask our support\.$/;
 /**
  * Any refusal for the minimum margin, of a price with a rule (price list page, product save), of a
- * price named twice, or while another save of the promotion runs: shown longer, and in the chosen language (lib/margin-refusal.ts).
+ * price named twice, or while another save of the promotion or of the product's photos runs: shown longer, and in the chosen language (lib/margin-refusal.ts).
  */
 export const isMarginRefusal = (err: unknown) =>
   isBelowMargin(err) ||
   MARGIN_REFUSAL.test(errorMessage(err)) ||
   SPECIAL_PRICE.test(errorMessage(err)) ||
-  [NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE, PROMOTION_BUSY_MESSAGE].includes(errorMessage(err));
+  [NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE, PROMOTION_BUSY_MESSAGE, PHOTOS_BUSY_MESSAGE].includes(
+    errorMessage(err),
+  );
+
+/**
+ * Photos that changed since Medusa's own screen read them, null for anything else. Of Medusa's
+ * forms only those send the version of the product (issue 2482, patches/@medusajs__dashboard), so
+ * "this product changed" is about the photos there.
+ */
+export function photosNotSaved(err: unknown): Text | null {
+  if (errorMessage(err) !== PRODUCT_CHANGED_MESSAGE) return null;
+  return {
+    en: "Nothing was saved: this product's photos changed while this page was open. Load the page again and repeat your change. Did you choose new photos here? They disappear when you load the page again: choose them once more.",
+    bn: "কিছুই সেভ হয়নি: এই পেজ খোলা থাকার সময় পণ্যটির ছবি বদলে গেছে। পেজটি আবার লোড করে আপনার বদলটি আবার করুন। এখানে নতুন ছবি বেছে নিয়েছিলেন? পেজ আবার লোড করলে সেগুলো চলে যাবে, তাই আবার বেছে নিতে হবে।",
+  };
+}
 
 /** A save refused for the VAT values in it: Medusa's own forms show it in English only. */
 export const isTaxRefusal = (err: unknown) =>
@@ -424,7 +446,6 @@ export const isTaxRefusal = (err: unknown) =>
 /** The names as `namesOf` (src/lib/price-margin-guard.ts) lists them, "and 4 more" in বাংলা. */
 const namesBn = (names: string) => names.replace(/ and (\d+) more$/, " এবং আরও $1টি");
 
-/** Known server messages with a number or name in them (written as the server sends it). */
 /** "2400.5" → "৳2,400.50". Not ./money: the server's typecheck reads this file and cannot take that one. */
 const taka = (amount: string) =>
   `৳${Number(amount).toLocaleString("en-IN", {
@@ -432,6 +453,7 @@ const taka = (amount: string) =>
     maximumFractionDigits: 2,
   })}`;
 
+/** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   // lib/erase-refusals.ts
   [

@@ -54,10 +54,13 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   t("text-inverse", "brand-primary-dark", "header bar text"),
   t("text-inverse", "surface-dark", "footer text"),
   t("text-inverse", "surface-dark-2", "footer bottom row"),
-  t("text-inverse-muted", "brand-primary-dark", "header secondary text"),
-  t("text-muted", "brand-primary-dark", "header bar: account and cart second line"),
-  t("text-muted", "surface-dark", "footer links and secondary text"),
-  t("text-muted", "surface-dark-2", "footer service strip second line"),
+  t(
+    "text-inverse-muted",
+    "brand-primary-dark",
+    "header secondary text: account and cart second line (issue 2400)",
+  ),
+  t("text-inverse-subtle", "surface-dark", "footer links and secondary text (issue 1098)"),
+  t("text-inverse-subtle", "surface-dark-2", "footer service strip second line (issue 1098)"),
   t("text-inverse-muted", "surface-dark", "footer secondary text"),
   t("brand-highlight", "surface-dark", "dark toast Undo action (252:45158)"),
   ui("text-inverse-muted", "surface-dark", "dark toast close icon"),
@@ -110,17 +113,14 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
 
 /**
  * Tokens that carry Figma's exact value although it is below AA in some
- * pairs: token -> the Figma variable's value per appearance (the same in
- * every theme mode; the tests check them against the export). Figma wins
- * (owner, 4 Dec 2026), so a failure is advisory while the token still has
- * exactly this value. Any other value stays in the gate.
+ * pairs: token -> the Figma variable's value per appearance. A failure is
+ * advisory while the token still has exactly this value; any other value
+ * stays in the gate. Empty since the owner's decision of 1 Jan 2027 (issue
+ * 2400): muted text and the status colours now pass AA (semantic.ts), and
+ * Figma is to follow. Before that (4 Dec 2026) Figma won for `text-muted`,
+ * `status-success(-text)` and `status-danger-text`.
  */
-export const FIGMA_WINS: Readonly<Record<string, Record<Appearance, string>>> = {
-  "text-muted": { light: "#64748B", dark: "#94A3B8" },
-  "status-success": { light: "#16A34A", dark: "#16A34A" },
-  "status-success-text": { light: "#16A34A", dark: "#16A34A" },
-  "status-danger-text": { light: "#DC2626", dark: "#DC2626" },
-};
+export const FIGMA_WINS: Readonly<Record<string, Record<Appearance, string>>> = {};
 
 /**
  * Raw Figma values (no Figma variable) that win although below AA: token -> value, both

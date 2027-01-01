@@ -514,6 +514,8 @@ describe("optionName", () => {
     expect(optionName("payments", "mode", "sandbox")!.en).toBe(
       "Sandbox (test payments, no real money)",
     );
+    expect(optionName("payments", "refund_api", "off")!.en).toBe("Off (staff send it)");
+    expect(optionName("payments", "refund_api", "on")!.en).toBe("On (the shop sends it)");
     expect(optionName("couriers", "mode", "sandbox")!.en).toBe(
       "Sandbox (test bookings, no real parcels)",
     );

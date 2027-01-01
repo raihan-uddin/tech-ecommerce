@@ -55,6 +55,7 @@ function mount() {
           save: async () => {},
           send: async () => undefined as never,
           reload: async () => {},
+          refresh: async () => {},
           markDirty: () => {},
         }}
       >
