@@ -106,10 +106,13 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   // first save that stops part way goes on as the edit page of that list, the form as typed.
   const [origin, setOrigin] = useState<PriceList | null>(loaded?.list ?? null);
   // Someone else changed the list: nothing more is saved over it until it is loaded again.
-  const [held, setHeld] = useState(false);
+  // "before": found before this save wrote anything; "during": while this save was writing.
+  const [held, setHeld] = useState<"before" | "during" | null>(null);
   // What the last failed save sent, and the list it started from: a read after it (now or from
   // "Read it again") tells this page's own changes from someone else's.
   const pending = useRef<{ id: string; before: PriceList; sent: SentFields } | null>(null);
+  // A first save's "create" that got no answer: the list may have been made (issue 2429).
+  const lostCreate = useRef<{ title: string; since: number } | null>(null);
   const saved = server ? campaignOf(server.list) : null;
   const savedOverride = saved?.include_below_margin === true;
   const quantities = useMemo(
@@ -256,6 +259,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   // A field that is neither what the page knew nor what its save sent was changed by someone
   // else: the page holds (Load it again) rather than save over it.
   async function readAgain() {
+    if (lostCreate.current) return findMade(lostCreate.current);
     const last = pending.current;
     const id = last?.id ?? server?.list.id;
     if (!id) return;
@@ -264,21 +268,101 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
       pending.current = null;
       setUnknown(false);
       const before = last?.before ?? server?.list;
+      // The page shows the campaign as it is now, also when it holds.
+      setServer(fresh);
       if (before && foreignChanges(before, fresh.list, last?.sent ?? {}).length) {
-        setHeld(true);
+        setHeld("during");
         setFailure(null);
         return;
       }
+      if (last && landed(fresh)) await done(fresh.list.id);
+    } catch {
+      setUnknown(true);
+    }
+  }
+
+  /**
+   * Only the last answer was lost (issue 2429): the campaign read again is what the form asks for,
+   * so the save went through.
+   */
+  function landed(fresh: Loaded) {
+    const now = draftOfList(fresh.list, {
+      enabled: fresh.flash?.enabled ?? false,
+      quantities: (fresh.flash?.products ?? []).map((p) => p.quantity),
+    });
+    const included = campaignOf(fresh.list)?.include_below_margin === true;
+    return !isDirty(now, draft) && (!rights.owner || included === override);
+  }
+
+  /**
+   * After a "create" without an answer: the switched-off, empty list it may have made, found by its
+   * name and time, becomes this page's list, so a retry does not make a second one (issue 2429).
+   */
+  async function findMade(lost: { title: string; since: number }) {
+    try {
+      const { price_lists } = await adminFetch<{ price_lists: PriceList[] }>(
+        `/admin/price-lists?q=${encodeURIComponent(lost.title)}&limit=50`,
+      );
+      // The newest; ten minutes either side of this page's clock, as the server's may differ.
+      const time = (l: PriceList) => new Date(l.created_at ?? 0).getTime();
+      const made = [...price_lists]
+        .sort((a, b) => time(b) - time(a))
+        .find(
+          (l) =>
+            l.title === lost.title &&
+            l.type === "sale" &&
+            l.status === "draft" &&
+            !campaignOf(l) &&
+            Math.abs(time(l) - lost.since) < 600_000,
+        );
+      lostCreate.current = null;
+      setUnknown(false);
+      if (!made) return;
+      const fresh = await loadCampaign(made.id);
+      setCreatedId(made.id);
+      setOrigin(fresh.list);
       setServer(fresh);
     } catch {
       setUnknown(true);
     }
   }
 
+  /** Saved: the campaign as saved, from the server (a new one at its own address). */
+  async function done(id: string, warning?: string) {
+    toast(
+      warning
+        ? { variant: "warning", message: T.savedCapCheck }
+        : { variant: "success", message: T.saved },
+    );
+    setReason("");
+    setFailure(null);
+    await qc.invalidateQueries({ queryKey: ["sale-lists"] });
+    if (!loaded) router.replace(`/promotions/campaigns/${id}`);
+    else await qc.invalidateQueries({ queryKey: ["campaign", id] });
+  }
+
   function loadAgain() {
     const id = server?.list.id ?? createdId;
     if (!loaded && id) router.replace(`/promotions/campaigns/${id}`);
     else if (loaded) void qc.invalidateQueries({ queryKey: ["campaign", loaded.list.id] });
+  }
+
+  /** The first save's list. Without an answer it may still be made: looked for after the failure. */
+  async function createList() {
+    const body = { ...listBody(draft, false), type: "sale" };
+    const since = Date.now();
+    try {
+      return await adminFetch<{ price_list: PriceList }>("/admin/price-lists", {
+        method: "POST",
+        body,
+      });
+    } catch (err) {
+      // Refused (400–499 but a time-out): nothing was made.
+      const refused =
+        err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408;
+      if (!refused) lostCreate.current = { title: body.title, since };
+      throw err;
+    }
   }
 
   const save = useMutation({
@@ -326,10 +410,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
         for (const step of steps) {
           if (step === "create") {
             // Switched off and empty: nothing a shopper sees until the last step.
-            const made = await adminFetch<{ price_list: PriceList }>("/admin/price-lists", {
-              method: "POST",
-              body: { ...listBody(draft, false), type: "sale" },
-            });
+            const made = await createList();
             id = made.price_list.id;
             before = made.price_list;
             setCreatedId(id);
@@ -405,17 +486,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
       }
       return { id: id!, warning };
     },
-    onSuccess: async ({ id, warning }) => {
-      toast(
-        warning
-          ? { variant: "warning", message: T.savedCapCheck }
-          : { variant: "success", message: T.saved },
-      );
-      setReason("");
-      await qc.invalidateQueries({ queryKey: ["sale-lists"] });
-      if (!loaded) router.replace(`/promotions/campaigns/${id}`);
-      else await qc.invalidateQueries({ queryKey: ["campaign", id] });
-    },
+    onSuccess: ({ id, warning }) => done(id, warning),
     // The form stays as typed, on this page, with what went wrong.
     onError: async (
       err: Error & {
@@ -433,7 +504,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
         /No product/.test(err.detail ?? "");
       // Switched off by this save: its own alert says so, from the list as read again.
       if (err.stale) {
-        setHeld(true);
+        setHeld("before");
         setFailure(null);
         return;
       }
@@ -449,7 +520,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
                 : T.failed,
       );
       if (err.warning) toast({ variant: "warning", message: T.savedCapCheck });
-      if (err.sent) await readAgain();
+      if (err.sent || lostCreate.current) await readAgain();
     },
   });
 
@@ -463,6 +534,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
     else save.mutate();
   }
 
+  useMadeAddress(loaded === null ? (server?.list.id ?? null) : null);
   const state = unknown ? null : server ? runState(server.list, now) : null;
   const brandOptions = (brands.data?.brands ?? []).map((b) => ({ value: b.id, label: b.name }));
   const catOptions = categoryOptions(categories.data?.product_categories ?? []);
@@ -471,7 +543,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
     <main className="flex flex-col gap-4.5">
       <PageHeader
         back={{ href: "/promotions", label: T.back }}
-        title={loaded?.list.title ?? T.newTitle}
+        title={server?.list.title ?? T.newTitle}
         meta={
           state ? (
             <span className="inline-flex flex-wrap items-center gap-2">
@@ -488,7 +560,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             <button
               type="button"
               onClick={submit}
-              disabled={!dirty || save.isPending || waitsForPreview || unknown || held}
+              disabled={!dirty || save.isPending || waitsForPreview || unknown || held !== null}
               aria-busy={save.isPending || undefined}
               className={pillClass("primary")}
             >
@@ -516,7 +588,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
           role="alert"
           className="flex flex-wrap items-center gap-3 rounded-xl bg-status-danger-soft px-3.5 py-2.5 text-body-sm text-status-danger-text"
         >
-          <p>{T.stale}</p>
+          <p>{held === "during" ? T.staleDuring(server?.list.status !== "active") : T.stale}</p>
           <button type="button" className={pillClass("secondary")} onClick={loadAgain}>
             {T.loadAgain}
           </button>
@@ -753,6 +825,16 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
       </Modal>
     </main>
   );
+}
+
+/**
+ * A first save that stopped part way made a list: the address becomes that list's, so a reload
+ * or a shared link opens it (issue 2429). The page itself stays, with the form as typed.
+ */
+function useMadeAddress(id: string | null) {
+  useEffect(() => {
+    if (id) window.history.replaceState(null, "", `/promotions/campaigns/${id}`);
+  }, [id]);
 }
 
 function DateField({

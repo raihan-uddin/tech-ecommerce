@@ -19,6 +19,7 @@ type List = {
   starts_at: string | null;
   ends_at: string | null;
   updated_at: string;
+  created_at?: string;
   metadata: Record<string, unknown>;
 };
 let list: List;
@@ -36,6 +37,10 @@ const flags = {
   flashWarn: false,
   failOn: false,
   loseAnswer: false,
+  /** The create is made, its answer lost (issue 2429). */
+  loseCreate: false,
+  /** Switching on is saved, its answer lost (issue 2429). */
+  loseOn: false,
 };
 let v = 0;
 const bump = () => {
@@ -62,6 +67,10 @@ async function fakeFetch(path: string, init?: { method?: string; body?: unknown 
       },
     };
   }
+  if (clean === "/admin/price-lists" && method === "GET") {
+    const q = new URLSearchParams(path.split("?")[1]).get("q") ?? "";
+    return { price_lists: list.title.includes(q) ? [structuredClone(list)] : [] };
+  }
   if (clean === "/admin/price-lists" && method === "POST") {
     list = {
       ...list,
@@ -72,8 +81,13 @@ async function fakeFetch(path: string, init?: { method?: string; body?: unknown 
       starts_at: (body.starts_at as string | null) ?? null,
       ends_at: (body.ends_at as string | null) ?? null,
       metadata: {},
+      created_at: new Date().toISOString(),
     };
     bump();
+    if (flags.loseCreate) {
+      flags.loseCreate = false;
+      throw new ApiError(503);
+    }
     return { price_list: structuredClone(list) };
   }
   if (clean === `/admin/price-lists/${list.id}/campaign`) {
@@ -104,6 +118,10 @@ async function fakeFetch(path: string, init?: { method?: string; body?: unknown 
       if (flags.failOn && body.status === "active") throw new ApiError(500);
       Object.assign(list, body);
       bump();
+      if (flags.loseOn && body.status === "active") {
+        flags.loseOn = false;
+        throw new ApiError(503);
+      }
       if (flags.loseAnswer) {
         flags.loseAnswer = false;
         throw new ApiError(503);
@@ -173,6 +191,8 @@ beforeEach(() => {
     flashWarn: false,
     failOn: false,
     loseAnswer: false,
+    loseCreate: false,
+    loseOn: false,
   });
   list = {
     id: "plist_01JG3Z8Q4W5E6R7T8Y9W0V0001",
@@ -371,5 +391,53 @@ describe("a new campaign whose first save stops part way goes on as that list's 
     toggle("Switched on");
     await go2();
     await waitFor(() => expect(list.status).toBe("draft"));
+  });
+});
+
+describe("follow-ups after the re-review (issue 2429)", () => {
+  it("1: paused by this save, changed elsewhere meanwhile: says so, and shows it is off", async () => {
+    await loaded();
+    percent("10");
+    flags.failFill = true;
+    meanwhile = () => {
+      list.title = "Renamed elsewhere";
+      bump();
+    };
+    await go2();
+    await screen.findByText(/while your save ran/);
+    expect(screen.getByText(/switched off now/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing was saved/)).toBeNull();
+    expect(screen.getByText(/· Off/)).toBeInTheDocument();
+    expect(screen.queryByText(/· Running/)).toBeNull();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("2: a create without an answer, then a retry: one list, finished", async () => {
+    await newCampaign();
+    flags.loseCreate = true;
+    await go2();
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    const creates = calls.filter((c) => c.path === "/admin/price-lists");
+    expect(creates).toHaveLength(1);
+  });
+
+  it("3: after a part-way first save, the address and the title are the list's", async () => {
+    window.history.replaceState(null, "", "/promotions/campaigns/new");
+    await newCampaign();
+    flags.failFill = true;
+    await go2();
+    await waitFor(() => expect(window.location.pathname).toBe(`/promotions/campaigns/${list.id}`));
+    expect(screen.getByRole("heading", { level: 1, name: "New sale" })).toBeInTheDocument();
+  });
+
+  it("4: only the last answer lost: the campaign is saved, and the page says so", async () => {
+    await loaded();
+    percent("10");
+    flags.loseOn = true;
+    await go2();
+    await screen.findByText("Campaign saved");
+    expect(list.status).toBe("active");
+    expect(alerts().filter((a) => !/Campaign saved/.test(a.textContent ?? ""))).toEqual([]);
   });
 });
