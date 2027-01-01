@@ -284,7 +284,7 @@ async function tellOrdersJoined(scope: MedusaContainer, customerId: string) {
   } catch (err) {
     scope
       .resolve(ContainerRegistrationKeys.LOGGER)
-      .warn(`order join: email not sent: ${(err as Error).message}`);
+      .warn(`order join: email not sent: ${failureOf(err)}`);
   }
 }
 
