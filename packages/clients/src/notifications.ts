@@ -217,55 +217,91 @@ export const notificationsSettingsSchema = z.strictObject({
   review_request_since: z.string().max(40).optional(),
 });
 
-// A web address typed in a message: only the shop's own website. A mail or SMS app makes a link of
-// a bare "name.com" too, so that counts. Links in `{..._url}` are made by the server.
+// A web address typed in a message: only the shop's own website, and only written the plain way,
+// so that every mail and SMS app and every browser reads the same address. An app makes a link of a
+// bare "name.com" too, so that counts. Links in `{..._url}` are made by the server.
 
-const LABEL = "[\\p{L}\\p{M}\\p{N}_\\uE000\\uE001-]";
-/** `scheme://`, or words joined by dots that end like a domain, or four numbers (an IP address). */
+const LABEL = "(?:[\\p{L}\\p{M}\\p{N}-]|\\uE000[a-z_]+\\uE001)";
+/** A letter of another script than Bangla: "মো.রহিম" is a name, "shop.рф" an address. */
+const LETTER = "(?:(?!\\p{Script=Bengali})[\\p{L}\\p{M}])";
+/** A variable that can be a word; a number or a link cannot end a domain name. */
+const WORD_VARIABLE = "\\uE000(?!order_no|total|price|alert_price|[a-z_]*_url)[a-z_]+\\uE001";
+const ENDING =
+  `(?:xn--[a-z\\d-]+|${LETTER}{2,}(?![a-z\\d])|(?!\\p{Script=Latin})${LETTER}` +
+  `|(?:বাংলা|ভারত)(?![\\p{L}\\p{M}])|${WORD_VARIABLE})`;
+/** What may be an address: with a scheme, an email address, a domain name, or an IP address. */
 const ADDRESS = new RegExp(
-  `[a-z][a-z\\d+-]*://|(?<!${LABEL})(?:(?:${LABEL}+\\.)+(?:[a-z]{2,}|xn--[a-z\\d-]+|বাংলা)|(?:\\d{1,3}\\.){3}\\d{1,3})(?!${LABEL})`,
-  "giu",
+  "(?<scheme>(?<![a-z])(?:[a-z][a-z\\d+-]*:[/\\\\]{2}|https?:))" +
+    "|(?<email>(?<![\\p{L}\\p{M}\\p{N}._%+-])[a-z\\d._%+-]+@(?:[a-z\\d-]+\\.)+[a-z]{2,}(?![a-z\\d]))" +
+    `|(?<![\\p{L}\\p{M}\\p{N}\\uE001-])(?:(?:${LABEL}+\\.)+${ENDING}|(?:\\d{1,3}\\.){3}\\d{1,3}(?!\\d))`,
+  "iu",
 );
+/** Characters that show nothing. A joiner inside a Bangla word is normal spelling. */
+const INVISIBLE =
+  /[\p{Cf}\p{Cc}\p{Variation_Selector}\u115F\u1160\u3164\uFFA0]|\u034F|\u17B4|\u17B5/gu;
+const BANGLA_JOINER = /(?<=\p{Script=Bengali})[\u200C\u200D](?=\p{Script=Bengali})/gu;
 const END = /[\p{P}\p{S}]+$/u;
+/** The rest of a web address. It ends at the first other character, and the check goes on there. */
+const PATH = /^[/?#][a-z\d\-._~$&+=:@%/?#\uE000\uE001]*/i;
+/** Right after a domain name these make it another address. */
+const GOES_ON = /^(?:[@\\%_]|[.-]*\uE000|(?!\p{Script=Bengali})[\p{L}\p{M}\p{N}])/u;
+
+/** The first address in `word` that is not on `own`, or null. */
+function otherAddress(word: string, own: (host: string) => boolean): string | null {
+  for (let rest = word; ;) {
+    const match = ADDRESS.exec(rest);
+    if (!match) return null;
+    const { scheme, email } = match.groups!;
+    const refused = rest
+      .slice(match.index)
+      .replace(END, "")
+      .replace(/\uE000(.*?)\uE001/g, "{$1}");
+    let after = rest.slice(match.index + match[0].length);
+    if (email) {
+      if (/^(?:[/@\\%_\uE000]|[:?#][^\p{P}\p{S}])/u.test(after)) return refused;
+    } else {
+      let host = match[0];
+      if (scheme) {
+        if (!after.replace(END, "")) return null; // "https://" and no more
+        const name = scheme.endsWith("//") ? /^[a-z\d.-]*[a-z\d]/i.exec(after)?.[0] : undefined;
+        if (!/^https?:/i.test(scheme) || !name) return refused;
+        // A browser takes what stands before an "@" for a user's name.
+        if (/^[^/?#]*@/.test(after)) return refused;
+        host = name;
+        after = after.slice(name.length);
+      }
+      if (!/^[a-z\d.-]+$/i.test(host) || !URL.canParse(`https://${host}`)) return refused;
+      if (!own(new URL(`https://${host}`).hostname)) return refused;
+      after = after.replace(/^:\d+/, "");
+      if (GOES_ON.test(after)) return refused;
+      const path = PATH.exec(after)?.[0] ?? "";
+      // A second address in the path; one in the query is a value.
+      if (/:\/\/|:\\/.test(path.replace(/\?[^#]*/, ""))) return refused;
+      after = after.slice(path.length);
+    }
+    rest = after;
+  }
+}
 
 /**
- * The web addresses in a template that are not on `hosts` (domain names; their subdomains count
- * too), as typed. Email addresses are none.
+ * The web addresses in a text that are not on `hosts` (domain names; their subdomains count too),
+ * as typed. Email addresses are none.
  */
 export function otherAddresses(template: string, hosts: readonly string[]): string[] {
-  const own = (host: string) => {
-    const name = host.toLowerCase().replace(/:\d+$/, "");
-    return hosts.some((h) => name === h || name.endsWith(`.${h}`));
-  };
-  const text = template
+  const own = (host: string) => hosts.some((h) => host === h || host.endsWith(`.${h}`));
+  const words = template
     .normalize("NFKC")
-    .replace(/[\uE000\uE001\p{Cf}]/gu, "")
+    .replace(/[\uE000\uE001]/g, "")
     .replace(/[。｡]/g, ".")
+    .replace(BANGLA_JOINER, "")
     // A variable stands for some text: "{store_name}.com" is an address.
-    .replace(PLACEHOLDER, "\uE000$1\uE001");
-  const found: string[] = [];
-  for (const word of text.split(/\s+/)) {
-    for (const match of word.matchAll(ADDRESS)) {
-      const scheme = match[0].endsWith("://");
-      const after = word.slice(match.index + match[0].length);
-      if (!scheme && (word[match.index - 1] === "@" || after[0] === "@")) continue;
-      const host = scheme ? after.match(/^[^/?#]*/)![0].replace(END, "") : match[0];
-      const web = !scheme || /^https?:/i.test(match[0]);
-      if (web && own(host)) {
-        // The rest of the word is that address's path.
-        if (scheme || /^[:/?#]/.test(after)) break;
-        continue;
-      }
-      found.push(
-        word
-          .slice(match.index)
-          .replace(END, "")
-          .replace(/\uE000(.*?)\uE001/g, "{$1}"),
-      );
-      break;
-    }
-  }
-  return found;
+    .replace(PLACEHOLDER, "\uE000$1\uE001")
+    .split(/[^\S\uFEFF]+/);
+  return words.flatMap((word) => {
+    const visible = word.replace(INVISIBLE, "");
+    // An address with a character that nobody sees is not read the same way everywhere.
+    return otherAddress(visible, visible === word ? own : () => false) ?? [];
+  });
 }
 
 export type OtherAddress = {

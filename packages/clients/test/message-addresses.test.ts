@@ -53,9 +53,106 @@ describe("web addresses typed in a message", () => {
     ["https://other.com/?o={order_no}", "https://other.com/?o={order_no}"],
   ])("%j has %j", (text, address) => expect(found(text)).toEqual([address]));
 
+  it.each([
+    // The browser reads another website than the eye, or not every app the same one.
+    ...["\\", "\\x", "\\@x", "|", ",x", "\u201dx", '"', "<", ")x", "&", ";", "_", "%2e"].map(
+      (c) => `https://other.com${c}.shop.example/pay`,
+    ),
+    ...[
+      "\u200b",
+      "\u2060",
+      "\u0001",
+      "\u0085",
+      "\u202e",
+      "\uff0f",
+      "\u2044",
+      "\uff3c",
+      "\u2100",
+    ].map((c) => `https://other.com${c}.shop.example`),
+    "https://a:b@other.com\\.shop.example",
+    "other.com\u200b.shop.example",
+    "https://{store_name}.shop.example",
+    "https://shop.example%2eother.com",
+    "https://shop.example:other.com",
+    "https://shop.example:443@other.com",
+    "https://shop.example,a@other.com",
+    "https:other.com",
+    "https:/other.com",
+    "https:\\\\other.com",
+    "https:///other.com",
+    "https://3232235777/",
+    "https://[::1]/",
+    // A second address after the shop's own.
+    "shop.example:https://other.com/pay",
+    "shop.example:other.com",
+    "shop.example/>other.com",
+    ...["<", '"', "|", ",", ")", "\u0964", "\u200b", "\u2192", ""].map(
+      (c) => `https://shop.example/${c}https://other.com/pay`,
+    ),
+    "https://shop.example,https://other.com",
+    "https://shop.example:80https://other.com",
+    "https://shop.example/#https://other.com",
+    "https://shop.example{store_name}",
+    "shop.example.{store_name}",
+    // Something attached to a name.
+    ...[
+      "-এ",
+      "এ",
+      "_",
+      "-",
+      "\ufe0f",
+      "\u034f",
+      "\u3164",
+      "\u0981/pay",
+      "\u200d/pay",
+      "{courier}",
+    ].map((c) => `other.com${c}`),
+    "www.{store_name}",
+    "10.0.0.1এ",
+    // Other scripts, and what only looks like an email address.
+    "other.онлайн/pay",
+    "other.рф",
+    "other.中国",
+    "other.ভারত",
+    "other.c\u043em",
+    "x@other.com/pay",
+    "@other.com/pay",
+    "//x@other.com/pay",
+    "mailto:x@other.com?body={order_no}",
+    "other.com@shop.example/pay",
+  ])("refuses %j", (text) => expect(found(text)).toHaveLength(1));
+
+  it.each([
+    "৳1.500",
+    "e.g.",
+    "10.30am",
+    "10.30-5.30",
+    "মো.রহিম",
+    "01.02.2027",
+    "shop.example-এ",
+    "shop.exampleএ যান।",
+    "info@shop.example-এ লিখুন, or info@shop.example? Yes: info@shop.example: now",
+    "https://shop.example/track?u=https://other.com",
+    "https://shop.example/{order_no}",
+    "অর্ডার {order_no}.ধন্যবাদ",
+    "Order no.{order_no}, {store_name}.",
+    "ক্\u200dষ ☎\ufe0f \u{1F468}\u200d\u{1F467} 24/7 U.S.A Ph.D v1.2.3.4",
+    "https://",
+  ])("takes %j", (text) => expect(found(text)).toEqual([]));
+
   it("takes a long text without a stop", () => {
     const start = Date.now();
-    for (const part of ["a", "a.", "a-", "https://", "{order_no}."]) found(part.repeat(4000));
+    const parts = [
+      "a",
+      "a.",
+      "a-",
+      "a@",
+      "a.b@",
+      "https://",
+      "{order_no}.",
+      "https://shop.example/,",
+    ];
+    for (const part of parts) found(part.repeat(4000));
     expect(Date.now() - start).toBeLessThan(2000);
   });
 
