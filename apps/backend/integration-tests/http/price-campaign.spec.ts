@@ -323,6 +323,22 @@ medusaIntegrationTestRunner({
         expect(list!.metadata?.flash_sold_out).toEqual({
           [product.Bullet!]: copy(variant.Bullet!, 1800),
         });
+        // The log has their old and new amounts as well (issue 2428).
+        const logged = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries(
+            { entity_id: id, action: "price_list.campaign.prices" },
+            { order: { created_at: "DESC" }, take: 1 },
+          );
+        const rows = (logged[0]!.after as { prices: { variant_id: string }[] }).prices;
+        expect(rows).toHaveLength(3);
+        expect(rows).toEqual(
+          expect.arrayContaining([
+            { variant_id: variant.Cable, was: 400, now: 450 },
+            { variant_id: variant.Bullet, was: 1600, now: 1800, kept: true },
+            { variant_id: variant.Hik, was: 100, now: null, kept: true },
+          ]),
+        );
       });
 
       it("shortened log entries follow the same field rules", async () => {
@@ -409,10 +425,20 @@ medusaIntegrationTestRunner({
           if (calls === 2) return Promise.reject(new Error("audit down"));
           return real(data as never);
         }) as never);
-        const failed = async () =>
+        const logged = async (action: string) =>
           (
-            await audit.listAuditEntries({ entity_id: id, action: "price_list.campaign.failed" })
-          ).map((e) => (e.after as { changed: boolean }).changed);
+            await audit.listAuditEntries(
+              { entity_id: id, action: `price_list.campaign.${action}` },
+              { order: { created_at: "ASC" } },
+            )
+          ).map((e) => e.after as Record<string, unknown>);
+        const failed = async () =>
+          (await logged("failed")).map(({ changed, readable, differs }) => ({
+            changed,
+            readable,
+            differs,
+          }));
+        const clean = { changed: false, readable: true, differs: [] };
         try {
           const other = { campaign: { ...scope(), value: 10 } };
           // Undone cleanly: nothing changed.
@@ -420,7 +446,7 @@ medusaIntegrationTestRunner({
             400,
           );
           expect(await listPrices(id)).toEqual(before);
-          expect(await failed()).toEqual([false]);
+          expect(await failed()).toEqual([clean]);
 
           // An undo fails too: the removed prices cannot come back. Logged as changed, with
           // what is there now.
@@ -436,17 +462,43 @@ medusaIntegrationTestRunner({
             restore.mockRestore();
           }
           expect(await listPrices(id)).not.toEqual(before);
-          expect((await failed()).sort()).toEqual([false, true]);
-          const after = await audit.listAuditEntries({
-            entity_id: id,
-            action: "price_list.campaign.prices",
-          });
           const now = await listPrices(id);
-          if (now.length) {
-            expect(
-              after.some((e) => (e.after as { state?: string }).state === "after_failed_fill"),
-            ).toBe(true);
+          expect(await failed()).toEqual([
+            clean,
+            { changed: true, readable: true, differs: ["prices"] },
+          ]);
+          // Every variant with its price before and now (issue 2428).
+          const [entry] = (await logged("prices")).filter((a) => a.state === "after_failed_fill");
+          const rows = entry!.prices as { was: number | null; now: number | null }[];
+          const sorted = (of: "was" | "now") =>
+            rows.flatMap((r) => r[of] ?? []).sort((a, b) => a - b);
+          expect([sorted("was"), sorted("now")]).toEqual([before, now]);
+
+          // The list's settings cannot be read: said, whatever the prices are. And the prices'
+          // own entry fails: the first one is there all the same.
+          calls = 0;
+          const lists = pricing.listPriceLists.bind(pricing);
+          const broken = jest
+            .spyOn(pricing, "listPriceLists")
+            .mockImplementation(((...args: Parameters<typeof lists>) =>
+              calls >= 2 ? Promise.reject(new Error("no answer")) : lists(...args)) as never);
+          write.mockImplementation(((data: { action: string; after: object }[]) => {
+            calls += 1;
+            if (calls === 2 || data[0]?.action === "price_list.campaign.prices") {
+              return Promise.reject(new Error("audit down"));
+            }
+            return real(data as never);
+          }) as never);
+          const entries = (await logged("prices")).length;
+          try {
+            expect((await post(`price-lists/${id}/campaign`, other)).status).toBeGreaterThanOrEqual(
+              400,
+            );
+          } finally {
+            broken.mockRestore();
           }
+          expect((await failed()).at(-1)).toMatchObject({ changed: true, readable: false });
+          expect(await logged("prices")).toHaveLength(entries);
         } finally {
           write.mockRestore();
         }
