@@ -204,6 +204,20 @@ medusaIntegrationTestRunner({
         expect(now.data.value).toEqual({ min_margin_pct: 10 });
       });
 
+      it("the order alert addresses: only the Owner changes them, others read them", async () => {
+        const body = { value: { emails: ["orders@example.test"] } };
+        for (const headers of [manager, ...editors.map(([, h]) => h)]) {
+          for (const key of ["order_alerts", "Order_Alerts"]) {
+            expect((await post(`/admin/settings/${key}`, body, headers)).status).toBe(403);
+          }
+          const read = await api.get("/admin/settings/order_alerts", { headers });
+          expect(read.data.value?.emails ?? []).toEqual([]);
+        }
+        expect((await post("/admin/settings/order_alerts", body, owner)).status).toBe(200);
+        const now = await api.get("/admin/settings/order_alerts", { headers: editors[0]![1] });
+        expect(now.data.value).toEqual(body.value);
+      });
+
       it("the stored value is read under the lock that Settings → Tax holds too", async () => {
         let release!: () => void;
         const released = new Promise<void>((r) => (release = r));

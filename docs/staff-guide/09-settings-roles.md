@@ -13,7 +13,7 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 | Tab | What to set |
 |---|---|
 | Business details | Shop name, address (English **and Bangla**), phones, email, opening hours and map link if you have them, legal numbers when you have them |
-| Order alerts | The email addresses that get an email about new orders, cancellations and return requests, contact messages, product requests and builder requests (one per line, up to 10) |
+| Order alerts | The email addresses that get an email about new orders, cancellations and return requests, contact messages, product requests and builder requests (one per line, up to 10). Only the Owner can change the addresses |
 | Stock | When "Low stock" shows, the Notify me and Request switches, where sold out products show ([chapter 2](02-stock.md)) |
 | Pricing | The minimum margin, as a percentage of the selling price: with 10% and a cost price of ৳900, the lowest price is ৳1,000. Only the Owner can set a lower price, with a reason. Only the Owner can change the minimum margin |
 | Quotations | How many days after a quotation expires its share link still opens. Empty = links do not end by themselves |

@@ -773,6 +773,14 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
             disabled={!canEdit}
             onChange={(e) => setText(e.target.value)}
           />
+          {!canEdit && (
+            <Text size="small" className="text-ui-fg-subtle">
+              {t({
+                en: "Only the Owner can change this.",
+                bn: "শুধু মালিক এটি বদলাতে পারেন।",
+              })}
+            </Text>
+          )}
           {error && text.trim() !== "" && (
             <Text size="xsmall" className="text-ui-fg-error">
               {t(error)}
@@ -2012,7 +2020,7 @@ const BusinessSettingsPage = () => {
     {
       key: "order_alerts",
       label: { en: "Order alerts", bn: "অর্ডার অ্যালার্ট" },
-      content: settingsView && <OrderAlertsSection canEdit={access.edit} />,
+      content: settingsView && <OrderAlertsSection canEdit={access.orderAlerts} />,
     },
     {
       key: "stock",

@@ -304,11 +304,13 @@ describe("settingsAccess", () => {
       edit: true,
       tax: false,
       pricing: false,
+      orderAlerts: false,
       integrationsEdit: true,
     });
     expect(settingsAccess({ role: "owner", permissions: [] })).toMatchObject({
       tax: true,
       pricing: true,
+      orderAlerts: true,
     });
   });
   it("Accounts can view settings and key status only", () => {
@@ -322,6 +324,7 @@ describe("settingsAccess", () => {
       highlightsOnly: false,
       tax: false,
       pricing: false,
+      orderAlerts: false,
       integrations: true,
       integrationsEdit: false,
     });
