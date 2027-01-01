@@ -294,7 +294,8 @@ medusaIntegrationTestRunner({
         expect(await o.saved(b)).toMatchObject({ courier: "Pathao", cod_amount: 0 });
         expect((await o.cash()).uncollected).toBe(0);
         await o.cancel(a);
-        expect((await o.cash()).uncollected).toBe(o.total);
+        // No warning: its products are to be packed again, and that parcel collects it (#2433).
+        expect((await o.cash()).uncollected).toBe(0);
         expect(await o.amount(b)).toMatchObject({ id: b, cod_amount: 0, sent: 0 });
         // The next parcel packed takes it.
         const c = await o.pack();
@@ -338,9 +339,9 @@ medusaIntegrationTestRunner({
         expect(res.data.order).toMatchObject({ id: o.id });
         expect(await o.saved(b)).toEqual({ note: "kept", cod_amount: 0 });
 
-        // The parcel with the cash is cancelled: staff see that nobody collects it.
+        // The parcel with the cash is cancelled: the one its products are packed in next takes it.
         await o.cancel(a);
-        expect((await o.cash()).uncollected).toBe(o.total);
+        expect((await o.cash()).uncollected).toBe(0);
         const c = await o.pack();
         expect(await o.amount(c)).toMatchObject({ cod_amount: o.total });
         expect((await o.cash()).uncollected).toBe(0);

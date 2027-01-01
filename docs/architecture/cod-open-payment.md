@@ -381,7 +381,8 @@ Not found by it: a first parcel without a saved amount, online money that was co
 parcels that are still in the shop with an old label that says 0 (the staff guide says to print those again).
 
 Since #2420 such an order is at "Check" in the cash list and the batch does not record it; "Cash received" on
-the order page still does, when staff know that the money came in.
+the order page still does, when staff know that the money came in. The order page also says in red that no parcel
+collects this amount (`uncollectedCod`, #2433).
 
 ## Cash orders marked as paid before the delivery
 

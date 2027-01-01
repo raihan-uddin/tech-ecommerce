@@ -245,6 +245,20 @@ test("own delivery is named, and closing the drawer keeps the page", async ({ pa
   await expect(page).toHaveURL(/\/orders\?page=2$/);
 });
 
+test("an order opened by its direct link: no console error, and the focus is in the drawer", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+  await as(page, MANAGER);
+  await page.goto(`/orders?order=${FIRST}`);
+  const d = drawer(page);
+  await expect(d.getByRole("heading", { name: `Order ${no(1100)}` })).toBeVisible();
+  await expect(d.getByRole("button", { name: "Close" })).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
 test("Warehouse past the first 200 orders: a hint, not a refusal", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await as(page, WAREHOUSE);

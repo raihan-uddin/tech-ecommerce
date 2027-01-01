@@ -852,6 +852,9 @@ export function parcelCod(order: CodOrder, f: { id: string }, sandbox?: boolean)
  * coming back or was booked in test mode (no real parcel), and every other parcel already left with
  * less. The amounts of parcels on their way never change, so staff must arrange it with the
  * customer. null = not certain.
+ *
+ * Delivered parcels whose cash is all recorded carry nothing of what is due now (as in `parcelCod`).
+ * When no other parcel carries cash, or may, a product that is still to pack takes it all.
  */
 export function uncollectedCod(order: CodOrder): number | null {
   const { due } = openCod(order);
@@ -866,11 +869,17 @@ export function uncollectedCod(order: CodOrder): number | null {
   if (holders.some((f) => !handedOver(order, f))) return 0;
   let carried = 0;
   const gone = parcels.filter((f) => handedOver(order, f));
-  for (const f of gone.filter((x) => !comingBack(x) && !carriedBy(x)?.sandbox)) {
+  const real = gone.filter((x) => !comingBack(x) && !carriedBy(x)?.sandbox);
+  const settled = deliveredCash(order, true) === 0;
+  for (const f of real) {
     const sent = sentCod(f);
     if (sent === null) return null;
-    carried += sent;
+    if (!(settled && f.delivered_at)) carried += sent;
   }
+  // In an order without anything to deliver, any product's parcel can take the cash (`canHoldCash`).
+  const toPack =
+    deliveryToCome(order) || (!hasDelivery(order) && (order.items ?? []).some(isUnpacked));
+  if (!carried && toPack && gone.every((f) => real.includes(f) || sentCod(f) === 0)) return 0;
   return Math.max(0, due - carried);
 }
 
