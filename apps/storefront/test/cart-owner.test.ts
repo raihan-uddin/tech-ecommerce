@@ -38,9 +38,10 @@ let old: "other" | "paying" | "paid" | "open" | "gone";
 let cancelled: string;
 /** The shopper's own cart still has its payment. */
 let open: boolean;
-/** The state of that payment, and what the gateway says when it is asked. */
+/** The state of that payment, its id, and whether the gateway answered when it was asked last. */
 let session: string;
-let asked: string;
+let paymentId: string;
+let noAnswer: boolean;
 /** The backend finds out on a renewal that the old payment arrived. */
 let renewal: { skipped: number; status: number; paid?: boolean; body?: string };
 let completion: { status: number; body: unknown };
@@ -62,7 +63,8 @@ beforeEach(() => {
   old = "other";
   open = true;
   session = "pending";
-  asked = "open";
+  paymentId = "payses_1";
+  noAnswer = false;
   renewal = { skipped: 0, status: 200 };
   completion = {
     status: 400,
@@ -98,7 +100,6 @@ beforeEach(() => {
     if (pathname === "/store/carts/cart_old/cancel-payment" && old === "open") {
       return json({ status: cancelled });
     }
-    if (pathname === "/store/carts/cart_old/open-payment") return json({ status: asked });
     // Reading the shopper's own cart works while its payment is open.
     if (pathname === "/store/carts/cart_old" && old === "open" && calls.at(-1)!.startsWith("GET")) {
       return json({
@@ -107,7 +108,16 @@ beforeEach(() => {
           items: [],
           currency_code: "bdt",
           payment_collection: {
-            payment_sessions: open ? [{ provider_id: "pp_bkash_default", status: session }] : [],
+            payment_sessions: open
+              ? [
+                  {
+                    id: paymentId,
+                    provider_id: "pp_bkash_default",
+                    status: session,
+                    data: { no_answer: noAnswer },
+                  },
+                ]
+              : [],
           },
         },
       });
@@ -373,6 +383,23 @@ describe("the shopper's own cart while its payment is open (issue 1887)", () => 
     expect(await confirmPayment("en")).toEqual({ status: "none" });
   });
 
+  it("asked too often: not sure, and the page stops asking (issue 2270)", async () => {
+    completion = { status: 429, body: { type: "too_many_requests", message: "" } };
+    expect(await confirmPayment("en", "payses_1")).toEqual({
+      status: "unsure",
+      limited: true,
+      payment: "payses_1",
+    });
+  });
+
+  it("replaced by a newer payment in another tab: that one is not touched (issue 2270)", async () => {
+    paymentId = "payses_2";
+    expect(await confirmPayment("en", "payses_1")).toEqual({ status: "replaced" });
+    expect(calls).not.toContain("POST /store/carts/cart_old/complete");
+    // A page that opens now is about the newer one.
+    expect(await confirmPayment("en")).toEqual({ status: "pending", payment: "payses_2" });
+  });
+
   describe("the payment is saved as failed (issue 2101)", () => {
     beforeEach(() => {
       session = "error";
@@ -399,11 +426,13 @@ describe("the shopper's own cart while its payment is open (issue 1887)", () => 
 
     it("the gateway does not answer: not sure yet, never failed", async () => {
       reopened();
-      asked = "unknown";
-      expect(await confirmPayment("en")).toEqual({ status: "unsure" });
+      noAnswer = true;
+      expect(await confirmPayment("en")).toEqual({ status: "unsure", payment: "payses_1" });
       session = "error";
-      asked = "open";
-      expect(await confirmPayment("en")).toEqual({ status: "pending" });
+      noAnswer = false;
+      expect(await confirmPayment("en")).toEqual({ status: "pending", payment: "payses_1" });
+      // The complete answer says it: the gateway is not asked a second time (issue 2270).
+      expect(calls.some((c) => c.endsWith("/open-payment"))).toBe(false);
     });
 
     it("still failed: back to checkout", async () => {
