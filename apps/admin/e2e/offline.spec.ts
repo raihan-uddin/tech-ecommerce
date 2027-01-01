@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 
 // Issue 2446: with the connection down every save fails at once and says so, what was typed stays,
 // and nothing is sent by itself once the connection is back (components/providers.tsx). The price,
@@ -258,4 +258,163 @@ test("the products list: bulk publish and draft", async ({ page }) => {
     page.getByText("No answer. Check the list, then try again."),
   );
   await expect(box).toBeChecked();
+});
+
+// The list, the editor, the browser's Back, and the editor again: it must not show the copy it
+// remembers and then put the second read (or its failure) in the place of what was typed.
+for (const [kind, saved, api, field, newer] of [
+  ["campaigns", "plist_01JG3Z8Q4W5E6R7T8Y9W0V0001", "price-lists", "Name", { title: "NEWER" }],
+  ["coupons", "promo_01JG3Z8Q4W5E6R7T8Y9W0V0001", "promotions", "Code", { code: "NEWER" }],
+] as const) {
+  const again = async (page: Page, answer: (r: Route) => Promise<void>) => {
+    const row = page.locator(`a[href="/promotions/${kind}/${saved}"]`).first();
+    await open(page, `/promotions?tab=${kind}`);
+    await row.click();
+    await expect(page.getByRole("textbox", { name: field, exact: true })).toBeVisible();
+    await page.goBack();
+    await expect(row).toBeVisible();
+    await page.route(
+      (u) => u.pathname.includes(saved) && !u.pathname.startsWith("/promotions"),
+      async (r) => {
+        await new Promise((done) => setTimeout(done, 700));
+        await answer(r);
+      },
+    );
+    await row.click();
+  };
+
+  test(`${kind} opened again after Back: the form waits for what the shop has now`, async ({
+    page,
+  }) => {
+    let changed = false;
+    await again(page, async (r) => {
+      if (!changed) {
+        changed = true;
+        await fetch(`${fake}/admin/${api}/${saved}`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token({ actor_id: "user_1" })}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(newer),
+        });
+      }
+      await r.continue();
+    });
+    const box = page.getByRole("textbox", { name: field, exact: true });
+    await expect(box).toBeVisible();
+    expect(await box.inputValue()).toBe("NEWER");
+    await box.fill("TYPED");
+    await page.waitForTimeout(1500);
+    await expect(box).toHaveValue("TYPED");
+  });
+
+  test(`${kind} opened again after Back: a failed read shows no form to type in`, async ({
+    page,
+  }) => {
+    await again(page, (r) => r.fulfill({ status: 503, json: {} }));
+    // Never a form first: what would be typed in it would be lost.
+    const seen = page.getByRole("textbox", { name: field, exact: true });
+    const failed = page.getByText("The shop's server does not answer");
+    await expect(seen.or(failed).first()).toBeVisible();
+    expect(await failed.isVisible()).toBe(true);
+  });
+}
+
+test("new product: lists that fail when read again leave the form as it is", async ({ page }) => {
+  await open(page, "/catalogue/products/new");
+  const name = page.getByLabel("Name");
+  await name.fill("Nova Thermal 2MP");
+  for (const list of ["brands", "product-categories"]) {
+    await page.context().setOffline(true);
+    await fakePost("/fake/answer", {
+      method: "GET",
+      path: `/admin/${list}`,
+      status: 503,
+      body: {},
+    });
+    await page.context().setOffline(false);
+    await page.waitForTimeout(500);
+    await expect(name).toHaveValue("Nova Thermal 2MP");
+  }
+});
+
+test("new product opened again: a list read anew and failing later leaves the form", async ({
+  page,
+}) => {
+  await open(page, "/catalogue");
+  // By the palette: the page is not loaded anew, so the lists are still known the second time.
+  const listRead = async () => {
+    await expect(page.getByRole("link", { name: "Acme Dome 4MP" }).first()).toBeVisible();
+    await page.waitForTimeout(500);
+  };
+  const jump = async () => {
+    await page.keyboard.press("Control+k");
+    await page
+      .getByRole("dialog")
+      .getByRole("option", { name: /Add product/ })
+      .click();
+  };
+  await listRead();
+  await jump();
+  const name = page.getByLabel("Name");
+  await expect(name).toBeVisible();
+  await page.goBack();
+  // The list reads brands too: the scripted answer below is for the form's own read.
+  await listRead();
+  await fakePost("/fake/answer", {
+    method: "GET",
+    path: "/admin/brands",
+    status: 503,
+    body: {},
+    delayMs: 700,
+  });
+  await jump();
+  await name.fill("Nova Thermal 2MP");
+  await page.waitForTimeout(1200);
+  await expect(name).toHaveValue("Nova Thermal 2MP");
+});
+
+test("new product: a brand or category that could not be added stays in its box", async ({
+  page,
+}) => {
+  await open(page, "/catalogue/products/new");
+  const failed = "It could not be added. Try again, or choose one from the list.";
+  for (const [label, typed] of [
+    ["Brand", "Nova Optics"],
+    ["Category", "Thermal things"],
+  ] as const) {
+    const box = page.getByRole("combobox", { name: label });
+    const add = async () => {
+      await page.getByRole("option", { name: `Create “${typed}”` }).click();
+      if (label === "Brand") {
+        await page.getByRole("dialog").getByRole("button", { name: "Add brand" }).click();
+      }
+    };
+    await box.fill(typed);
+    await failsOffline(page, add, page.getByText(failed));
+    await expect(box).toHaveValue(typed);
+    // Leaving the box keeps it; going back in offers to add it again.
+    await page.getByLabel("SKU").click();
+    await expect(box).toHaveValue(typed);
+    await box.click();
+    await add();
+    await expect(page.getByText(new RegExp(`${typed}” added`))).toBeVisible();
+    await expect(box).toHaveValue(typed);
+    await expect(page.getByText(failed)).toHaveCount(0);
+  }
+
+  // Typing something else, or choosing one from the list, ends the failure.
+  const brand = page.getByRole("combobox", { name: "Brand" });
+  await brand.fill("Other Optics");
+  await page.getByRole("option", { name: "Create “Other Optics”" }).click();
+  await failsOffline(
+    page,
+    () => page.getByRole("dialog").getByRole("button", { name: "Add brand" }).click(),
+    page.getByText(failed),
+  );
+  await brand.fill("Acme");
+  await expect(page.getByText(failed)).toHaveCount(0);
+  await page.getByRole("option", { name: "Acme Vision" }).click();
+  await expect(brand).toHaveValue("Acme Vision");
 });

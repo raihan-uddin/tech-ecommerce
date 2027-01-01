@@ -41,7 +41,9 @@ export function CouponEditor({ id }: { id: string | null }) {
     queryFn: async () =>
       (await adminFetch<{ promotion: Promotion }>(`/admin/promotions/${id}`)).promotion,
     enabled: id !== null,
-    // Read once: a later read that fails or differs would throw away what was typed.
+    // Read once: a later read that fails or differs would throw away what was typed. Opened
+    // again it waits for a new read, never showing the copy it remembers first.
+    gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
