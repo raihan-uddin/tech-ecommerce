@@ -476,3 +476,97 @@ export const PRODUCTS = {
     showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
   },
 } as const;
+
+// --- The B · Modern shell and shared components (issue 2360) ---
+export const SHELL = {
+  skip: "Skip to content",
+  railLabel: "Admin",
+  more: "More",
+  menuTitle: "Menu",
+  newTab: " (opens in a new tab)",
+  palette: {
+    /** The top bar's search (149:2486). */
+    trigger: "Ask or jump anywhere",
+    triggerShort: "Search",
+    shortcutMac: "⌘K",
+    shortcutOther: "Ctrl K",
+    title: "Jump to a page or product",
+    input: "Search pages and products",
+    placeholder: "Type a page, a product name or a SKU",
+    pages: "Pages",
+    products: "Products",
+    searching: "Searching products…",
+    noMatch: "Nothing matches.",
+    productsFailed: "Products could not be searched. Try again.",
+    hint: "↑ ↓ to move · Enter to open · Esc to close",
+    close: "Close",
+    recent: "Recent",
+    actionsGroup: "Actions",
+    actions: {
+      catalogue: "Catalogue",
+      products: "Products",
+      newProduct: "Add product",
+      noPrice: "Find products with no price",
+      drafts: "Show draft products",
+      outOfStock: "Show products out of stock",
+    },
+    sku: (sku: string) => `SKU ${sku}`,
+    tooShort: "Type 2 letters or more to search products.",
+  },
+  shop: {
+    /** The shop status pill (149:2492): the shop's address and that it is live. */
+    live: (host: string) => `${host} · Live`,
+    open: "Open the shop",
+  },
+  user: {
+    button: "Account",
+    role: (role: string) => `Signed in as ${role}`,
+    signOut: "Sign out",
+  },
+  toast: { region: "Notifications", close: "Dismiss" },
+} as const;
+
+export const HOME = {
+  title: "Home",
+  meta: (role: string) => `Signed in as ${role}`,
+  catalogue: {
+    title: "Catalogue",
+    description: "Products, prices, stock and photos.",
+    action: "Open products",
+  },
+  newProduct: {
+    title: "Add a product",
+    description: "A short form; the rest follows on the product's page.",
+    action: "Add product",
+  },
+  later: {
+    title: "More comes here",
+    description: "Orders, customers and the day's numbers move here as their screens are built.",
+  },
+} as const;
+
+/** Texts of the shared components in components/ui (issue 2360). */
+export const UI = {
+  save: "Save",
+  saving: "Saving…",
+  saved: "Saved",
+  unsaved: "Unsaved changes",
+  suggestions: "Suggestions",
+  combobox: {
+    noMatch: "Nothing matches.",
+    remove: (label: string) => `Remove ${label}`,
+    clear: "Clear",
+    recent: "Recent",
+    suggested: "Suggested",
+    all: "All",
+    results: "Matches",
+    create: (query: string) => `Create “${query}”`,
+    more: (shown: number) => `Showing the first ${shown}. Type to narrow.`,
+    selected: (n: number) => (n === 1 ? "1 chosen" : `${n} chosen`),
+  },
+  listEditor: {
+    add: "Add a row",
+    remove: (n: number) => `Remove row ${n}`,
+    row: (n: number) => `Row ${n}`,
+  },
+} as const;

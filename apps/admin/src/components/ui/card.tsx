@@ -1,0 +1,97 @@
+"use client";
+
+import { cx } from "@technova/ui";
+import { useId, type FormEvent, type ReactNode } from "react";
+import { UI } from "../../lib/messages.ts";
+import { cardClass, pillClass } from "./classes.ts";
+
+/** A card's own Save (owner, 1 Jan 2027): shown only while the card has changes. */
+export type CardSave = {
+  /** Something in this card differs from what was loaded (`isDirty` in lib/ui.ts). */
+  dirty: boolean;
+  pending: boolean;
+  onSave: () => void;
+  /** The last save went through: "Saved" is announced until the next change. */
+  saved?: boolean;
+  /** Replaces "Save", e.g. "Save prices". */
+  label?: string;
+};
+
+/**
+ * A card with a title row (actions on the right) and, with `save`, a form whose Save appears only
+ * while the card is dirty. A dot beside the title marks unsaved changes. Errors and conflict
+ * notices are the card's children: they belong next to the fields.
+ */
+export function Card({
+  title,
+  actions,
+  save,
+  id,
+  className,
+  children,
+}: {
+  title: ReactNode;
+  actions?: ReactNode;
+  save?: CardSave;
+  id?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const titleId = useId();
+  const header = (
+    <div className="flex min-h-6 items-center gap-2">
+      <h2 id={titleId} className="min-w-0 flex-1 text-body-lg font-bold text-fg-primary">
+        {title}
+        {save?.dirty ? (
+          <span
+            data-testid="unsaved-dot"
+            className="ml-2 inline-block size-2 rounded-full bg-status-warning align-middle"
+          >
+            <span className="sr-only">{UI.unsaved}</span>
+          </span>
+        ) : null}
+      </h2>
+      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+    </div>
+  );
+  if (!save) {
+    return (
+      <section
+        id={id}
+        aria-labelledby={titleId}
+        className={cx(cardClass, "scroll-mt-4", className)}
+      >
+        {header}
+        {children}
+      </section>
+    );
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (save && save.dirty && !save.pending) save.onSave();
+  }
+  const showSave = save.dirty || save.pending;
+  return (
+    <section id={id} aria-labelledby={titleId} className={cx(cardClass, "scroll-mt-4", className)}>
+      {header}
+      <form noValidate onSubmit={submit} className="flex flex-col gap-3.5">
+        {children}
+        <div className="flex min-h-0 items-center justify-end gap-3 empty:hidden">
+          <p role="status" className="text-body-sm text-status-success-text empty:hidden">
+            {save.saved && !save.dirty ? UI.saved : ""}
+          </p>
+          {showSave ? (
+            <button
+              type="submit"
+              aria-busy={save.pending || undefined}
+              disabled={save.pending}
+              className={pillClass("primary")}
+            >
+              {save.pending ? UI.saving : (save.label ?? UI.save)}
+            </button>
+          ) : null}
+        </div>
+      </form>
+    </section>
+  );
+}
