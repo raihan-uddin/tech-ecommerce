@@ -69,11 +69,11 @@ async function passFile(
 ): Promise<Response> {
   const result = await forwardFile(fetch, origin, token, req, type, clientIp(request.headers));
   if (result.status === 401) {
-    const response = NextResponse.redirect(
-      new URL(sessionEndedPath(`/orders`), request.url),
-      303,
-    );
-    response.cookies.set(SESSION_COOKIE, "", { ...sessionCookie(requestHttps(request)), maxAge: 0 });
+    const response = NextResponse.redirect(new URL(sessionEndedPath(`/orders`), request.url), 303);
+    response.cookies.set(SESSION_COOKIE, "", {
+      ...sessionCookie(requestHttps(request)),
+      maxAge: 0,
+    });
     return response;
   }
   if ("bytes" in result) {
