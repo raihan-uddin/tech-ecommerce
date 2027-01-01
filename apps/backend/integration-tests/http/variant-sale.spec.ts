@@ -1,6 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
-import { createPriceListsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  batchPriceListPricesWorkflow,
+  createPriceListsWorkflow,
+  createProductsWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -9,6 +13,8 @@ import type PricingExtrasModuleService from "../../src/modules/pricing-extras/se
 import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { BULK_KEY } from "../../src/lib/quantity-prices";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
@@ -256,6 +262,8 @@ medusaIntegrationTestRunner({
           { sale_amount: 4000, starts_at: at(-2 * HOUR), ends_at: at(-HOUR) },
           { sale_amount: 4000, starts_at: "tomorrow", ends_at: at(HOUR) },
           { sale_amount: 4000, starts_at: "2099-01-12", ends_at: "2099-01-13" },
+          { sale_amount: 4000, starts_at: at(-HOUR), ends_at: "2099-02-30T10:00" },
+          { sale_amount: 4000, starts_at: at(-HOUR), ends_at: "2099-01-12T24:00" },
           { ...dates, sale_amount: 4000, flash: { quantity: 0 } },
           { ...dates, sale_amount: 4000, rules: {} },
         ]) {
@@ -367,6 +375,154 @@ medusaIntegrationTestRunner({
         expect(
           after.data.sale.other_sales.map((s: { price_list_id: string }) => s.price_list_id),
         ).toEqual([campaign!.id]);
+      });
+
+      it("a role with prices.edit but not cost.view may end a sale, not save one", async () => {
+        const container = getContainer();
+        const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        const role = await rbac.createRoles({
+          key: "custom_pricer",
+          name: { en: "Pricer", bn: "Pricer" },
+          description: { en: "", bn: "" },
+          base_role_key: "support_readonly",
+        });
+        for (const key of ["prices.view", "prices.edit"]) {
+          await rbac.createRolePermissions({ role_id: role.id, permission_key: key });
+        }
+        const pricer = await staffUser(container, "custom_pricer");
+        const owner = await staffUser(container, "owner");
+        const body = { sale_amount: 4500, starts_at: at(-HOUR), ends_at: at(HOUR) };
+        expect((await post(body, pricer.headers)).status).toBe(403);
+        expect(await entries()).toEqual([]);
+        expect((await post(body, owner.headers)).status).toBe(200);
+        const ended = await end(pricer.headers);
+        expect(ended.status).toBe(200);
+        expect(ended.data.sale.sales[0].state).toBe("ended");
+      });
+
+      it("changed meanwhile: a stale editor is refused (409), on save and on end", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const body = { sale_amount: 4500, starts_at: at(-HOUR), ends_at: at(HOUR) };
+        // The editor saw no sale; a sale was saved meanwhile.
+        const first = await post(
+          { ...body, expected: { price_list_id: null, updated_at: null } },
+          owner.headers,
+        );
+        expect(first.status).toBe(200);
+        const seen = first.data.sale.sales[0];
+        const stale = await post(
+          { ...body, sale_amount: 4000, expected: { price_list_id: null, updated_at: null } },
+          owner.headers,
+        );
+        expect([stale.status, stale.data.code]).toEqual([409, "sale_changed"]);
+        const fresh = await post(
+          {
+            ...body,
+            sale_amount: 4000,
+            expected: { price_list_id: seen.price_list_id, updated_at: seen.updated_at },
+          },
+          owner.headers,
+        );
+        expect(fresh.status).toBe(200);
+        // Ending from the old view is refused; from the new one it goes.
+        const q = (x: { price_list_id: string; updated_at: string }) =>
+          `?price_list_id=${x.price_list_id}&updated_at=${encodeURIComponent(x.updated_at)}`;
+        const old = await api.delete(url() + q(seen), { headers: owner.headers, ...ok });
+        expect([old.status, old.data.code]).toEqual([409, "sale_changed"]);
+        const now = await api.delete(url() + q(fresh.data.sale.sales[0]), {
+          headers: owner.headers,
+          ...ok,
+        });
+        expect(now.status).toBe(200);
+        expect(now.data.sale.sales[0].state).toBe("ended");
+      });
+
+      it("a sale list changed in Medusa's own pages is not written (409)", async () => {
+        const container = getContainer();
+        const pricing = container.resolve(Modules.PRICING);
+        const owner = await staffUser(container, "owner");
+        const body = { sale_amount: 4500, starts_at: at(-HOUR), ends_at: at(HOUR) };
+        const listId = (await post(body, owner.headers)).data.sale.sales[0].price_list_id;
+        // Someone added a second product to it.
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Other camera",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 3000 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        await batchPriceListPricesWorkflow(container).run({
+          input: {
+            data: {
+              id: listId,
+              create: [
+                { variant_id: result[0]!.variants[0]!.id, currency_code: "bdt", amount: 2500 },
+              ],
+              update: [],
+              delete: [],
+            },
+          },
+        });
+        const before = await pricing.listPrices(
+          { price_list_id: [listId] },
+          { select: ["id", "amount"] },
+        );
+        const saved = await post({ ...body, sale_amount: 4000 }, owner.headers);
+        expect([saved.status, saved.data.code]).toEqual([409, "sale_list_changed"]);
+        const ended = await end(owner.headers);
+        expect([ended.status, ended.data.code]).toEqual([409, "sale_list_changed"]);
+        const after = await pricing.listPrices(
+          { price_list_id: [listId] },
+          { select: ["id", "amount"] },
+        );
+        expect(after).toEqual(before);
+        expect(await entries()).toHaveLength(1);
+      });
+
+      it("a write that fails half way puts the sale back; the price history follows", async () => {
+        const container = getContainer();
+        const pricing = container.resolve(Modules.PRICING);
+        const owner = await staffUser(container, "owner");
+        const body = { sale_amount: 4500, starts_at: at(-HOUR), ends_at: at(HOUR) };
+        expect((await post(body, owner.headers)).status).toBe(200);
+        const spy = jest
+          .spyOn(pricing, "addPriceListPrices")
+          .mockRejectedValueOnce(new Error("db down"));
+        try {
+          const res = await post(
+            { ...body, sale_amount: 4000, flash: { quantity: 3 } },
+            owner.headers,
+          );
+          expect(res.status).toBeGreaterThanOrEqual(500);
+        } finally {
+          spy.mockRestore();
+        }
+        const read = await get(owner.headers);
+        expect(read.data.sale.sales).toEqual([
+          expect.objectContaining({ state: "current", amount: 4500, flash: null }),
+        ]);
+        expect(await cartPrice()).toBe(4500);
+        expect((await entries()).map((e) => e.action)).toEqual(["price.sale.update"]);
+
+        // The price history has the sale price, then the normal price after the end.
+        expect((await end(owner.headers)).status).toBe(200);
+        const points = await container
+          .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+          .listVariantPricePoints({ variant_id: variantId }, { order: { recorded_at: "ASC" } });
+        expect(points.map((p) => Number(p.amount))).toEqual(expect.arrayContaining([4500, 5000]));
+        expect(Number(points.at(-1)!.amount)).toBe(5000);
       });
 
       it("a failed audit write leaves the sale as it was", async () => {

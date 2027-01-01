@@ -6,14 +6,19 @@ import { MAX_DEAL_QUANTITY } from "../../../../../lib/flash-deal";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
 import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
+import { recordPricePoints } from "../../../../../lib/price-history";
 import {
   dhakaInstant,
   isBelowMargin,
+  listProblem,
   loadVariantBase,
   marginInfo,
   MAX_SALE_PERCENT,
+  openSale,
+  ownSaleLists,
   readVariantSale,
   saleAmount,
+  type VariantBase,
 } from "../../../../../lib/variant-sale";
 import { syncFlashDealSoldOutWorkflow } from "../../../../../workflows/pricing/sync-flash-deal-sold-out";
 import {
@@ -35,6 +40,14 @@ export async function GET(req: MedusaRequest, res: MedusaResponse, warning?: str
   res.json({ ...(warning ? { warning } : {}), sale });
 }
 
+const Expected = z
+  .object({
+    price_list_id: z.string().max(100).nullable(),
+    updated_at: z.string().max(40).nullable(),
+  })
+  .strict();
+type ExpectedSale = z.infer<typeof Expected>;
+
 export const SetSaleBody = z
   .object({
     /** The sale price in whole taka, or … */
@@ -52,6 +65,11 @@ export const SetSaleBody = z
       .optional(),
     /** Owner only (rbac/route-table.ts): sell below cost plus the minimum margin, with a reason. */
     below_margin_reason: z.string().trim().min(3).max(500).optional(),
+    /**
+     * The open sale the editor was filled from (`price_list_id` and `updated_at` from GET; both
+     * null for none). When it differs now the save is refused (409 `sale_changed`).
+     */
+    expected: Expected.optional(),
   })
   .strict();
 
@@ -61,13 +79,52 @@ const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_D
 export const SOLD_OUT_CHECK_WARNING =
   "Saved, but the sold-out check could not run. Save again in a moment.";
 
+type Refusal = { type: "not_allowed"; code: string; message: string; [k: string]: unknown };
+
+export const SALE_CHANGED_MESSAGE =
+  "The sale of this product changed while you were editing. Load it again, check and save again.";
+
 /**
- * POST /admin/variants/:id/sale (`prices.edit`) {sale_amount | percent, starts_at, ends_at,
- * flash?: {quantity}, below_margin_reason?}: sets the variant's open sale (current or upcoming),
- * or starts a new one. The price must be below what customers pay now; below cost plus the
- * minimum margin only the Owner may go, with a reason (409 `below_margin` otherwise). One save of a
- * variant's prices at a time (409 when another is still running). Audited as `price.sale.update`;
- * the storefront's listings are refreshed. Answers like GET.
+ * Under the variant's price lock: refuses (409) when the open sale is not the one the editor was
+ * filled from, or when its price list was changed in Medusa's own pages so that a write would
+ * reach more than this variant's public sale.
+ */
+async function checkOpen(
+  req: MedusaRequest,
+  base: VariantBase,
+  now: Date,
+  expected: ExpectedSale | undefined,
+): Promise<Refusal | null> {
+  const open = openSale(await ownSaleLists(req.scope, base.id), now);
+  if (expected) {
+    const same =
+      (open?.id ?? null) === expected.price_list_id &&
+      (open ? iso(open.updated_at) : null) === expected.updated_at;
+    if (!same) return { type: "not_allowed", code: "sale_changed", message: SALE_CHANGED_MESSAGE };
+  }
+  const problem = open ? await listProblem(req.scope, open, base.price_set_id) : null;
+  return problem ? { type: "not_allowed", code: "sale_list_changed", message: problem } : null;
+}
+
+const iso = (v: Date | string | null | undefined) => (v ? new Date(v).toISOString() : null);
+
+/** Records the variant's price in the price history (best effort; the save is committed). */
+async function pricePoint(req: MedusaRequest, productId: string) {
+  await recordPricePoints(req.scope, [productId]).catch((err: Error) =>
+    req.scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(`[variant-sale] price history failed: ${err.name}`),
+  );
+}
+
+/**
+ * POST /admin/variants/:id/sale (`prices.edit` + `cost.view`) {sale_amount | percent, starts_at,
+ * ends_at, flash?: {quantity}, below_margin_reason?, expected?}: sets the variant's open sale
+ * (current or upcoming), or starts a new one. The price must be below what customers pay now;
+ * below cost plus the minimum margin only the Owner may go, with a reason (409 `below_margin`
+ * otherwise). One save of a variant's prices at a time (409 when another is still running).
+ * Audited as `price.sale.update`; the price history and the storefront's listings follow.
+ * Answers like GET.
  */
 export async function POST(req: MedusaRequest<z.infer<typeof SetSaleBody>>, res: MedusaResponse) {
   const body = req.validatedBody;
@@ -79,47 +136,54 @@ export async function POST(req: MedusaRequest<z.infer<typeof SetSaleBody>>, res:
   const ends = dhakaInstant(body.ends_at);
   if (!starts || !ends) throw invalid("Give the start and the end as a date and time.");
   if (ends <= starts) throw invalid("The sale must end after it starts.");
-  const now = new Date();
-  if (ends <= now) throw invalid("The end must be in the future.");
 
-  const outcome = await withVariantPriceLock(req.scope, variantId, async () => {
-    const base = await loadVariantBase(req.scope, variantId);
-    if (base.call_for_price) {
-      throw invalid("This variant is call for price. Give it a price before putting it on sale.");
-    }
-    if (base.paid === null) throw invalid("This variant has no price yet.");
-    const amount = saleAmount(base.paid, body);
-    if (amount < 1 || amount >= base.paid) {
-      throw invalid(
-        `The sale price must be lower than the price customers pay now (${base.paid}).`,
-      );
-    }
-    const margin = await marginInfo(req.scope, variantId);
-    const below = isBelowMargin(amount, margin);
-    if (below && !body.below_margin_reason) {
-      const seesCost = can(staffAccess(req), "cost.view");
-      return {
-        type: "not_allowed",
-        code: "below_margin",
-        message:
-          "Not saved. This sale price is below cost plus your minimum margin. Only the Owner can set it, with a reason.",
-        ...(seesCost ? { lowest_allowed_amount: margin.lowest_allowed_amount } : {}),
-      };
-    }
-    const { result } = await setVariantSaleWorkflow(req.scope).run({
-      input: {
-        variant_id: variantId,
-        amount,
-        starts_at: starts.toISOString(),
-        ends_at: ends.toISOString(),
-        flash_quantity: body.flash?.quantity ?? null,
-        reason: below ? body.below_margin_reason! : null,
-        now: now.toISOString(),
-        actor: auditActor(req),
-      },
-    });
-    return { saved: result.price_list_id };
-  });
+  const outcome = await withVariantPriceLock(
+    req.scope,
+    variantId,
+    async (): Promise<Refusal | { saved: string; product_id: string }> => {
+      // The clock is read once the lock is held: a save that waited must not reopen a sale that
+      // was ended while it waited.
+      const now = new Date();
+      if (ends <= now) throw invalid("The end must be in the future.");
+      const base = await loadVariantBase(req.scope, variantId);
+      if (base.call_for_price) {
+        throw invalid("This variant is call for price. Give it a price before putting it on sale.");
+      }
+      if (base.paid === null) throw invalid("This variant has no price yet.");
+      const amount = saleAmount(base.paid, body);
+      if (amount < 1 || amount >= base.paid) {
+        throw invalid(
+          `The sale price must be lower than the price customers pay now (${base.paid}).`,
+        );
+      }
+      const refusal = await checkOpen(req, base, now, body.expected);
+      if (refusal) return refusal;
+      const margin = await marginInfo(req.scope, variantId);
+      const below = isBelowMargin(amount, margin);
+      if (below && !body.below_margin_reason) {
+        return {
+          type: "not_allowed",
+          code: "below_margin",
+          message:
+            "Not saved. This sale price is below cost plus your minimum margin. Only the Owner can set it, with a reason.",
+          lowest_allowed_amount: margin.lowest_allowed_amount,
+        };
+      }
+      const { result } = await setVariantSaleWorkflow(req.scope).run({
+        input: {
+          variant_id: variantId,
+          amount,
+          starts_at: starts.toISOString(),
+          ends_at: ends.toISOString(),
+          flash_quantity: body.flash?.quantity ?? null,
+          reason: below ? body.below_margin_reason! : null,
+          now: now.toISOString(),
+          actor: auditActor(req),
+        },
+      });
+      return { saved: result.price_list_id, product_id: base.product_id };
+    },
+  );
   if ("code" in outcome) {
     res.status(409).json(outcome);
     return;
@@ -138,23 +202,43 @@ export async function POST(req: MedusaRequest<z.infer<typeof SetSaleBody>>, res:
       warning = SOLD_OUT_CHECK_WARNING;
     }
   }
+  await pricePoint(req, outcome.product_id);
   void revalidateStorefront(["listing"], logger);
   return GET(req, res, warning);
 }
 
+const text = (v: unknown) => (typeof v === "string" && v.length <= 100 ? v : null);
+
 /**
- * DELETE /admin/variants/:id/sale (`prices.edit`): ends the open sale. A current one ends now and
- * stays in the list as ended; an upcoming one is cancelled. Nothing open: nothing changes.
- * Audited as `price.sale.end`; the storefront's listings are refreshed. Answers like GET.
+ * DELETE /admin/variants/:id/sale[?price_list_id=…&updated_at=…] (`prices.edit`): ends the open
+ * sale. A current one ends now and stays in the list as ended; an upcoming one is cancelled.
+ * Nothing open: nothing changes. With the query, the open sale must still be that one (409
+ * `sale_changed`). Audited as `price.sale.end`; the price history and the storefront's listings
+ * follow. Answers like GET.
  */
 export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
   const variantId = req.params.id!;
-  const { result } = await withVariantPriceLock(req.scope, variantId, () =>
-    endVariantSaleWorkflow(req.scope).run({
-      input: { variant_id: variantId, now: new Date().toISOString(), actor: auditActor(req) },
-    }),
-  );
-  if (result.changed) {
+  const q = req.query as Record<string, unknown>;
+  const expected =
+    "price_list_id" in q || "updated_at" in q
+      ? { price_list_id: text(q.price_list_id) || null, updated_at: text(q.updated_at) || null }
+      : undefined;
+  const outcome = await withVariantPriceLock(req.scope, variantId, async () => {
+    const now = new Date();
+    const base = await loadVariantBase(req.scope, variantId);
+    const refusal = await checkOpen(req, base, now, expected);
+    if (refusal) return refusal;
+    const { result } = await endVariantSaleWorkflow(req.scope).run({
+      input: { variant_id: variantId, now: now.toISOString(), actor: auditActor(req) },
+    });
+    return { changed: result.changed, product_id: base.product_id };
+  });
+  if ("code" in outcome) {
+    res.status(409).json(outcome);
+    return;
+  }
+  if (outcome.changed) {
+    await pricePoint(req, outcome.product_id);
     void revalidateStorefront(["listing"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
   }
   return GET(req, res);

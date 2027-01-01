@@ -8,7 +8,19 @@ describe("variant sale helpers (issue 2390)", () => {
       "2027-01-12T12:00:00.000Z",
     );
     expect(dhakaInstant("2027-01-12T18:00+06:00")?.toISOString()).toBe("2027-01-12T12:00:00.000Z");
-    for (const bad of ["2027-01-12", "tomorrow", "2027-13-40T99:99", "", "12/01/2027 18:00"]) {
+    expect(dhakaInstant("2028-02-29T23:59")?.toISOString()).toBe("2028-02-29T17:59:00.000Z");
+    for (const bad of [
+      "2027-01-12",
+      "tomorrow",
+      "2027-13-40T99:99",
+      "2027-02-30T10:00",
+      "2027-02-29T10:00",
+      "2027-01-12T24:00",
+      "2027-01-12T18:60",
+      "2027-02-30T10:00Z",
+      "",
+      "12/01/2027 18:00",
+    ]) {
       expect(dhakaInstant(bad)).toBeNull();
     }
   });

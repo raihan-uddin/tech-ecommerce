@@ -52,6 +52,10 @@ export function dhakaInstant(value: string): Date | null {
   const local = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?$/.test(s);
   const zoned = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(s);
   if (!local && !zoned) return null;
+  // A day or an hour that does not exist (30 February, 24:00) is refused, not rolled over.
+  const [, y, mo, da, h, mi] = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(s)!.map(Number);
+  const days = new Date(Date.UTC(y!, mo!, 0)).getUTCDate();
+  if (mo! < 1 || mo! > 12 || da! < 1 || da! > days || h! > 23 || mi! > 59) return null;
   const d = new Date(local ? `${s}+06:00` : s);
   return Number.isNaN(d.getTime()) ? null : d;
 }
@@ -167,9 +171,33 @@ export async function ownSaleLists(container: MedusaContainer, variantId: string
     .resolve(Modules.PRICING)
     .listPriceLists(
       { id: rows.map((r) => r.id) },
-      { select: [...LIST_FIELDS, "title", "created_at"], take: null },
-    )) as (SaleList & { created_at?: Date | string })[];
+      { select: [...LIST_FIELDS, "title", "created_at", "updated_at"], take: null },
+    )) as (SaleList & { created_at?: Date | string; updated_at?: Date | string })[];
   return lists.sort((a, b) => time(a.created_at) - time(b.created_at) || a.id.localeCompare(b.id));
+}
+
+/**
+ * Why the variant's open sale list may not be written any more, or null: someone gave it a
+ * customer group or rules, made it another type, or added other variants in Medusa's own price
+ * list pages. A save or an end would then change more than this variant's public sale.
+ */
+export async function listProblem(
+  container: MedusaContainer,
+  list: SaleList,
+  priceSetId: string | null,
+): Promise<string | null> {
+  if (list.type !== "sale" || hasRules(list)) {
+    return "This sale's price list was changed in the old admin (customer groups or type). Change it there.";
+  }
+  const prices = (await container
+    .resolve(Modules.PRICING)
+    .listPrices({ price_list_id: [list.id] }, { select: ["price_set_id"], take: null })) as {
+    price_set_id?: string | null;
+  }[];
+  if (prices.some((p) => p.price_set_id !== priceSetId)) {
+    return "This sale's price list also holds other products now (changed in the old admin). Change it there.";
+  }
+  return null;
 }
 
 /** The open own sale (current or upcoming) that a save changes, or undefined. */
@@ -259,6 +287,8 @@ export async function readVariantSale(
       const amount = ownAmount(l, prices, base);
       return {
         price_list_id: l.id,
+        /** For `expected` on a save or an end (a "changed meanwhile" check). */
+        updated_at: iso(l.updated_at),
         state: saleState(l, now),
         starts_at: iso(l.starts_at),
         ends_at: iso(l.ends_at),
