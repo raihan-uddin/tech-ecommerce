@@ -1,6 +1,6 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { isShopPrice, loadPaidPrices, shopPrice, type PriceCandidate } from "../shop-price";
+import { isShopPrice, loadShopPrices, shopPrice, type PriceCandidate } from "../shop-price";
 
 const bdt = (amount: number, over: Partial<PriceCandidate> = {}): PriceCandidate => ({
   amount,
@@ -71,8 +71,13 @@ describe("what customers pay, for every variant (issue 2329)", () => {
         price_rules: [{ attribute: "region_id", value: "reg_bd" }],
       }),
     ]);
-    const paid = await loadPaidPrices(c);
+    const prices = await loadShopPrices(c);
     expect(raw).toHaveBeenCalledTimes(1);
-    expect(Object.fromEntries(paid)).toEqual({ v1: 4000, v2: 6000, v4: 4500 });
+    expect(Object.fromEntries(prices)).toEqual({
+      v1: { shop: 5000, region: 4000, paid: 4000 },
+      v2: { shop: 6000, region: null, paid: 6000 },
+      v3: { shop: null, region: null, paid: null },
+      v4: { shop: null, region: 4500, paid: 4500 },
+    });
   });
 });

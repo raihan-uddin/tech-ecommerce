@@ -9,6 +9,7 @@ import {
   STOCK_TABS,
   withoutPrices,
   withoutVariants,
+  withVariantCosts,
   type OverviewTab,
 } from "../../../lib/products-overview";
 import { can, staffAccess } from "../../../lib/rbac/guard";
@@ -56,8 +57,12 @@ const OverviewQuery = z.object({
  * lib/shop-price, issue 2329), `price_varies` and `call_for_price`, only for roles with
  * `prices.view` (`prices: false` otherwise).
  * With `variants=true` (issue 2329, `prices.view`, 403 otherwise) each product also carries
- * `variants`: [{id, title, sku, paid, call_for_price}], `paid` being what customers pay (null when
- * the variant has no price or is call for price). Never the cost. Paging stays by product.
+ * `variants`: [{id, title, sku, paid, call_for_price, shop_amount, region_amount, card_amount,
+ * price_updated_at}], `paid` being what customers pay (null when the variant has no price or is
+ * call for price), the rest as GET /admin/variants/:id/pricing answers them (issue 2385), so the
+ * new admin's Prices table loads a page in one request. With `cost.view` also `cost_amount`,
+ * `margin_pct` and `min_margin_pct` (the response filter strips cost and margin for every other
+ * role). Paging stays by product.
  * Stock states, `stock_total` (units over the locations the shop sells from),
  * `stock_by_location` ([{location_id, name, units, sells}]; both null when stock is not counted)
  * and the three stock tabs (in_stock, issue 2329) are only for roles with `stock.view` (`stock: false` otherwise; asking
@@ -96,9 +101,11 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   });
   const products = !prices
     ? page.map(withoutPrices)
-    : withVariants
-      ? page
-      : page.map(withoutVariants);
+    : !withVariants
+      ? page.map(withoutVariants)
+      : can(access, "cost.view")
+        ? await withVariantCosts(req.scope, page)
+        : page;
   // Issue 1076: the time to read, filter and page the whole catalogue, for the "under 1 s" check
   // (browser dev tools → Network → Timing shows it as "overview").
   res.setHeader(

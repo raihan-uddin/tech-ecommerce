@@ -404,13 +404,46 @@ describe("variants with what customers pay (issue 2329)", () => {
   ];
 
   it("each variant: id, title, sku, paid and call for price; call for price shows no price", () => {
+    const none = {
+      shop_amount: null,
+      region_amount: null,
+      card_amount: null,
+      price_updated_at: null,
+    };
     expect(variantsPaid(variants, paid, new Set(["v3"]))).toEqual([
-      { id: "v1", title: "4", sku: "E4", paid: 4000, call_for_price: false },
-      { id: "v2", title: "8", sku: null, paid: 6000, call_for_price: false },
-      { id: "v3", title: "16", sku: "E16", paid: null, call_for_price: true },
-      { id: "v4", title: "32", sku: "E32", paid: null, call_for_price: false },
+      { id: "v1", title: "4", sku: "E4", paid: 4000, call_for_price: false, ...none },
+      { id: "v2", title: "8", sku: null, paid: 6000, call_for_price: false, ...none },
+      { id: "v3", title: "16", sku: "E16", paid: null, call_for_price: true, ...none },
+      { id: "v4", title: "32", sku: "E32", paid: null, call_for_price: false, ...none },
     ]);
     expect(variantsPaid(null, paid, new Set())).toEqual([]);
+  });
+
+  it("each variant also has its stored prices, card price and last change (issue 2385)", () => {
+    const at = new Date("2027-01-01T04:00:00Z");
+    const list = variantsPaid(
+      variants.slice(0, 3),
+      paid,
+      new Set(["v3"]),
+      new Map([
+        ["v1", { shop: 5000, region: 4000, paid: 4000 }],
+        ["v3", { shop: 7000, region: null, paid: 7000 }],
+      ]),
+      new Map([["v1", { card_amount: 4400, price_updated_at: at }]]),
+    );
+    expect(list).toEqual([
+      expect.objectContaining({
+        id: "v1",
+        paid: 4000,
+        shop_amount: 5000,
+        region_amount: 4000,
+        card_amount: 4400,
+        price_updated_at: at,
+      }),
+      expect.objectContaining({ id: "v2", shop_amount: null, card_amount: null }),
+      // Call for price: nothing to pay, the stored price is still shown as stored.
+      expect.objectContaining({ id: "v3", paid: null, shop_amount: 7000, call_for_price: true }),
+    ]);
   });
 
   it("no price: no variant, or one without a paid price that is not call for price", () => {
