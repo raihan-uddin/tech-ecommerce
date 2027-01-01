@@ -877,15 +877,20 @@ test("a coupon write whose answer is lost counts as perhaps saved", async ({ pag
   const percent = page.getByRole("textbox", { name: "Percent off (1–90)" });
   const partly = page.getByText(/Only part of your change was saved/);
   /** The server writes; the page gets no answer. */
-  const loseAnswer = (path: string) =>
-    page.route(
-      `**/api/admin/promotions/${path}`,
-      async (route) => {
-        await route.fetch();
-        await route.abort();
-      },
-      { times: 1 },
-    );
+  const loseAnswer = async (path: string) => {
+    let lost = false;
+    await page.route(`**/api/admin/promotions/${path}`, async (route) => {
+      if (lost || route.request().method() !== "POST") return route.fallback();
+      lost = true;
+      const written = await fetch(`${fake}/admin/promotions/${path}`, {
+        method: "POST",
+        headers: { authorization: "Bearer test" },
+        body: route.request().postData(),
+      });
+      expect(written.status).toBe(200);
+      return route.abort();
+    });
+  };
   await open(page, owner, `/promotions/coupons/${WELCOME}`);
   await percent.fill("12");
   await loseAnswer(WELCOME);
