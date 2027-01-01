@@ -1104,6 +1104,100 @@ function homeRoute(req, url) {
   return [200, answers[url.pathname]];
 }
 
+// --- Apps & integrations (issue 576): the three reads of the screen, shaped as the real routes
+// answer. The email connector carries a masked key and field values on purpose: the e2e checks
+// none of them reaches the page. Each read refuses a role without its right, as route-table.ts.
+const APPS_RIGHTS = {
+  "/admin/integrations": "integrations.keys.view_status",
+  "/admin/seo/indexnow": "content.view",
+  "/admin/seo/feeds": "content.view",
+};
+function appsRoute(req, url) {
+  const right = APPS_RIGHTS[url.pathname];
+  if (req.method !== "GET" || !right) return undefined;
+  if (!me.permissions.includes(right)) return [403, { message: "Your role does not allow this." }];
+  const field = (key, value, secret = false, options = null) => ({
+    key,
+    label: key,
+    secret,
+    required: false,
+    value,
+    removal: null,
+    options,
+  });
+  const connector = (slug, name, category, configured, fields, test) => ({
+    slug,
+    name,
+    category,
+    edit_requires: null,
+    configured,
+    fields,
+    last_test_at: test === null ? null : "2026-12-30T10:00:00.000Z",
+    last_test_ok: test,
+    last_test_message: test === null ? null : "FAKE-TEST-MESSAGE account fake-account@example.com",
+  });
+  const answers = {
+    "/admin/integrations": {
+      integrations: [
+        connector(
+          "email",
+          "Transactional email (Brevo)",
+          "messaging",
+          true,
+          [
+            field("provider", "brevo", false, ["brevo"]),
+            field("api_key", "••••9F3A", true),
+            field("sender_email", "fake-sender@example.com"),
+          ],
+          true,
+        ),
+        connector(
+          "ga4",
+          "Google Analytics 4",
+          "analytics",
+          true,
+          [field("measurement_id", "G-FAKE123")],
+          null,
+        ),
+        connector(
+          "pathao",
+          "Pathao Courier",
+          "couriers",
+          true,
+          [
+            field("mode", "off", false, ["off", "sandbox", "live"]),
+            field("client_secret", "••••77AB", true),
+          ],
+          null,
+        ),
+        connector(
+          "steadfast",
+          "Steadfast Courier",
+          "couriers",
+          true,
+          [field("mode", "live", false, ["off", "live"]), field("api_key", "••••12CD", true)],
+          false,
+        ),
+        connector(
+          "meta",
+          "Meta Pixel and Conversions API",
+          "analytics",
+          false,
+          [field("pixel_id", null)],
+          null,
+        ),
+      ],
+    },
+    "/admin/seo/indexnow": {
+      enabled: true,
+      key_url: "https://shop.example/fakeindexnowkey.txt",
+      log: null,
+    },
+    "/admin/seo/feeds": { available: true, site_url: "https://shop.example", included: 120 },
+  };
+  return [200, answers[url.pathname]];
+}
+
 function token(claims) {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
   return `${part({ alg: "none", typ: "JWT" })}.${part(claims)}.sig`;
@@ -1371,6 +1465,8 @@ const server = createServer(async (req, res) => {
   }
   const homeAnswer = homeRoute(req, url); // Home, B01 (issue 2360)
   if (homeAnswer) return send(res, ...homeAnswer);
+  const appsAnswer = appsRoute(req, url); // Apps & integrations (issue 576)
+  if (appsAnswer) return send(res, ...appsAnswer);
   if (req.method === "POST") bodies.set(url.pathname, body);
   // The list's bulk bar (issue 2360): as the route table, catalogue.edit changes a status.
   if (req.method === "POST" && url.pathname === "/admin/products/batch") {

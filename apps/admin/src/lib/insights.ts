@@ -1,6 +1,6 @@
 /**
  * Insights, the sales report (issue 452, first slice of #446). Every figure comes from
- * GET /admin/insights/sales (`reports.view`, Owner and Manager); this file only picks the
+ * GET /admin/insights/sales (`reports.view`, Owner, Manager and Accounts); this file only picks the
  * period, says how a figure changed against the period before, and writes what is shown as CSV.
  */
 

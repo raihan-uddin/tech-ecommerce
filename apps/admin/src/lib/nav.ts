@@ -59,14 +59,14 @@ export const RAIL: readonly RailItem[] = [
     href: "/customers",
     menu: "/customers",
   },
-  // The sales report (issue 452): Owner and Manager, as on the API.
+  // The sales report (issue 452): Owner, Manager and Accounts, as on the API.
   { id: "insights", label: "Insights", href: "/insights", permissions: ["reports.view"] },
   {
     id: "apps",
     label: "Apps",
     href: "/apps",
+    // Its own screen (issue 576); keys are still set in the old admin, which the cards link to.
     menu: "/settings/business",
-    old: "/settings/business",
   },
   {
     id: "settings",

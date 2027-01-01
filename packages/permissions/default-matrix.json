@@ -400,6 +400,7 @@
         "orders.view",
         "payments.mark_paid",
         "prices.view",
+        "reports.view",
         "settings.view",
         "stock.view"
       ]

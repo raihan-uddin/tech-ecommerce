@@ -2,7 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { salesReport } from "../../../../lib/sales-report";
 
 /**
- * GET /admin/insights/sales?from=YYYY-MM-DD&to=YYYY-MM-DD (`reports.view`, Owner and Manager;
+ * GET /admin/insights/sales?from=YYYY-MM-DD&to=YYYY-MM-DD (`reports.view`, Owner, Manager and Accounts;
  * issue 452): the sales of a period (Dhaka days, both included; default the last 30 days) and of
  * the period before it → { from, to, previous: {from, to}, current and before: {orders, revenue,
  * average}, by_status, top_products and top_brands: [{id, name, units, revenue}] }. At most 366

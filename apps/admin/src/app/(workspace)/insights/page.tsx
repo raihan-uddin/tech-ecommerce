@@ -9,7 +9,7 @@ export const metadata = { title: INSIGHTS.title };
 export const dynamic = "force-dynamic";
 
 /**
- * Insights (issue 452): the sales report, for a role with `reports.view` (Owner and Manager by
+ * Insights (issue 452): the sales report, for a role with `reports.view` (Owner, Manager and Accounts by
  * default). The right only chooses what is drawn: the API refuses every other role.
  */
 export default async function InsightsPage() {

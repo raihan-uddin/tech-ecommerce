@@ -21,7 +21,7 @@ medusaIntegrationTestRunner({
         await seedRoles(getContainer());
       });
 
-      it("Owner and Manager only; figures match the order queue; a bad period is refused", async () => {
+      it("Owner, Manager and Accounts only; figures match the order queue; a bad period is refused", async () => {
         const container = getContainer();
         const first = await placeOrder(api, container, {
           option: DELIVERY_DHAKA,
@@ -52,12 +52,21 @@ medusaIntegrationTestRunner({
             data: SalesReport & { message?: string };
           }>;
 
-        // Only Owner and Manager: the server refuses every other default role.
-        for (const role of ["order_manager", "accounts", "sales_showroom", "support_readonly"]) {
+        // Owner, Manager and Accounts (owner 2 Jan 2027): every other default role is refused.
+        for (const role of [
+          "order_manager",
+          "sales_showroom",
+          "warehouse_stock",
+          "content_seo",
+          "writer",
+          "support_readonly",
+        ]) {
           const staff = await staffUser(container, role);
           expect((await report(staff.headers)).status).toBe(403);
         }
         expect((await report(owner.headers)).status).toBe(200);
+        const accounts = await staffUser(container, "accounts");
+        expect((await report(accounts.headers)).status).toBe(200);
         const { status, data } = await report(manager.headers);
         expect(status).toBe(200);
 
