@@ -3,7 +3,15 @@
 import { Alert, Badge, Button, Checkbox, Input, Select, Skeleton, Toggle } from "@technova/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { IconPlus, IconX } from "@technova/ui/icons";
-import { useDeferredValue, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { DETAILS, PRODUCT, SCREEN_STATES, SPECS } from "../../lib/messages.ts";
@@ -23,6 +31,8 @@ import {
   mayEditDoorFields,
   refusedAttribute,
   safetyWords,
+  specLine,
+  splitSpecLine,
   storedWithoutList,
   unlisted,
   type AttributeDef,
@@ -48,6 +58,9 @@ export function SpecsCard({ oldAdmin }: { oldAdmin: string | null }) {
   const categories = (product.categories ?? []).map((c) => c.id).sort();
   // A new category brings other attributes: read them again.
   const key = ["product-attributes", product.id, categories.join(",")];
+  // Unsaved values, kept when a category save brings a new form (review of #2409): an attribute
+  // the new categories still have keeps what was typed.
+  const typed = useRef<Record<string, FieldValue>>({});
   const query = useQuery({
     queryKey: key,
     queryFn: () => adminFetch<Attributes>(attributesPath(product.id)),
@@ -105,21 +118,36 @@ export function SpecsCard({ oldAdmin }: { oldAdmin: string | null }) {
     );
   }
   // Another category brings other attributes: a new form. A save's answer fills it in place.
-  return <SpecsForm key={key.join("|")} data={query.data} queryKey={key} oldAdmin={oldAdmin} />;
+  return (
+    <SpecsForm
+      key={key.join("|")}
+      data={query.data}
+      queryKey={key}
+      oldAdmin={oldAdmin}
+      typed={typed}
+    />
+  );
 }
 
 function SpecsForm({
   data,
   queryKey,
   oldAdmin,
+  typed,
 }: {
   data: Attributes;
   queryKey: string[];
   oldAdmin: string | null;
+  typed: RefObject<Record<string, FieldValue>>;
 }) {
   const { product, rights, send } = useProduct();
   const qc = useQueryClient();
-  const [fields, setFields] = useState(() => fieldsOf(data));
+  const [fields, setFields] = useState(() => {
+    const kept = Object.entries(typed.current).filter(([id]) =>
+      data.attributes.some((d) => d.id === id),
+    );
+    return { ...fieldsOf(data), ...Object.fromEntries(kept) };
+  });
   const [refused, setRefused] = useState<string | null>(null);
   /** A refused stored value this card does not draw (a door field): named under the card. */
   const [refusedHidden, setRefusedHidden] = useState<AttributeDef | null>(null);
@@ -144,9 +172,14 @@ function SpecsForm({
       const fresh = fieldsOf(answer);
       setFields((now) => {
         const next = { ...fresh };
+        const still: Record<string, FieldValue> = {};
         for (const id of Object.keys(now)) {
-          if (JSON.stringify(now[id]) !== JSON.stringify(sent[id])) next[id] = now[id] ?? null;
+          if (JSON.stringify(now[id]) !== JSON.stringify(sent[id])) {
+            next[id] = now[id] ?? null;
+            still[id] = now[id] ?? null;
+          }
         }
+        typed.current = still;
         return next;
       });
     },
@@ -162,6 +195,7 @@ function SpecsForm({
 
   function change(id: string, value: FieldValue) {
     setFields((f) => ({ ...f, [id]: value }));
+    typed.current = { ...typed.current, [id]: value };
     if (refused === id) setRefused(null);
     if (mutation.isSuccess) mutation.reset();
   }
@@ -581,25 +615,19 @@ function Note({ helper, error }: { helper: string; error: string | undefined }) 
 
 type Row = { name: string; value: string };
 
-/** "Name: value" lines as rows; a line without a colon is all name. */
-function rowsOf(text: string): Row[] {
-  const rows = linesOf(text).map((l) => {
-    const at = l.indexOf(":");
-    return at < 0 ? { name: l, value: "" } : { name: l.slice(0, at), value: l.slice(at + 1) };
-  });
-  return rows.map((r) => ({ name: r.name.trim(), value: r.value.trim() }));
-}
+/** The form's spec lines as rows. */
+const rowsOf = (text: string): Row[] => linesOf(text).map(splitSpecLine);
 
-/** Rows back to "Name: value" lines; a row left empty is dropped. */
+/** Rows back to the form's lines; a row left empty is dropped. */
 const textOf = (rows: readonly Row[]) =>
   rows
     .filter((r) => r.name.trim() || r.value.trim())
-    .map((r) => `${r.name.trim()}: ${r.value.trim()}`)
+    .map((r) => specLine(r.name, r.value))
     .join("\n");
 
 /**
- * The extra spec rows as name / value pairs (B · Modern). They are stored as "Name: value" lines,
- * as the Medusa card writes them; the rows being typed stay here until they have text.
+ * The extra spec rows as name / value pairs (B · Modern), stored as `{name: value}` as the Medusa
+ * card writes them; the rows being typed stay here until they have text.
  */
 function SpecRows({
   value,

@@ -568,3 +568,70 @@ test("long brand and category lists keep one readable row per option", async ({ 
   }
   await shot(page, "product-long-lists");
 });
+
+test("⌘K to another product asks first while a card has changes", async ({ page }) => {
+  await open(page);
+  const name = card(page, "Basics").getByLabel("Name");
+  await name.fill("Not saved yet");
+  await page.getByRole("button", { name: /Ask or jump anywhere/ }).click();
+  const palette = page.getByRole("dialog");
+  await palette.getByRole("combobox").fill("TN-NVR");
+  const other = palette.getByRole("option", { name: /Zenit Recorder 16/ });
+  page.once("dialog", (d) => void d.dismiss());
+  await other.click();
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
+  await expect(name).toHaveValue("Not saved yet");
+  page.once("dialog", (d) => void d.accept());
+  await other.click();
+  await expect(page).toHaveURL(/\/catalogue\/products\/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2D$/);
+});
+
+test("Back asks first while a card has changes", async ({ page }) => {
+  await open(page);
+  await page.goto("/catalogue");
+  await page.goto(`/catalogue/products/${id}`);
+  const name = card(page, "Basics").getByLabel("Name");
+  await name.fill("Not saved yet");
+  let asked = 0;
+  page.once("dialog", (d) => {
+    asked++;
+    void d.dismiss();
+  });
+  await page.evaluate(() => history.back());
+  await expect.poll(() => asked).toBe(1);
+  await expect(page).toHaveURL(new RegExp(`/catalogue/products/${id}$`));
+  await expect(name).toHaveValue("Not saved yet");
+  page.once("dialog", (d) => void d.accept());
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/catalogue$/);
+});
+
+test("Load again fills only its own card: typing in the others stays", async ({ page }) => {
+  await open(page);
+  await card(page, "Basics").getByLabel("Description").fill("Still mine.");
+  await fakePost("/fake/answer", { method: "POST", path, status: 409, body: { message: "x" } });
+  const brand = card(page, "Brand");
+  await choose(page, "Brand", "clear", "Clearview");
+  await brand.getByRole("button", { name: "Save" }).click();
+  await brand.getByRole("button", { name: "Load again" }).click();
+  await expect(brand.getByRole("combobox")).toHaveValue("Acme Vision");
+  await expect(card(page, "Basics").getByLabel("Description")).toHaveValue("Still mine.");
+});
+
+test("brands that cannot be read: said so, with Retry", async ({ page }) => {
+  const down = { method: "GET", path: "/admin/brands", status: 503, body: { message: "down" } };
+  // The list and the suggestion read both fail.
+  await fakePost("/fake/answer", down);
+  await fakePost("/fake/answer", down);
+  await open(page);
+  const brand = card(page, "Brand");
+  await expect(
+    brand.getByText("The brands could not be read. Try again in a moment."),
+  ).toBeVisible();
+  await brand.getByRole("button", { name: "Retry" }).click();
+  await expect(brand.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await brand.getByRole("combobox").click();
+  await expect(
+    page.getByRole("listbox", { name: "Search brands" }).getByRole("option").first(),
+  ).toBeVisible();
+});

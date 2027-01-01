@@ -235,19 +235,36 @@ export function detailsFormFrom(metadata: Record<string, unknown> | null | undef
     // What the product page prints: text and number values only.
     key_specs: Object.entries(specs as Record<string, unknown>)
       .filter(([, v]) => typeof v === "string" || typeof v === "number")
-      .map(([k, v]) => `${k}: ${String(v)}`)
+      .map(([k, v]) => specLine(k, String(v)))
       .join("\n"),
     needs_photo: m.needs_photo === true,
     featured: m.featured === true,
   };
 }
 
-/** "Name: value" lines as an object; a line without a colon keeps an empty value (an error). */
+/**
+ * The form holds the spec rows as "name<TAB>value" lines. A tab, not a colon: a name may have one
+ * ("Ratio 16:9"), and a tab cannot be typed in a one-line field (review of #2409). The product
+ * itself stores an object, `{name: value}`.
+ */
+const SPEC_SEP = "\t";
+const untab = (text: string) => text.replace(/\t/g, " ").trim();
+export const specLine = (name: string, value: string) => `${untab(name)}${SPEC_SEP}${untab(value)}`;
+
+/** One form line as name and value; a line without a value keeps it empty (an error). */
+export function splitSpecLine(line: string): { name: string; value: string } {
+  const at = line.indexOf(SPEC_SEP);
+  return at < 0
+    ? { name: line.trim(), value: "" }
+    : { name: line.slice(0, at).trim(), value: line.slice(at + 1).trim() };
+}
+
+/** The form's spec lines as the object the product stores. */
 export function specsOf(text: string): Record<string, string> {
   return Object.fromEntries(
     linesOf(text).map((l) => {
-      const at = l.indexOf(":");
-      return at < 0 ? [l, ""] : [l.slice(0, at).trim(), l.slice(at + 1).trim()];
+      const { name, value } = splitSpecLine(l);
+      return [name, value];
     }),
   );
 }

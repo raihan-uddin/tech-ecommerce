@@ -15,6 +15,7 @@ import {
   mayEditDoorFields,
   refusedAttribute,
   safetyWords,
+  specLine,
   specsOf,
   storedWithoutList,
   type AttributeDef,
@@ -163,7 +164,7 @@ describe("model, warranty and key specs", () => {
       mpn: "",
       warranty: "12",
       features: "Night vision",
-      key_specs: "Resolution: 4MP\nLens: 2.8",
+      key_specs: "Resolution\t4MP\nLens\t2.8",
       needs_photo: false,
       featured: true,
     });
@@ -176,16 +177,16 @@ describe("model, warranty and key specs", () => {
     });
     expect(detailsPatch(saved, { ...saved, warranty: "24" })).toEqual({ warranty: 24 });
     expect(detailsPatch(saved, { ...saved, warranty: "" })).toEqual({ warranty: "" });
-    expect(detailsPatch(saved, { ...saved, key_specs: "Resolution: 4MP\nLens: 2.8\n\n" })).toBe(
+    expect(detailsPatch(saved, { ...saved, key_specs: "Resolution\t4MP\nLens\t2.8\n\n" })).toBe(
       null,
     );
   });
 
-  it("reads Name: value rows", () => {
-    expect(specsOf("Resolution: 4MP\n IR range : 30 m\nNo colon")).toEqual({
+  it("reads the form's name and value rows", () => {
+    expect(specsOf("Resolution\t4MP\n IR range \t 30 m\nNo value")).toEqual({
       Resolution: "4MP",
       "IR range": "30 m",
-      "No colon": "",
+      "No value": "",
     });
   });
 
@@ -201,7 +202,7 @@ describe("model, warranty and key specs", () => {
       kind: "spec_value",
       name: "No colon",
     });
-    expect(errors({ key_specs: `${"x".repeat(61)}: 1` }).key_specs?.kind).toBe("spec_name");
+    expect(errors({ key_specs: `${"x".repeat(61)}\t1` }).key_specs?.kind).toBe("spec_name");
     expect(errors({ model_number: "x".repeat(121) }).model_number).toEqual({
       kind: "too_long",
       max: 120,
@@ -233,5 +234,24 @@ describe("a list attribute without options (issue 2400)", () => {
     const res = def("resolution", "enum", { options: [{ value: "4mp", label: { en: "4MP" } }] });
     expect(storedWithoutList(res, "4mp")).toEqual([]);
     expect(isUnfilled(res, "4mp")).toBe(false);
+  });
+});
+
+describe("spec rows with a colon in the name (review of PR 2409)", () => {
+  it("keeps the name and value apart", () => {
+    const form = detailsFormFrom({ key_specs: { "Ratio 16:9": "Yes", Time: "10:30" } });
+    expect(specsOf(form.key_specs)).toEqual({ "Ratio 16:9": "Yes", Time: "10:30" });
+    expect(specsOf(specLine("Ratio 16:9", "Yes"))).toEqual({ "Ratio 16:9": "Yes" });
+  });
+  it("the shop's schema then refuses the name as typed, instead of storing a split", () => {
+    const saved = detailsFormFrom({});
+    const form = { ...saved, key_specs: specLine("Ratio 16:9", "Yes") };
+    expect(detailsErrors(detailsPatch(saved, form)).key_specs).toEqual({
+      kind: "spec_name",
+      name: "Ratio 16:9",
+    });
+  });
+  it("a pasted tab is a space, not a separator", () => {
+    expect(specsOf(specLine("A\tB", "C"))).toEqual({ "A B": "C" });
   });
 });

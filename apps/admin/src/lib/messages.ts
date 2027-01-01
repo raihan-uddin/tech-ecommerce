@@ -289,7 +289,7 @@ export const DETAILS = {
     line_too_long: (line: string, max: number) =>
       `“${line.slice(0, 40)}”: too long, at most ${max} characters.`,
     spec_name: (name: string, max: number) =>
-      `“${name}”: write a name of up to ${max} characters, without < or >.`,
+      `“${name}”: write a name of up to ${max} characters, without a colon, < or > (for example Ratio 16-9).`,
     spec_value: (name: string) => `“${name}”: write its value.`,
     check: "Check this value.",
   },

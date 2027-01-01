@@ -1,9 +1,10 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { Alert, Button } from "@technova/ui";
 import { useDeferredValue, useMemo, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
-import { PRODUCT } from "../../lib/messages.ts";
+import { PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
 import { firstWord, nameInTitle } from "../../lib/product.ts";
 import { Combobox, type ComboOption } from "../ui/index.ts";
 import { Card } from "./card.tsx";
@@ -90,6 +91,20 @@ export function BrandCard() {
       ) : (
         <p className="text-body text-fg-primary">{saved?.name ?? T.none}</p>
       )}
+      {/* The list could not be read: say so under the picker, with a way to try again. */}
+      {rights.edit && brands.isError && !brands.isFetching ? (
+        <Alert
+          variant="error"
+          live
+          action={
+            <Button variant="secondary" onClick={() => void brands.refetch()}>
+              {SCREEN_STATES.error.action}
+            </Button>
+          }
+        >
+          {T.loadError}
+        </Alert>
+      ) : null}
     </Card>
   );
 }

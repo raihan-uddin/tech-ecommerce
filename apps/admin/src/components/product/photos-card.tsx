@@ -135,7 +135,9 @@ export function PhotoStrip() {
   }
 
   function change(next: Photo[]) {
-    setDraft(next);
+    // Back to the saved order (Undo) is no draft: a kept copy would go stale after an upload,
+    // and "Save photos" would then send it and remove the new photo.
+    setDraft(sameOrder(next, saved) ? null : next);
     setNotice("");
     if (order.isSuccess || order.isError) order.reset();
   }

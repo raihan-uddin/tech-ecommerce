@@ -411,3 +411,17 @@ test("a refused product save after the upload is not called a wrong file", async
   await card.getByRole("button", { name: "Retry" }).click();
   await expect(tiles(page)).toHaveCount(3);
 });
+
+test("Undo, then an upload: the new photo stays and there is nothing to save", async ({ page }) => {
+  // Review of PR 2409: a kept copy of the old order made "Save photos" remove the new photo.
+  await open(page);
+  const items = photos(page).getByRole("listitem");
+  await items.nth(1).dragTo(items.nth(0));
+  await photos(page).getByRole("button", { name: "Undo changes" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await photos(page).getByRole("button", { name: "+ Drop or choose photos" }).click();
+  await (await chooser).setFiles([png("front.png")]);
+  await expect(tiles(page)).toHaveCount(3);
+  await expect(photos(page).getByRole("button", { name: "Save photos" })).toHaveCount(0);
+  expect(await srcs(page)).toEqual([photo("photo"), photo("photo-back"), photo("upload-1")]);
+});
