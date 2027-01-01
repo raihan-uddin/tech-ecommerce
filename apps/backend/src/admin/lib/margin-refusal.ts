@@ -2,14 +2,15 @@ import { toast } from "@medusajs/ui";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { DEFAULT_LANG, readLang } from "./i18n";
-import { errorMessage, errorText, MARGIN_REFUSAL } from "./sdk";
+import { errorText, isMarginRefusal } from "./sdk";
 
 const watched = new WeakSet<QueryClient>();
 
 /**
- * Says why a promotion was not saved (issue 352): Medusa's edit and create forms show it only for a
- * few seconds. Opening the promotions list or a promotion
- * starts it once; it then also covers the create form, where no widget of ours is mounted.
+ * Says why a promotion (issue 352) or a price (issue 2435) was not saved: Medusa's own forms show it
+ * only for a few seconds. Opening the page of a product, variant, price list or promotion, or the
+ * list of the last two, starts it once; it then also covers the forms, where no widget of ours is
+ * mounted.
  */
 export function useMarginRefusal() {
   const client = useQueryClient();
@@ -18,7 +19,7 @@ export function useMarginRefusal() {
     watched.add(client);
     client.getMutationCache().subscribe((event) => {
       if (event.type !== "updated" || event.action.type !== "error") return;
-      if (!MARGIN_REFUSAL.test(errorMessage(event.action.error))) return;
+      if (!isMarginRefusal(event.action.error)) return;
       const me = client.getQueryData<{ user: { id: string } }>(["users-me"]);
       const lang = me ? readLang(me.user.id) : DEFAULT_LANG;
       // One id: a second try replaces the notice.

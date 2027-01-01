@@ -90,6 +90,30 @@ export async function stockWriteItems(req: MedusaRequest): Promise<string[]> {
 }
 
 /**
+ * Runs the rest of the chain and settles once it has answered and the audit has tried to write its
+ * entry once (`res.locals.auditWritten`), so a lock held around it covers the handler's write.
+ */
+export const untilAnswered = (res: MedusaResponse, next: MedusaNextFunction) =>
+  new Promise<void>((resolve) => {
+    const cap = setTimeout(() => resolve(), MAX_HOLD_MS);
+    cap.unref();
+    const release = () => {
+      clearTimeout(cap);
+      resolve();
+    };
+    const end = res.end.bind(res) as (...args: unknown[]) => MedusaResponse;
+    res.end = ((...args: unknown[]) => {
+      const out = end(...args);
+      void Promise.resolve((res.locals as { auditWritten?: unknown }).auditWritten).then(
+        release,
+        release,
+      );
+      return out;
+    }) as typeof res.end;
+    next();
+  });
+
+/**
  * Core stock routes (`/admin/inventory-items/...location-levels...`, issue 1622): holds the stock
  * lock of the items the request names from before the audit reads "before" until the core
  * handler has answered and the audit has read "after" and tried to write its entry once
@@ -109,30 +133,10 @@ export async function holdStockLock(
   }
   if (!items.length) return next();
   let entered = false;
-  await withStockLock(
-    req.scope,
-    items,
-    () =>
-      new Promise<void>((resolve) => {
-        entered = true;
-        const cap = setTimeout(() => resolve(), MAX_HOLD_MS);
-        cap.unref();
-        const release = () => {
-          clearTimeout(cap);
-          resolve();
-        };
-        const end = res.end.bind(res) as (...args: unknown[]) => MedusaResponse;
-        res.end = ((...args: unknown[]) => {
-          const out = end(...args);
-          void Promise.resolve((res.locals as { auditWritten?: unknown }).auditWritten).then(
-            release,
-            release,
-          );
-          return out;
-        }) as typeof res.end;
-        next();
-      }),
-  ).catch((err: unknown) => {
+  await withStockLock(req.scope, items, () => {
+    entered = true;
+    return untilAnswered(res, next);
+  }).catch((err: unknown) => {
     if (!entered) next(err);
   });
 }

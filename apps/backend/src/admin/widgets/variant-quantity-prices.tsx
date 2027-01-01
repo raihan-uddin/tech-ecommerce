@@ -3,13 +3,15 @@ import type { AdminProductVariant, DetailWidgetProps } from "@medusajs/framework
 import { Button, Container, Input, Label, Text, toast, usePrompt } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { MarginReason } from "../components/margin-reason";
 import { Help, PageHeader } from "../components/notices";
 import { parseTaka } from "../lib/catalogue";
 import { useLang } from "../lib/i18n";
+import { lowText } from "../lib/margin-guard-text";
 import { formatTaka } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
 import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
-import { apiGet, apiPost, errorText } from "../lib/sdk";
+import { apiGet, apiPost, errorText, isBelowMargin, isMarginRefusal } from "../lib/sdk";
 
 type Tier = { min_quantity: number; amount: number };
 type QuantityPrices = { enabled: boolean; amount: number | null; tiers: Tier[] };
@@ -29,7 +31,8 @@ function parseQuantity(text: string): number | undefined {
  * Bulk prices for one variant (issue 905): "from 10 units, ৳2,750 each". Saved with
  * `prices.edit` through POST /admin/variants/:id/quantity-prices, audited, charged by the cart
  * at once. Shown only for a client with `features.quantityPrices`. A bulk price below cost plus the
- * shop's minimum margin warns before save (#753), for roles with `cost.view` only.
+ * shop's minimum margin is marked for roles with `cost.view` (#753); only the Owner saves it, with a
+ * reason (issue 2435).
  */
 const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminProductVariant>) => {
   const { t } = useLang();
@@ -68,39 +71,39 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
   const guardOn = !!g && typeof g.cost_amount === "number" && g.min_margin_pct !== undefined;
   const tooLow = (amount: number | undefined) =>
     guardOn && belowMinMargin(amount, g.cost_amount, g.min_margin_pct);
-  const lowText = () => {
-    const lowest = guardOn ? lowestAllowedPrice(g.cost_amount as number, g.min_margin_pct) : 0;
-    return {
-      en: `Below cost plus the minimum margin (${g?.min_margin_pct}%). The lowest price that keeps it is ${formatTaka(lowest)}.`,
-      bn: `কেনা দাম ও ন্যূনতম মার্জিনের (${g?.min_margin_pct}%) নিচে। এর মধ্যে থাকা সর্বনিম্ন দাম ${formatTaka(lowest)}।`,
-    };
-  };
+  const low = () =>
+    lowText(g!.min_margin_pct!, lowestAllowedPrice(g!.cost_amount as number, g!.min_margin_pct));
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (reason?: string) =>
       apiPost<{ quantity_prices: QuantityPrices }>(
         `/admin/variants/${variant.id}/quantity-prices`,
         {
           tiers,
+          ...(reason ? { below_margin_reason: reason } : {}),
         },
       ),
     onSuccess: (res) => {
       qc.setQueryData(key, res);
       toast.success(t({ en: "Saved", bn: "সেভ হয়েছে" }));
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    // A price below the minimum margin has its own notice (lib/margin-refusal.ts).
+    onError: (e) => {
+      if (!isMarginRefusal(e)) toast.error(t(errorText(e)));
+    },
   });
-  // A warning, not a block: staff confirm and the save goes ahead.
+  // With a minimum margin the server decides, and the Owner goes on with a reason (issue 2435).
+  // Without one a price below cost only asks.
   const confirmSave = async () => {
-    if (tiers.some((x) => tooLow(x.amount))) {
+    if (g?.min_margin_pct === 0 && tiers.some((x) => tooLow(x.amount))) {
       const ok = await prompt({
         title: t({ en: "A bulk price is too low", bn: "একটি পাইকারি দাম খুব কম" }),
-        description: t(lowText()),
+        description: t(low()),
         confirmText: t({ en: "Save anyway", bn: "তবুও সেভ করুন" }),
         cancelText: t({ en: "Go back", bn: "ফিরে যান" }),
       });
       if (!ok) return;
     }
-    save.mutate();
+    save.mutate(undefined);
   };
 
   if (!can("prices.view") || (saved && !saved.enabled)) return null;
@@ -109,8 +112,12 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
     saved &&
     JSON.stringify(tiers) !==
       JSON.stringify(saved.tiers.map((x) => ({ min_quantity: x.min_quantity, amount: x.amount })));
+  const change = (next: Row[]) => {
+    setRows(next);
+    save.reset();
+  };
   const set = (i: number, patch: Partial<Row>) =>
-    setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+    change(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   return (
     <Container className="divide-y p-0">
@@ -149,7 +156,7 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
                 />
                 {tooLow(tiers[i]?.amount) && (
                   <Text size="xsmall" className="text-ui-fg-error">
-                    {t(lowText())}
+                    {t(low())}
                   </Text>
                 )}
               </div>
@@ -157,7 +164,7 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
                 <Button
                   size="small"
                   variant="transparent"
-                  onClick={() => setRows(rows.filter((_, j) => j !== i))}
+                  onClick={() => change(rows.filter((_, j) => j !== i))}
                 >
                   {t({ en: "Remove", bn: "বাদ দিন" })}
                 </Button>
@@ -176,13 +183,20 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
             en="Each row is a lower price per unit from that quantity up, until the next row (from 5: ৳2,800; from 10: ৳2,750). Each price must be lower than the one before it. The cart charges it by itself, and the product page shows a bulk price table. On a variant sold by the metre the quantity is metres."
             bn="প্রতিটি সারি হলো ওই পরিমাণ থেকে পরের সারি পর্যন্ত প্রতি ইউনিটের কম দাম (5 থেকে: ৳2,800; 10 থেকে: ৳2,750)। প্রতিটি দাম আগেরটির চেয়ে কম হতে হবে। কার্ট নিজে থেকেই এই দাম ধরে, আর পণ্যের পাতায় পাইকারি দামের টেবিল দেখায়। মিটার হিসেবে বিক্রি হওয়া ভ্যারিয়েন্টে পরিমাণ মানে মিটার।"
           />
+          {canEdit && valid && isBelowMargin(save.error) && (
+            <MarginReason
+              id="bulk-margin-reason"
+              pending={save.isPending}
+              onSave={(reason) => save.mutate(reason)}
+            />
+          )}
           {canEdit && (
             <div className="flex justify-between">
               <Button
                 size="small"
                 variant="secondary"
                 disabled={rows.length >= MAX_TIERS || saved.amount === null}
-                onClick={() => setRows([...rows, { quantity: "", amount: "" }])}
+                onClick={() => change([...rows, { quantity: "", amount: "" }])}
               >
                 {t({ en: "Add a bulk price", bn: "পাইকারি দাম যোগ করুন" })}
               </Button>

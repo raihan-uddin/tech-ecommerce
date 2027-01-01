@@ -63,6 +63,18 @@ export function assertSaneTiers(tiers: readonly Tier[], base: number | null) {
   }
 }
 
+/**
+ * The tiers, lowest quantity first, as prices. Each runs up to the unit before the next one; the
+ * last has no upper limit.
+ */
+export const tierPrices = (tiers: readonly Tier[]) =>
+  tiers.map((t, i) => ({
+    currency_code: CURRENCY,
+    amount: t.amount,
+    min_quantity: t.min_quantity,
+    max_quantity: tiers[i + 1] ? tiers[i + 1]!.min_quantity - 1 : null,
+  }));
+
 type PriceRow = {
   id: string;
   amount: number;

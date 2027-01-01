@@ -1,3 +1,4 @@
+import { NEEDS_COST_VIEW } from "../../lib/price-margin-text";
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
@@ -308,6 +309,12 @@ const KNOWN_BN: Record<string, string> = {
     "কিছু সেভ হয়নি: আপনার রোলে স্টকের সেটিংস বদলানো যায় না। এর জন্য “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
   "Nothing was saved: your role cannot change prices, stock settings, or whether a product is sold by the piece or by the metre. It needs the permissions “Change selling prices” and “Adjust and count stock”. Ask the Owner if you need them.":
     "কিছু সেভ হয়নি: আপনার রোলে দাম ও স্টকের সেটিংস বদলানো যায় না। পণ্য পিস হিসেবে না মিটার হিসেবে বিক্রি হবে, তা-ও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” ও “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
+  // src/lib/price-margin-text.ts (issue 2435)
+  [NEEDS_COST_VIEW]:
+    "সেভ হয়নি। আপনার রোলে কেনা দাম দেখা যায় না, তাই কেনা দাম দেওয়া আছে এমন পণ্যে নতুন বা আগের চেয়ে কম দাম দেওয়া যায় না। মালিক বা ম্যানেজারকে বলুন।",
+  // src/lib/variant-price-lock.ts
+  "Another save of these prices is still running. Try again in a moment.":
+    "এই দামগুলোর আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
@@ -351,6 +358,17 @@ export function stockNow(err: unknown): number | null {
 /** `marginRefusal` in src/lib/promotion-margin-guard.ts (issue 352). */
 export const MARGIN_REFUSAL =
   /^Not saved\. This promotion would sell (\d+) products? below cost plus your minimum margin\./;
+
+/** `belowMarginMessage` in src/lib/price-margin-text.ts (issue 2435). */
+const BELOW_MARGIN =
+  /^Not saved\. Below cost plus your minimum margin: (.+)\. Only the Owner can set such a price, with a reason: in the Price box on the product's page, or in the Margin card on the price list's page\.$/;
+/** A price the Owner may still save, with a reason. */
+export const isBelowMargin = (err: unknown) => BELOW_MARGIN.test(errorMessage(err));
+/** Any refusal for the minimum margin: shown longer (lib/margin-refusal.ts). */
+export const isMarginRefusal = (err: unknown) =>
+  isBelowMargin(err) ||
+  MARGIN_REFUSAL.test(errorMessage(err)) ||
+  errorMessage(err) === NEEDS_COST_VIEW;
 
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
@@ -418,6 +436,11 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     STOCK_CHANGED,
     (n) => `আপনি বদলানোর সময় এই স্টক বদলে গেছে: এখন ${n}টি আছে। সংখ্যাটি দেখে আবার সেভ করুন।`,
+  ],
+  [
+    BELOW_MARGIN,
+    (names) =>
+      `সেভ হয়নি। কেনা দাম ও ন্যূনতম মার্জিনের নিচে: ${names.replace(/ and (\d+) more$/, " এবং আরও $1টি")}। এমন দাম শুধু মালিক দিতে পারেন, কারণ লিখে: পণ্যের পেজে “দাম” বক্সে, অথবা প্রাইস লিস্টের পেজে “মার্জিন” কার্ডে।`,
   ],
   [
     MARGIN_REFUSAL,

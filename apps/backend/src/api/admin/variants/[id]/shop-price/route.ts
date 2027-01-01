@@ -4,6 +4,14 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
 import {
+  checkMargin,
+  MarginReason,
+  type MarginRefusal,
+} from "../../../../../lib/price-margin-guard";
+import { staffAccess } from "../../../../../lib/rbac/guard";
+import {
+  asPriceInput,
+  pricesToSave,
   readShopPrice,
   VARIANT_PRICE_FIELDS,
   type VariantPrice,
@@ -36,6 +44,8 @@ export const SetShopPriceBody = z
       })
       .strict()
       .optional(),
+    /** Owner only (rbac/route-table.ts): go below cost plus the minimum margin (issue 2435). */
+    below_margin_reason: MarginReason.optional(),
   })
   .strict();
 
@@ -44,19 +54,30 @@ type Base = NonNullable<z.infer<typeof SetShopPriceBody>["expected"]>;
 export const PRICE_CHANGED_MESSAGE =
   "The prices of this variant changed while you were editing. Load them again, check and save again.";
 
-/** The variant's prices as GET …/pricing shows them; null when there is no such variant. */
-async function pricesNow(scope: MedusaContainer, variantId: string): Promise<Base | null> {
+/** The variant's own prices; null when there is no such variant. */
+async function ownPrices(
+  scope: MedusaContainer,
+  variantId: string,
+): Promise<VariantPrice[] | null> {
   const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant",
     fields: ["id", ...VARIANT_PRICE_FIELDS],
     filters: { id: variantId },
   });
   const variant = data[0] as { prices?: VariantPrice[] } | undefined;
-  if (!variant) return null;
+  return variant ? (variant.prices ?? []).filter((p) => !p.price_list_id) : null;
+}
+
+/** The variant's prices as GET …/pricing shows them. */
+async function pricesNow(
+  scope: MedusaContainer,
+  variantId: string,
+  prices: VariantPrice[],
+): Promise<Base> {
   const [info] = await scope
     .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
     .listVariantPriceInfos({ variant_id: variantId });
-  const { shop, region } = readShopPrice(variant.prices);
+  const { shop, region } = readShopPrice(prices);
   return {
     shop_amount: shop,
     region_amount: region,
@@ -64,6 +85,8 @@ async function pricesNow(scope: MedusaContainer, variantId: string): Promise<Bas
     call_for_price: info?.call_for_price ?? false,
   };
 }
+
+type Refusal = MarginRefusal | { type: string; code: string; message: string };
 
 const sameBase = (a: Base, b: Base) =>
   (Object.keys(a) as (keyof Base)[]).every((k) => a[k] === b[k]);
@@ -77,7 +100,9 @@ const sameBase = (a: Base, b: Base) =>
  * when the new price customers pay leaves the card price outside 1–1.5 × it, unless
  * `card_amount` sets a card price that fits (checked against the new price) or removes it (null)
  * in the same save. With `expected` (the prices the caller saw), refused with 409
- * `price_changed` when they changed meanwhile: nothing is written (issue 2377). Audited
+ * `price_changed` when they changed meanwhile: nothing is written (issue 2377). A new or lower
+ * price below cost plus the minimum margin: only the Owner, with `below_margin_reason` (409
+ * `below_margin` otherwise, issue 2435). Audited
  * `price.update`. Answers like GET /admin/variants/:id/pricing.
  */
 export async function POST(
@@ -88,29 +113,49 @@ export async function POST(
   const expected = req.validatedBody.expected;
   // One price save of a variant at a time, with /pricing (issue 2377); the base is compared
   // under the lock, so no other price save of the variant lands between the check and the save.
-  const stale = await withVariantPriceLock(req.scope, variant_id, async () => {
-    if (expected) {
-      const now = await pricesNow(req.scope, variant_id);
-      if (now && !sameBase(expected, now)) return true;
-    }
-    await setVariantShopPriceWorkflow(req.scope).run({
-      input: {
-        variant_id,
-        amount: req.validatedBody.amount,
-        remove_region: req.validatedBody.remove_region ?? false,
-        call_for_price_off: req.validatedBody.call_for_price === false,
-        ...(req.validatedBody.card_amount === undefined
-          ? {}
-          : { card_amount: req.validatedBody.card_amount }),
-        actor: auditActor(req),
-      },
-    });
-    return false;
-  });
-  if (stale) {
-    res
-      .status(409)
-      .json({ type: "conflict", code: "price_changed", message: PRICE_CHANGED_MESSAGE });
+  const refusal = await withVariantPriceLock(
+    req.scope,
+    variant_id,
+    async (): Promise<Refusal | null> => {
+      const { amount, remove_region = false, below_margin_reason } = req.validatedBody;
+      const own = await ownPrices(req.scope, variant_id);
+      if (own && expected && !sameBase(expected, await pricesNow(req.scope, variant_id, own))) {
+        return { type: "conflict", code: "price_changed", message: PRICE_CHANGED_MESSAGE };
+      }
+      // A wrong amount and a missing variant are the workflow's to refuse.
+      const margin = await checkMargin(
+        req.scope,
+        staffAccess(req),
+        own && amount > 0
+          ? [
+              {
+                variant_id,
+                before: own.map((p) => asPriceInput(p)),
+                after: pricesToSave(own, amount, remove_region),
+              },
+            ]
+          : [],
+        below_margin_reason,
+      );
+      if (margin.refusal) return margin.refusal;
+      await setVariantShopPriceWorkflow(req.scope).run({
+        input: {
+          variant_id,
+          amount,
+          remove_region,
+          call_for_price_off: req.validatedBody.call_for_price === false,
+          ...(req.validatedBody.card_amount === undefined
+            ? {}
+            : { card_amount: req.validatedBody.card_amount }),
+          reason: margin.approved ? below_margin_reason! : null,
+          actor: auditActor(req),
+        },
+      });
+      return null;
+    },
+  );
+  if (refusal) {
+    res.status(409).json(refusal);
     return;
   }
   return GET(req, res);

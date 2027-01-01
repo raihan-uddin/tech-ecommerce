@@ -136,7 +136,7 @@ type Line = {
   runningOff?: number;
 };
 
-async function minMarginPct(container: MedusaContainer): Promise<number> {
+export async function minMarginPct(container: MedusaContainer): Promise<number> {
   const pricing = (await container
     .resolve<{ getSetting(key: string): Promise<unknown> }>("shop_settings")
     .getSetting("pricing")) as { min_margin_pct?: number } | null;

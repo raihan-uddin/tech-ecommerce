@@ -12,17 +12,22 @@ import {
   assertSaneTiers,
   ensureBulkList,
   readVariantTiers,
+  tierPrices,
   type Tier,
 } from "../../lib/quantity-prices";
-import { CURRENCY } from "../../lib/seed-store";
 import { syncSearchStep } from "../search/sync-search-step";
 
 // Bulk prices of one variant (issue 905, `prices.edit`): replaces the variant's tiers in the
 // bulk price list (lib/quantity-prices.ts). Audited fail-closed as `price.bulk.update`.
 
-type Input = { variant_id: string; tiers: Tier[]; actor: AuditActor };
+type Input = {
+  variant_id: string;
+  tiers: Tier[];
+  /** The Owner's reason for a price below the minimum margin (issue 2435), when one was needed. */
+  reason?: string | null;
+  actor: AuditActor;
+};
 
-/** Each tier runs up to the unit before the next one; the last has no upper limit. */
 async function replaceTiers(container: MedusaContainer, variantId: string, tiers: Tier[]) {
   const current = await readVariantTiers(container, variantId);
   assertSaneTiers(tiers, current.amount);
@@ -33,13 +38,7 @@ async function replaceTiers(container: MedusaContainer, variantId: string, tiers
         id: await ensureBulkList(container, current.lists),
         delete: current.price_ids,
         update: [],
-        create: tiers.map((t, i) => ({
-          variant_id: variantId,
-          currency_code: CURRENCY,
-          amount: t.amount,
-          min_quantity: t.min_quantity,
-          max_quantity: tiers[i + 1] ? tiers[i + 1]!.min_quantity - 1 : null,
-        })),
+        create: tierPrices(tiers).map((p) => ({ variant_id: variantId, ...p })),
       },
     },
   });
@@ -72,7 +71,10 @@ export const updateVariantQuantityPricesWorkflow = createWorkflow(
         entity_type: "product_variant",
         entity_id: input.variant_id,
         before: result.before,
-        after: result.after,
+        after: {
+          ...result.after,
+          ...(input.reason ? { below_margin_reason: input.reason } : {}),
+        },
       })),
     );
     syncSearchStep(transform({ input }, ({ input }) => ({ variant_ids: [input.variant_id] })));

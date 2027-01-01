@@ -122,6 +122,19 @@ export function readShopPrice(prices: readonly VariantPrice[] | null | undefined
   return { shop, region, paid: region ?? shop };
 }
 
+/** A price as it is, as Medusa's variant update takes it. */
+export function asPriceInput(p: VariantPrice): PriceInput {
+  const rules = rulesOf(p);
+  return {
+    id: p.id,
+    amount: Number(p.amount),
+    currency_code: p.currency_code,
+    ...(p.min_quantity == null ? {} : { min_quantity: Number(p.min_quantity) }),
+    ...(p.max_quantity == null ? {} : { max_quantity: Number(p.max_quantity) }),
+    ...(Object.keys(rules).length ? { rules } : {}),
+  };
+}
+
 /**
  * The variant's own prices after setting "Price BDT" to `amount`. Medusa's variant update
  * replaces all of a variant's own prices with the ones sent (price-list prices stay and are never
@@ -143,15 +156,7 @@ export function pricesToSave(
       continue;
     }
     if (removeRegion && isRegionPrice(p)) continue;
-    const rules = rulesOf(p);
-    out.push({
-      id: p.id,
-      amount: Number(p.amount),
-      currency_code: p.currency_code,
-      ...(p.min_quantity == null ? {} : { min_quantity: Number(p.min_quantity) }),
-      ...(p.max_quantity == null ? {} : { max_quantity: Number(p.max_quantity) }),
-      ...(Object.keys(rules).length ? { rules } : {}),
-    });
+    out.push(asPriceInput(p));
   }
   if (!shopDone) out.push({ amount, currency_code: CURRENCY });
   return out;

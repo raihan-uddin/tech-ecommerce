@@ -43,7 +43,9 @@ async function uploaded(req: MedusaRequest): Promise<ProductBatch> {
 }
 
 /** The products a waiting import will write: what Medusa read at the upload and kept. */
-async function waiting(req: MedusaRequest, chunked: boolean): Promise<ProductBatch[] | null> {
+export async function waitingImport(req: MedusaRequest): Promise<ProductBatch[] | null> {
+  const path = (req.originalUrl ?? req.url).toLowerCase();
+  const chunked = path.startsWith("/admin/products/imports/");
   const [run] = await req.scope.resolve(Modules.WORKFLOW_ENGINE).listWorkflowExecutions(
     {
       workflow_id: chunked ? importProductsAsChunksWorkflowId : importProductsWorkflowId,
@@ -82,10 +84,7 @@ export async function productImportRights(
 ) {
   const access = staffAccess(req);
   if (can(access, PRICES) && can(access, STOCK)) return next();
-  const path = (req.originalUrl ?? req.url).toLowerCase();
-  const batches = req.params.transaction_id
-    ? await waiting(req, path.startsWith("/admin/products/imports/"))
-    : [await uploaded(req)];
+  const batches = req.params.transaction_id ? await waitingImport(req) : [await uploaded(req)];
   const needed = new Set(batches ? [] : [PRICES, STOCK]);
   for (const batch of batches ?? []) {
     for (const right of await extraRights(req.scope, productBatch(batch))) needed.add(right);

@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { PageHeader } from "../components/notices";
 import { downloadCsv } from "../lib/download";
 import { useLang } from "../lib/i18n";
+import { useMarginRefusal } from "../lib/margin-refusal";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, errorText } from "../lib/sdk";
 
@@ -13,6 +14,8 @@ import { apiGet, errorText } from "../lib/sdk";
  */
 const ProductImportTemplateWidget = () => {
   const { t } = useLang();
+  // A refused import says why in the drawer on this page (issue 2435).
+  useMarginRefusal();
   const { can } = usePermissions();
   const template = useMutation({
     mutationFn: () => apiGet<{ csv: string }>("/admin/products/import-template"),

@@ -56,7 +56,7 @@ export function productBatch(body: ProductBatch | null | undefined): Variants {
   };
 }
 
-type StoredPrice = {
+export type StoredPrice = {
   id: string;
   currency_code: string;
   amount: unknown;
@@ -87,25 +87,33 @@ function priceKey(p: Fields, rules: Fields) {
   ]);
 }
 
+export const storedRules = (p: Pick<StoredPrice, "price_rules">): Fields =>
+  Object.fromEntries((p.price_rules ?? []).map((r) => [r.attribute, r.value]));
+
 /**
- * Medusa replaces all of a variant's own prices with the ones sent. A price sent with its id
- * keeps the fields it leaves out.
+ * The prices as the ones sent leave them: a price sent with its id keeps the fields it leaves out.
  */
-function pricesChanged(sent: unknown, stored: StoredPrice[]): boolean {
-  if (sent === undefined) return false;
-  if (!Array.isArray(sent)) return true;
-  const storedRules = (p: StoredPrice) =>
-    Object.fromEntries((p.price_rules ?? []).map((r) => [r.attribute, r.value]));
+export function pricesAfter(
+  sent: unknown[],
+  stored: StoredPrice[],
+): { price: Fields; rules: Fields }[] {
   const before = new Map(stored.map((p) => [p.id, p]));
-  const after = sent.map((entry) => {
+  return sent.map((entry) => {
     const price = fields(entry);
     const old = before.get(price.id as string);
     const given = Object.fromEntries(Object.entries(price).filter(([, v]) => v !== undefined));
-    return priceKey(
-      { ...old, ...given },
-      price.rules === undefined ? (old ? storedRules(old) : {}) : fields(price.rules),
-    );
+    return {
+      price: { ...old, ...given },
+      rules: price.rules === undefined ? (old ? storedRules(old) : {}) : fields(price.rules),
+    };
   });
+}
+
+/** Medusa replaces all of a variant's own prices with the ones sent. */
+function pricesChanged(sent: unknown, stored: StoredPrice[]): boolean {
+  if (sent === undefined) return false;
+  if (!Array.isArray(sent)) return true;
+  const after = pricesAfter(sent, stored).map((p) => priceKey(p.price, p.rules));
   const now = stored.map((p) => priceKey(p, storedRules(p)));
   const text = (keys: string[]) => JSON.stringify([...new Set(keys)].sort());
   return text(after) !== text(now);

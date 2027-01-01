@@ -164,6 +164,17 @@ import {
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { promotionMarginGuard, promotionRulesMarginGuard } from "../lib/promotion-margin-guard";
+import {
+  importMarginGuard,
+  newPriceListMarginGuard,
+  priceListMarginGuard,
+  priceListPricesMarginGuard,
+  productBatchMarginGuard,
+  productMarginGuard,
+  takeMarginReason,
+  variantBatchMarginGuard,
+  variantPriceMarginGuard,
+} from "../lib/price-margin-routes";
 import { ActivatePromotionBody } from "./admin/promotions/[id]/activate/route";
 import { refuseClashingPromotion, refuseSecondDeliveryCode } from "../lib/delivery-promotions";
 import { refuseDeadPromotion } from "../lib/promotion-settings";
@@ -1200,6 +1211,7 @@ export default defineMiddlewares({
       middlewares: [
         adminWriteGuard,
         rbacGuard,
+        takeMarginReason,
         bindAuditActor,
         holdStockLock,
         checkStockEdit,
@@ -1344,6 +1356,33 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(ActivatePromotionBody)],
     },
+    // No selling price below cost plus the minimum margin without the Owner's reason, on Medusa's
+    // own price routes too (issue 2435); products are below, with their other checks.
+    {
+      matcher: "/admin/products/:id/variants/batch",
+      methods: ["POST"],
+      middlewares: [variantBatchMarginGuard],
+    },
+    {
+      matcher: "/admin/products/:id/variants/:variant_id",
+      methods: ["POST"],
+      middlewares: [variantPriceMarginGuard],
+    },
+    {
+      matcher: "/admin/price-lists",
+      methods: ["POST"],
+      middlewares: [newPriceListMarginGuard],
+    },
+    {
+      matcher: "/admin/price-lists/:id",
+      methods: ["POST"],
+      middlewares: [priceListMarginGuard],
+    },
+    {
+      matcher: "/admin/price-lists/:id/prices/batch",
+      methods: ["POST"],
+      middlewares: [priceListPricesMarginGuard],
+    },
     // One discount on the delivery of a staff order (issue 2073).
     {
       matcher: "/admin/draft-orders",
@@ -1436,7 +1475,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/batch",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadataBatch, guardProductText],
+      middlewares: [guardSuccessorMetadataBatch, guardProductText, productBatchMarginGuard],
     },
     {
       matcher: "/admin/products/:id",
@@ -1446,6 +1485,7 @@ export default defineMiddlewares({
         staffOwnsNoindex,
         guardSuccessorMetadata,
         guardProductText,
+        productMarginGuard,
         checkProductStaleWrite,
       ],
     },
@@ -1464,12 +1504,12 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/import/:transaction_id/confirm",
       methods: ["POST"],
-      middlewares: [productImportRights, recheckImport],
+      middlewares: [productImportRights, recheckImport, importMarginGuard],
     },
     {
       matcher: "/admin/products/imports/:transaction_id/confirm",
       methods: ["POST"],
-      middlewares: [productImportRights, recheckImport],
+      middlewares: [productImportRights, recheckImport, importMarginGuard],
     },
     {
       matcher: "/admin/users/:id/role",

@@ -49,6 +49,8 @@ type Input = {
   call_for_price_off?: boolean;
   /** The card price to save with it; null removes it; left out: the current one must still fit. */
   card_amount?: number | null;
+  /** The Owner's reason for a price below the minimum margin (issue 2435), when one was needed. */
+  reason?: string | null;
   actor: AuditActor;
 };
 
@@ -252,6 +254,7 @@ export const setVariantShopPriceWorkflow = createWorkflow(
             ...plan.after,
             ...(switched ? { call_for_price: false } : {}),
             ...(card ? { card_amount: card.after } : {}),
+            ...(input.reason ? { below_margin_reason: input.reason } : {}),
           },
         };
       }),

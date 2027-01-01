@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
 import { parseTaka } from "../lib/catalogue";
 import { useLang, type Text as Pair } from "../lib/i18n";
+import { lowText } from "../lib/margin-guard-text";
+import { useMarginRefusal } from "../lib/margin-refusal";
 import { formatTaka } from "../lib/money";
 import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
 import { usePermissions } from "../lib/permissions";
@@ -44,6 +46,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
   const { can } = usePermissions();
   const qc = useQueryClient();
   const prompt = usePrompt();
+  useMarginRefusal();
   const key = ["variant-pricing", variant.id];
   const q = useQuery({
     queryKey: key,
@@ -98,16 +101,14 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
   const lowest = guardOn ? lowestAllowedPrice(p.cost_amount as number, p.min_margin_pct) : 0;
   const cardTooLow = guardOn && !cfp && belowMinMargin(cardParsed, p.cost_amount, p.min_margin_pct);
   const cashTooLow = guardOn && belowMinMargin(p.amount, p.cost_amount, p.min_margin_pct);
-  const lowText = (): Pair => ({
-    en: `Below cost plus the minimum margin (${p?.min_margin_pct}%). The lowest price that keeps it is ${formatTaka(lowest)}.`,
-    bn: `কেনা দাম ও ন্যূনতম মার্জিনের (${p?.min_margin_pct}%) নিচে। এর মধ্যে থাকা সর্বনিম্ন দাম ${formatTaka(lowest)}।`,
-  });
-  // A warning, not a block: staff confirm and the save goes ahead.
+  const low = () => lowText(p?.min_margin_pct ?? 0, lowest);
+  // A warning, not a block: the card price is only shown, never charged, and it is at least the
+  // cash price, which the server guards (issue 2435).
   const confirmSaveInfo = async () => {
     if (cardTooLow) {
       const ok = await prompt({
         title: t({ en: "Card price is too low", bn: "কার্ডে দাম খুব কম" }),
-        description: t(lowText()),
+        description: t(low()),
         confirmText: t({ en: "Save anyway", bn: "তবুও সেভ করুন" }),
         cancelText: t({ en: "Go back", bn: "ফিরে যান" }),
       });
@@ -142,7 +143,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
                 />
                 {cardTooLow && (
                   <Text size="xsmall" className="text-ui-fg-error">
-                    {t(lowText())}
+                    {t(low())}
                   </Text>
                 )}
                 {cardParsed === undefined && (
@@ -225,7 +226,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
               {cashTooLow && (
                 <Text size="xsmall" className="text-ui-fg-error">
                   {t({ en: "Cash price: ", bn: "ক্যাশে দাম: " })}
-                  {t(lowText())}
+                  {t(low())}
                 </Text>
               )}
               <Help
