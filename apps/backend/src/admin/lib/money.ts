@@ -1,7 +1,3 @@
-// The server's typecheck reads this file too, through specs that import sdk.ts, and there an ES module
-// may not be imported like this. The admin build and Jest can.
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore TS1479, only in that typecheck
 import { formatPrice, formatPriceExact } from "@technova/ui/format";
 
 /**

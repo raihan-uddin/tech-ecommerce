@@ -160,6 +160,15 @@ describe("half of a character pair", () => {
     }
   });
 
+  it.each([
+    ["/admin/reviews/rev_1", "reply"],
+    ["/admin/questions/q_1", "answer"],
+    ["/admin/returns/return_1/notice", "message"],
+  ])("is refused in a field with its own rule for NUL too: %s", (path, field) => {
+    expect(passes(path, { [field]: "a\ud800b" })).toBe(false);
+    expect(passes(path, { [field]: "a\0b" })).toBe(true);
+  });
+
   it("does not stop a customer", () => {
     expect(passes("/store/contact", { message: "cut \ud83d" })).toBe(true);
   });

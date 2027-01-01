@@ -59,8 +59,8 @@ export const UNREADABLE_TEXT =
   "The text has a character that cannot be saved. Type it again instead of pasting it.";
 
 const withNul = (text: string) => text.includes("\0");
-/** Also half of a character pair (a cut emoji): it would be saved as U+FFFD. */
-const unreadable = (text: string) => withNul(text) || !text.isWellFormed();
+/** Half of a character pair (a cut emoji): it would be saved as U+FFFD. */
+const withHalfPair = (text: string) => !text.isWellFormed();
 
 /**
  * Whether a text or a key in the parsed body has a NUL character, or what `bad` looks for. Not
@@ -164,13 +164,17 @@ function toCheck(path: string, body: unknown): unknown {
  * Every route: no NUL character in the query or the body, because the database takes none. Medusa
  * has parsed the body before this runs. Fields with their own rule keep it (`OWN_RULE`). Callbacks
  * (`/hooks`) are left as they came: each checks its own sender, some over the raw body. What staff
- * send (`/admin`) has no half of a character pair either.
+ * send (`/admin`) has no half of a character pair either, in any field.
  */
 export function noNulCharacter(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const [path, ...query] = (req.originalUrl ?? req.url).split("?");
   if (/^\/hooks\//i.test(path!)) return next();
-  const bad = /^\/admin(?:\/|$)/i.test(path!) ? unreadable : withNul;
-  if (!query.join("?").includes("%00") && !hasNul(toCheck(path!, req.body), bad)) return next();
+  const staff = /^\/admin(?:\/|$)/i.test(path!);
+  const bad =
+    query.join("?").includes("%00") ||
+    hasNul(toCheck(path!, req.body)) ||
+    (staff && hasNul(req.body, withHalfPair));
+  if (!bad) return next();
   res.status(400).json({ type: "invalid_data", message: UNREADABLE_TEXT });
 }
 

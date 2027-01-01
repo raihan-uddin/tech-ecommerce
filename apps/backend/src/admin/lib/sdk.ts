@@ -9,7 +9,6 @@ import {
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
-import { formatTakaExact } from "./money";
 
 /**
  * One SDK client for every admin extension (#278). The admin is served by the backend itself
@@ -407,6 +406,13 @@ export const isMarginRefusal = (err: unknown) =>
 const namesBn = (names: string) => names.replace(/ and (\d+) more$/, " এবং আরও $1টি");
 
 /** Known server messages with a number or name in them (written as the server sends it). */
+/** "2400.5" → "৳2,400.50". Not ./money: the server's typecheck reads this file and cannot take that one. */
+const taka = (amount: string) =>
+  `৳${Number(amount).toLocaleString("en-IN", {
+    minimumFractionDigits: Number.isInteger(Number(amount)) ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   // lib/erase-refusals.ts
   [
@@ -498,7 +504,7 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     /^Each bulk price must be lower than the one before it \(([\d.]+)\); got ([\d.]+)\.$/,
     (before, got) =>
-      `পরিমাণ যত বেশি, প্রতিটির দাম তত কম হতে হবে। প্রথম পাইকারি দামটি সাধারণ দামের চেয়ে কম হতে হবে। আপনি ${formatTakaExact(Number(got))} দিয়েছেন, কিন্তু এটি ${formatTakaExact(Number(before))}-এর চেয়ে কম হতে হবে।`,
+      `পরিমাণ যত বেশি, প্রতিটির দাম তত কম হতে হবে। প্রথম পাইকারি দামটি সাধারণ দামের চেয়ে কম হতে হবে। আপনি ${taka(got)} দিয়েছেন, কিন্তু এটি ${taka(before)}-এর চেয়ে কম হতে হবে।`,
   ],
   // assertCardFitsNewPrice in src/workflows/pricing/set-variant-shop-price.ts (issue 2350)
   [
