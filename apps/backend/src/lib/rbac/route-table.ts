@@ -678,6 +678,18 @@ export const ROUTE_TABLE: Rule[] = [
   // Bulk (quantity) prices of a variant (issue 905).
   { methods: ["GET"], path: "/admin/variants/:id/quantity-prices", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/quantity-prices", need: key("prices.edit") },
+  // "Put on sale" for one variant (issue 2390). A save is checked against the minimum margin,
+  // so it needs cost.view too; below it only the Owner, with a reason (as campaigns, issue 2391).
+  { methods: ["GET"], path: "/admin/variants/:id/sale", need: key("prices.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/variants/:id/sale",
+    need: {
+      check: ({ body }) =>
+        hasKeyDeep(body, ["below_margin_reason"]) ? OWNER : all("prices.edit", "cost.view"),
+    },
+  },
+  { methods: ["DELETE"], path: "/admin/variants/:id/sale", need: key("prices.edit") },
   // Sold by the metre or as one piece (issue 840): a variant edit, like Medusa's own.
   { methods: ["GET"], path: "/admin/variants/:id/sale-unit", need: key("catalogue.view") },
   // Piece or metre changes what the same price buys (issue 287).

@@ -820,3 +820,25 @@ describe("sorting by a cost field follows the role's cost.view", () => {
     expect(maySelectBy("/admin/products", { order: "-cost_amount" }, may)).toBe(may("cost.view"));
   });
 });
+
+describe("Put on sale (issue 2390)", () => {
+  const SALE = "/admin/variants/:id/sale";
+  it("prices.view reads, prices.edit writes, a below-margin reason is the Owner's", async () => {
+    const may = async (r: string, m: string, body?: unknown) =>
+      satisfies(role(r), await need(m, SALE, body));
+    expect(await may("sales_showroom", "GET")).toBe(true);
+    expect(await may("writer", "GET")).toBe(false);
+    for (const m of ["POST", "DELETE"]) {
+      expect(await may("manager", m, { sale_amount: 1 })).toBe(true);
+      expect(await may("sales_showroom", m, { sale_amount: 1 })).toBe(false);
+    }
+    // A save is checked against the margin: a role that may not see costs may not save one.
+    const pricer = { role: "custom", permissions: ["prices.view", "prices.edit"], disabled: false };
+    expect(satisfies(pricer, await need("POST", SALE, { sale_amount: 1 }))).toBe(false);
+    expect(satisfies(pricer, await need("DELETE", SALE))).toBe(true);
+    const reason = { sale_amount: 1, below_margin_reason: "Clearance" };
+    expect(await may("manager", "POST", reason)).toBe(false);
+    expect(await may("developer", "POST", reason)).toBe(false);
+    expect(await may("owner", "POST", reason)).toBe(true);
+  });
+});

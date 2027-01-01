@@ -68,6 +68,7 @@ import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
 import { SetQuantityPricesBody } from "./admin/variants/[id]/quantity-prices/route";
 import { SetShopPriceBody } from "./admin/variants/[id]/shop-price/route";
 import { SetSaleUnitBody } from "./admin/variants/[id]/sale-unit/route";
+import { SetSaleBody } from "./admin/variants/[id]/sale/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { OrderTrackingBody } from "./admin/orders/[id]/tracking/route";
@@ -1665,6 +1666,11 @@ export default defineMiddlewares({
       matcher: "/admin/variants/:id/quantity-prices",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetQuantityPricesBody)],
+    },
+    {
+      matcher: "/admin/variants/:id/sale",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SetSaleBody)],
     },
     {
       matcher: "/admin/variants/:id/sale-unit",

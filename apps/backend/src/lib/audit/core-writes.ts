@@ -315,6 +315,7 @@ export const SELF_AUDITED = [
   "/admin/variants/:id/shop-price", // price.update in set-variant-shop-price (issue 2311)
   "/admin/variants/:id/sale-unit", // variant.sale_unit.update in its workflow (issue 840)
   "/admin/variants/:id/quantity-prices", // price.bulk.update in its workflow
+  "/admin/variants/:id/sale", // price.sale.update / price.sale.end in their workflows (#2390)
   "/admin/promotions/:id/activate", // promotions.activate in its workflow (issue 352)
   "/admin/price-lists/:id/flash-deal", // price_list.flash_deal.update in its workflow
   "/admin/stock-count/preview", // reads only
