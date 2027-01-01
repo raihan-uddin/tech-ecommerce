@@ -50,11 +50,14 @@ test("reviews: one is approved, and the next one by a new click", async ({ page 
       status: "pending",
       reply: null,
       created_at: at,
+      updated_at: at,
     })),
   });
   await openScreen(page, "/reviews");
   const approve = page.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toHaveCount(3);
+  // The buttons wait half a second after the rows changed (issue 427).
+  await expect(approve.first()).toBeEnabled();
   await doubleClick(page, approve.first(), () => expect(approve).toHaveCount(2));
   await expect(approve).toHaveCount(2);
   expect(sent).toEqual(["POST e2e_1"]);
