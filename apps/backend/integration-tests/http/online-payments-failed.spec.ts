@@ -2,8 +2,11 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { inTurn } from "../../src/lib/cart-owner";
+import { recordAudit } from "../../src/lib/audit/record";
 import { reopenFailedPayment } from "../../src/lib/payments/failed-payment";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { newCustomer } from "../helpers/customer";
 import {
   SSL_PROVIDER,
@@ -198,6 +201,87 @@ medusaIntegrationTestRunner({
           expect(await cart.ask()).toBe("settled");
           expect((await cart.session()).status).toBe("pending");
           expect((await cart.complete()).type).toBe("order");
+        });
+
+        describe("the payment needs the shop's check: money came, but another amount (issue 2267)", () => {
+          /** A cart whose payment arrived with another amount, as the shopper comes back from it. */
+          async function otherAmount(gateway: Gateway) {
+            await switchOn(gateway, gateway === "bkash" ? BKASH_KEYS : SSL_KEYS);
+            const cart = await openCart();
+            expect((await cart.startPayment(PROVIDERS[gateway])).status).toBe(200);
+            const { id, data } = await cart.session();
+            if (gateway === "bkash") {
+              Object.assign(gw.bkash.get(data.payment_id!)!, { approved: true, amount: "10.00" });
+            } else gw.sslRows.set(data.ref!, [{ status: "VALID", amount: "10.00" }]);
+            expect((await cart.complete()).type).toBe("refused");
+            expect(await cart.session()).toMatchObject({
+              status: "error",
+              data: { mismatch: true },
+            });
+            return { ...cart, paymentId: id };
+          }
+          const entries = (action: string) =>
+            container
+              .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+              .listAuditEntries({ action: `payment.${action}` });
+
+          it.each(both)("%s: the storefront can tell it from a failed one", async (gateway) => {
+            const cart = await otherAmount(gateway);
+            const read = await api.get(`/store/carts/${cart.cartId}`, { headers: cart.headers });
+            expect(read.data.cart.payment_collection.payment_sessions[0].data).toEqual({
+              needs_check: true,
+            });
+            expect(await cart.ask()).toBe("held");
+          });
+
+          it.each(
+            both.flatMap((gateway) =>
+              [PROVIDERS[gateway], COD_PROVIDER].map((next) => [gateway, next] as const),
+            ),
+          )("%s: %s does not start until staff settled it", async (gateway, next) => {
+            const cart = await otherAmount(gateway);
+            const before = starts();
+            for (let i = 0; i < 2; i++) {
+              const res = await cart.startPayment(next);
+              expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+            }
+            expect(starts()).toBe(before);
+            expect((await cart.complete()).type).toBe("refused");
+            expect((await cart.session()).id).toBe(cart.paymentId);
+            // Staff are told once, and nothing is sent back by itself.
+            const told = await entries("refund_needed");
+            expect(told).toHaveLength(1);
+            expect(told[0]).toMatchObject({
+              entity_id: cart.paymentId,
+              after: { gateway, amount: "?", cart_id: cart.cartId },
+            });
+            expect(gw.requests.filter((r) => /refund/i.test(r.url))).toEqual([]);
+
+            await recordAudit(container, {
+              actor: { user_id: null, role: null },
+              action: "payment.refund_needed_settled",
+              entity_type: "payment",
+              entity_id: cart.paymentId,
+              after: {},
+              source: "system",
+            });
+            expect(await cart.ask()).toBe("settled");
+            expect((await cart.startPayment(next)).status).toBe(200);
+          });
+
+          it("staff could not be told: nothing starts either", async () => {
+            const cart = await otherAmount("sslcommerz");
+            jest
+              .spyOn(
+                container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE),
+                "createAuditEntries",
+              )
+              .mockRejectedValue(new Error("down"));
+            const before = starts();
+            expect((await cart.startPayment(SSL_PROVIDER)).status).toBeGreaterThanOrEqual(400);
+            expect(starts()).toBe(before);
+            expect((await cart.session()).id).toBe(cart.paymentId);
+          });
         });
 
         it("another payment that began while the gateway was asked stays the only one", async () => {

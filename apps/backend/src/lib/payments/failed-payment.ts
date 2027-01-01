@@ -1,9 +1,11 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { inTurn } from "../cart-owner";
-import { gatewayStatus } from "./ask-gateway";
+import { gatewayAnswer } from "./ask-gateway";
 import { REOPENED } from "./execute-note";
-import { isGatewayProvider } from "./gateways";
+import { sessionRef } from "./gateway-provider";
+import { GATEWAYS, isGatewayProvider, panelReference } from "./gateways";
+import { tellRefundNeeded } from "./refund-needed";
 
 type Row = {
   id: string;
@@ -57,6 +59,38 @@ export async function hasWaitingPayment(scope: MedusaContainer, cartId: string) 
   return rows.some((s) => isGatewayProvider(s.provider_id));
 }
 
+/** How long it waits for an order that is being placed from the cart, in seconds. */
+const CART_WAIT_S = 5;
+
+/**
+ * Money came for this payment, but another amount: staff decide, and until they settled it the cart
+ * takes no other payment (`refundOpen`, issue 2267). Under the cart's lock, like the payment check,
+ * and looked at again there. Throws when it could not be written: then nothing else may start.
+ */
+async function holdForStaff(scope: MedusaContainer, cartId: string, session: Row) {
+  const { slug: gateway } = GATEWAYS.find((g) => g.provider_id === session.provider_id)!;
+  await scope.resolve(Modules.LOCKING).execute(
+    cartId,
+    async () => {
+      if (!(await failedPayments(scope, cartId)).some((s) => s.id === session.id)) return;
+      const told = await tellRefundNeeded({
+        gateway,
+        ref: sessionRef(session.id),
+        reference: panelReference(gateway, session.data ?? {}),
+        amount: "?",
+        cart_id: cartId,
+      });
+      if (!told) {
+        throw new MedusaError(
+          MedusaError.Types.UNEXPECTED_STATE,
+          "The earlier payment for this cart could not be checked. Please try again.",
+        );
+      }
+    },
+    { timeout: CART_WAIT_S },
+  );
+}
+
 /**
  * A payment the gateway once called failed can be paid after all: the shopper tries again on the
  * gateway's own page (issue 2101). Medusa keeps such a session at `error` and never completes the
@@ -67,18 +101,20 @@ export async function hasWaitingPayment(scope: MedusaContainer, cartId: string) 
  * opens it too, because nobody knows whether money was taken. This is the only place that sets a
  * failed payment back; anything else that has to do so calls it.
  *
- * The caller holds the cart's turn (`inTurn`); this never takes it.
+ * The caller holds the cart's turn (`inTurn`); this never takes it. Nor does the caller hold the
+ * cart's own lock: a payment of another amount is written down for staff under it (`holdForStaff`).
  *
  * Only a question: no money is taken here. A cart that is ordered, or has another payment, is left
  * alone. True when a session was opened again.
  */
 export async function reopenFailedPayment(scope: MedusaContainer, cartId: string) {
   for (const session of await failedPayments(scope, cartId)) {
-    const says = await gatewayStatus(scope, {
+    const says = await gatewayAnswer(scope, {
       ...session,
       data: { ...session.data, [REOPENED]: true },
     });
-    if (says === "error" || says === "canceled") continue;
+    if (says?.mismatch) await holdForStaff(scope, cartId, session);
+    if (says?.status === "error" || says?.status === "canceled") continue;
     // Not when another request replaced or settled it while the gateway was asked.
     const { rows: opened } = await pgOf(scope).raw<{ id: string }>(
       `update payment_session

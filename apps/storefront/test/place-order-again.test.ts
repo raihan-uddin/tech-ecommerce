@@ -491,6 +491,13 @@ describe("Place Order", () => {
       expect(changed).not.toHaveBeenCalled();
     });
 
+    it("staff decide about money that came: checkout, and nothing changes (issue 2267)", async () => {
+      answers[`POST ${CART}/complete`] = () => ((asked = true), refused());
+      answers[`GET ${CART}/open-payment`] = () => json({ status: "held" });
+      expect(await press("idle")).toBe("/checkout");
+      expect(changed).not.toHaveBeenCalled();
+    });
+
     it("asked too often: the page that asks again, and nothing changes", async () => {
       answers[`POST ${CART}/complete`] = () => json({ message: "" }, 429);
       expect(await press("idle")).toBe("/checkout/payment/return");

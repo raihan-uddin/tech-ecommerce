@@ -44,6 +44,8 @@ type Cart = {
   session_id?: string;
   /** Why it failed, when the gateway told the backend (issue 2267). */
   failed_reason?: "cancelled" | "failed";
+  /** With "failed": money of another amount came, and staff have not settled it (issue 2267). */
+  needs_check?: boolean;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
   gateway?:
     | "unpaid"
@@ -622,7 +624,7 @@ function serialize(c: Cart) {
                     // Only what the backend lets through (publicSessionData).
                     data:
                       c.gateway === "failed"
-                        ? { failed_reason: c.failed_reason }
+                        ? { failed_reason: c.failed_reason, needs_check: c.needs_check }
                         : {
                             redirect_url: GATEWAYS[c.provider_id!]!.page,
                             // The gateway was asked and did not say.
@@ -712,6 +714,7 @@ export function handleCarts(
   // "yesterday" = its order is older than 24 hours: the confirmation does not open again.
   // {then: "paid" | "silent" | "problem"} with "failed": what it says when it is asked once more.
   // {reason: "cancelled" | "failed"} with "failed": which one the gateway told the backend.
+  // {needs_check: true} with "failed": money of another amount came, and staff decide about it.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
@@ -734,6 +737,7 @@ export function handleCarts(
         ).find((s) => s === body.state) ?? "unpaid";
       c.gateway_then = body.then as typeof c.gateway_then;
       c.failed_reason = body.reason as typeof c.failed_reason;
+      c.needs_check = body.needs_check === true || undefined;
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
       json(res, 200, { gateway: c.gateway });
     });
@@ -850,6 +854,13 @@ export function handleCarts(
       if (!c) return json(res, 404, { type: "not_found", message: "payment collection" });
       askAgain(c);
       if (isGateway(c.provider_id) && c.gateway !== "failed") return json(res, 409, PAYMENT_OPEN);
+      if (c.needs_check) {
+        return json(res, 409, {
+          type: "not_allowed",
+          code: "cart_paying",
+          message: "A payment for this cart is in progress.",
+        });
+      }
       const providerId = String(body.provider_id);
       if (providerId === SHOWROOM && !pickupOn) return json(res, 400, PICKUP_OFF);
       const stale = priceProblem(c);
@@ -1207,7 +1218,7 @@ export function handleCarts(
   const unpaid = c.gateway === "unpaid" || c.gateway === "sold_out";
   if (sub === "open-payment" && method === "GET") {
     if (held && unpaid) return (json(res, 200, started), true);
-    const status = held && c.gateway === "silent" ? "unknown" : "settled";
+    const status = c.needs_check ? "held" : held && c.gateway === "silent" ? "unknown" : "settled";
     return (json(res, 200, { status }), true);
   }
   if (sub === "cancel-payment" && method === "POST") {

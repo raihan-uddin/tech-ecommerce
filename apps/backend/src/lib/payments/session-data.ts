@@ -7,17 +7,20 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 /**
  * A payment session's `data` in a store answer: the gateway's page while an online payment is
  * pending, and that the gateway was asked and did not say (the return page then tells the shopper
- * not to pay again, issue 2270). Of a failed one: whether the shopper cancelled it (issue 2267).
+ * not to pay again, issue 2270). Of a failed one: whether the shopper cancelled it, or that money
+ * came which the shop has to check, so that nobody pays again (issue 2267).
  * Nothing in any other state, for any other provider or key.
  */
 export function publicSessionData(session: Record<string, unknown>): {
   redirect_url?: string;
   no_answer?: true;
   failed_reason?: FailedReason;
+  needs_check?: true;
 } {
   const { data, provider_id, status } = session;
   if (!isGatewayProvider(provider_id) || !isRecord(data)) return {};
   if (status === "error") {
+    if (data.mismatch === true) return { needs_check: true };
     const why = data.failed_reason;
     return why === "cancelled" || why === "failed" ? { failed_reason: why } : {};
   }

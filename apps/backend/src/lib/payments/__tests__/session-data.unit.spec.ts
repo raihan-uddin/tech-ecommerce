@@ -33,6 +33,17 @@ describe("payment session data in store answers", () => {
     expect(told("failed", "pending")).toEqual({ redirect_url: data.redirect_url });
   });
 
+  it("says that the shop has to check the payment, whatever else is kept (issue 2267)", () => {
+    const told = (mismatch: unknown, status = "error") =>
+      publicSessionData({
+        provider_id: GATEWAYS[0].provider_id,
+        status,
+        data: { ...data, mismatch, failed_reason: null },
+      });
+    expect(told(true)).toEqual({ needs_check: true });
+    expect([told(false), told("yes"), told(true, "canceled")]).toEqual([{}, {}, {}]);
+  });
+
   it("nothing for any other provider, or when there is no page", () => {
     for (const provider_id of [
       "pp_system_default",

@@ -42,6 +42,8 @@ let open: boolean;
 let session: string;
 let paymentId: string;
 let noAnswer: boolean;
+/** Money came for it that the shop has to check (issue 2267). */
+let needsCheck: boolean;
 /** The backend finds out on a renewal that the old payment arrived. */
 let renewal: { skipped: number; status: number; paid?: boolean; body?: string };
 let completion: { status: number; body: unknown };
@@ -65,6 +67,7 @@ beforeEach(() => {
   session = "pending";
   paymentId = "payses_1";
   noAnswer = false;
+  needsCheck = false;
   renewal = { skipped: 0, status: 200 };
   completion = {
     status: 400,
@@ -114,7 +117,7 @@ beforeEach(() => {
                     id: paymentId,
                     provider_id: "pp_bkash_default",
                     status: session,
-                    data: { no_answer: noAnswer },
+                    data: { no_answer: noAnswer, needs_check: needsCheck },
                   },
                 ]
               : [],
@@ -433,6 +436,11 @@ describe("the shopper's own cart while its payment is open (issue 1887)", () => 
       expect(await confirmPayment("en")).toEqual({ status: "pending", payment: "payses_1" });
       // The complete answer says it: the gateway is not asked a second time (issue 2270).
       expect(calls.some((c) => c.endsWith("/open-payment"))).toBe(false);
+    });
+
+    it("money came that the shop has to check: never failed, and no second payment (issue 2267)", async () => {
+      needsCheck = true;
+      expect(await confirmPayment("en")).toEqual({ status: "problem" });
     });
 
     it("still failed: back to checkout", async () => {

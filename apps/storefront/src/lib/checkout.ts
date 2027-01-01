@@ -69,19 +69,26 @@ export function gatewayPayment(cart: {
 }
 
 /**
- * The gateway payment of a cart (there is one at most): its id, and whether the gateway gave no
- * answer when the backend asked about it last (its `no_answer`, issue 2270).
+ * The gateway payment of a cart (there is one at most): its id, whether the gateway gave no answer
+ * when the backend asked about it last (its `no_answer`, issue 2270), and whether money came for it
+ * that the shop has to check (its `needs_check`, issue 2267).
  */
 export function gatewaySession(cart: {
   payment_collection?: {
     payment_sessions?:
       { id: string; provider_id: string; data?: Record<string, unknown> | null }[] | null;
   } | null;
-}): { id: string; noAnswer: boolean } | undefined {
+}): { id: string; noAnswer: boolean; needsCheck: boolean } | undefined {
   const s = cart.payment_collection?.payment_sessions?.find((s) =>
     onlinePaymentCode(s.provider_id),
   );
-  return s && { id: s.id, noAnswer: s.data?.no_answer === true };
+  return (
+    s && {
+      id: s.id,
+      noAnswer: s.data?.no_answer === true,
+      needsCheck: s.data?.needs_check === true,
+    }
+  );
 }
 
 /**

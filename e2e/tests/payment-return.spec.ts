@@ -209,14 +209,14 @@ const failedCard = async (page: Page, reason?: "cancelled" | "failed") => {
   const card = page.getByRole("region", {
     name: reason === "cancelled" ? "Payment cancelled" : "Payment failed",
   });
-  await expect(card.getByRole("alert")).toContainText(
+  await expect(card).toContainText(
     reason === "cancelled"
       ? /You cancelled your payment of ৳3,260 \(.+\)\./
       : reason === "failed"
         ? /Your payment of ৳3,260 \(.+\) did not go through\./
         : /Your payment of ৳3,260 \(.+\) did not go through or was cancelled\./,
   );
-  await expect(card.getByRole("alert")).toContainText(
+  await expect(card).toContainText(
     "Your cart is saved and no order was placed. Retry or choose another payment method.",
   );
   await expect(card.getByRole("button", { name: "Retry Payment" })).toBeVisible();
@@ -568,7 +568,7 @@ test("a failed payment can be tried again with the same gateway, in বাংল
   await page.goto("/bn/checkout/payment/return?status=failure");
   await expect(page).toHaveURL(/\/bn\/checkout$/);
   const bn = page.getByRole("region", { name: "পেমেন্ট ব্যর্থ হয়েছে" });
-  await expect(bn.getByRole("alert")).toContainText(
+  await expect(bn).toContainText(
     "আপনার কার্ট সংরক্ষিত আছে, কোনো অর্ডার করা হয়নি। আবার চেষ্টা করুন অথবা অন্য পেমেন্ট পদ্ধতি বেছে নিন।",
   );
   await expect(bn.getByRole("button", { name: "আবার পেমেন্ট করুন" })).toBeVisible();
@@ -669,13 +669,38 @@ test("another delivery choice after a failed payment: the card no longer names t
   }
   // Outside Dhaka city delivery costs more, and Retry charges the new total.
   await page.getByLabel("District").selectOption("gazipur");
-  await expect(card.getByRole("alert")).toContainText(
-    /Your payment \([^৳]+\) did not go through or was cancelled\./,
-  );
-  await expect(card.getByRole("alert")).not.toContainText("৳");
+  await expect(card).toContainText(/Your payment \([^৳]+\) did not go through or was cancelled\./);
+  await expect(card).not.toContainText("৳");
   await expect(card.getByRole("button", { name: "Retry Payment" })).toBeVisible();
   await page.getByLabel("District").selectOption("dhaka");
   await failedCard(page);
+});
+
+test("the payment needs the shop's check: told so, and not asked to pay again (issue 2267)", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { orders } = await toGateway(page, isMobile);
+  const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  await page.request.post(`${MOCK}/__mock/carts/${id}/gateway`, {
+    data: { state: "failed", needs_check: true },
+  });
+  await page.getByText("Pay", { exact: true }).click();
+  const told = page.getByRole("alert").filter({ hasText: "Your payment is safe" });
+  await expect(told).toContainText("Our team will check it and contact you.");
+  await expect(told).toContainText("Please do not pay again.");
+  await expect(told).toContainText("You can also call us on");
+  await expect(page).toHaveURL(/\/checkout\/payment\/return$/);
+  await expect(page.getByRole("button", { name: "Retry Payment" })).toHaveCount(0);
+  expect(await axeViolations(page)).toEqual([]);
+  // Checkout does not offer another payment either.
+  await page.goto("/bn/checkout");
+  await expect(page).toHaveURL(/\/bn\/checkout\/payment\/return$/);
+  await expect(page.getByRole("alert").filter({ hasText: "আপনার টাকা নিরাপদ আছে" })).toContainText(
+    "আবার পেমেন্ট করবেন না।",
+  );
+  expect(await orders()).toBe(0);
 });
 
 // Issue 1795: the shopper must not pay for something that is gone.

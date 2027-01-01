@@ -857,9 +857,11 @@ async function openStatus(scope: MedusaContainer, session: Session) {
  * - `open`: not paid; the shopper can still pay it.
  * - `settled`: paid, refused, paid with another amount, or no longer open: nothing to pay here.
  *   Completing the cart says which.
+ * - `held`: nothing is open, but staff have yet to decide about money that came for this cart: no
+ *   other payment starts (`refundOpen`).
  * - `unknown`: the gateway did not say. The activity log keeps the reference.
  */
-export type OpenPaymentState = "open" | "settled" | "unknown";
+export type OpenPaymentState = "open" | "settled" | "held" | "unknown";
 
 /** Only a question: nothing is confirmed, placed or closed (issue 1887). */
 export async function openPaymentState(
@@ -868,6 +870,7 @@ export async function openPaymentState(
 ): Promise<OpenPaymentState> {
   const cart = await readCart(scope, id, ["payment_collection.payment_sessions.data"]);
   const sessions = cart && !cart.completed_at ? gatewayPayments(cart) : [];
+  if (cart && !cart.completed_at && !sessions.length && (await refundOpen(id))) return "held";
   if (!sessions.length || sessions.some((s) => TAKEN.has(s.status)) || moneyHeld(cart!)) {
     return "settled";
   }
