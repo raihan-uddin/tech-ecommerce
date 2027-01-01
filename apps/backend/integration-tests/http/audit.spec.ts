@@ -1048,6 +1048,57 @@ medusaIntegrationTestRunner({
             });
           });
 
+          it("only products that were there have an entry of their own; the rest is in one", async () => {
+            const owner = await staffUser(getContainer(), "owner");
+            const second = await secondProduct();
+            const long = `prod_${Array.from({ length: 12_000 }, (_, i) => (i * 7919) % 10).join("")}`;
+            const save = async (body: object, many: number) => {
+              const res = await post("/admin/products/batch", body, owner.headers);
+              expect(res.status).toBe(200);
+              const all = await batches("price.batch", many);
+              return all.filter((e) => e.entity_id === null).map((e) => e.after);
+            };
+            const change = { id: productId, title: "Audit camera 2" };
+            // An id that is not there, too long to store as one.
+            const rest = await save({ update: [change], delete: [long] }, 2);
+            expect(rest).toEqual([{ state: {}, request: { delete: [long] } }]);
+            expect((await entriesFor(owner.headers)).count).toBe(1);
+            // The same one many times, and a variant's id: nothing of that product was deleted.
+            const same = Array.from({ length: 1000 }, () => "x");
+            const more = await save({ delete: [...same, second.variants[0]!.id] }, 3);
+            expect(more).toHaveLength(2);
+            const theirs = await api.get(`/admin/audit?product_id=${second.id}`, {
+              headers: owner.headers,
+            });
+            expect(theirs.data.count).toBe(0);
+            // Changed and deleted at once, named twice: one entry.
+            await save({ update: [change], delete: [productId, productId] }, 4);
+            expect((await entriesFor(owner.headers)).entries[0]!.after).toEqual({
+              state: {},
+              request: { update: [change], delete: [productId] },
+            });
+          });
+
+          it("of stock: a level that is not there is in the rest", async () => {
+            const owner = await staffUser(getContainer(), "owner");
+            const long = `ilev_${Array.from({ length: 12_000 }, (_, i) => (i * 7919) % 10).join("")}`;
+            const update = [
+              { inventory_item_id: itemId, location_id: locationId, stocked_quantity: 8 },
+            ];
+            const path = "/admin/inventory-items/location-levels/batch";
+            const res = await post(path, { update, delete: [long, "x", "x"] }, owner.headers);
+            expect(res.status).toBe(200);
+            const all = await batches("stock.batch", 2);
+            expect(all.find((e) => e.entity_id === null)!.after).toEqual({
+              state: {},
+              request: { delete: [long, "x", "x"] },
+            });
+            expect(all.find((e) => e.entity_id === itemId)!.after).toMatchObject({
+              state: { [`${itemId}:${locationId}`]: { stocked_quantity: 8 } },
+              request: { update },
+            });
+          });
+
           it("pages of one batch neither repeat nor skip an entry", async () => {
             const owner = await staffUser(getContainer(), "owner");
             const second = await secondProduct();

@@ -29,7 +29,13 @@ type Snapshot = {
   /** Also keep the (masked, size-capped) request body in `after`, for batch writes. */
   withRequest?: boolean;
   /** A batch of several records: one entry for each, so each record's own log has it (#2443). */
-  each?: (ctx: Ctx, before: State, after: State) => Part[];
+  each?: Each;
+};
+type Each = {
+  /** The ids in the body of records that are there, read before the change. */
+  known: (container: MedusaContainer, body: unknown) => Promise<string[]>;
+  /** An entry of its own only for those: what is sent never becomes an `entity_id`. */
+  parts: (ctx: Ctx, before: State, after: State, known: Set<string>) => Part[];
 };
 type State = Record<string, unknown>;
 type Part = { entity_id: string | null; before: State; state: State; request: unknown };
@@ -109,57 +115,104 @@ function levelPairs(body: unknown, itemId?: string): [string, string][] {
   });
 }
 
+async function levelsById(c: MedusaContainer, ids: string[]) {
+  if (!ids.length) return [];
+  const { data } = await query(c).graph({
+    entity: "inventory_level",
+    fields: ["id", "inventory_item_id", "location_id"],
+    filters: { id: [...new Set(ids)] },
+  });
+  return data as { id: string; inventory_item_id: string; location_id: string }[];
+}
+
 /** The levels an inventory batch creates, changes and removes (those are named by their own id). */
 async function batchLevels(c: MedusaContainer, body: unknown, itemId?: string) {
-  const ids = strs((body as State | null)?.delete);
-  const { data } = ids.length
-    ? await query(c).graph({
-        entity: "inventory_level",
-        fields: ["inventory_item_id", "location_id"],
-        filters: { id: ids },
-      })
-    : { data: [] };
-  const removed = (data as { inventory_item_id: string; location_id: string }[]).map(
+  const removed = (await levelsById(c, strs((body as State | null)?.delete))).map(
     (l) => [l.inventory_item_id, l.location_id] as [string, string],
   );
   return levels(c, [...levelPairs(body, itemId), ...removed]);
 }
 
-/** One part per stock item. A level that is removed has no state after it. */
-function stockParts({ body }: Ctx, before: State, after: State): Part[] {
-  const b = (body ?? {}) as State;
-  const pairs = [...new Set([...Object.keys(before), ...Object.keys(after)])];
-  const of = (v: unknown, item: string) => {
-    const rows = arr(v).filter((r) => r.inventory_item_id === item);
-    return rows.length ? rows : undefined;
-  };
-  return [...grouped(pairs, (pair) => pair.split(":")[0]!)].map(([item, own]) => ({
-    entity_id: item,
-    before: pick(before, own),
-    state: pick(after, own),
-    request: { create: of(b.create, item), update: of(b.update, item) },
-  }));
+/** The records among `ids` that are there, each once. */
+async function existing(c: MedusaContainer, entity: string, ids: (string | null)[]) {
+  const asked = [...new Set(ids.filter((id) => id !== null))];
+  if (!asked.length) return [];
+  const { data } = await query(c).graph({ entity, fields: ["id"], filters: { id: asked } });
+  return (data as { id: string }[]).map((r) => r.id);
 }
+/** Only what has something in it. */
+const filled = (v: Record<string, unknown[]>) =>
+  Object.fromEntries(Object.entries(v).filter(([, rows]) => rows.length));
+/** Everything sent that is not about a record that was there: one entry, however much it is. */
+const restOf = (request: Record<string, unknown[]>): Part[] =>
+  Object.keys(filled(request)).length
+    ? [{ entity_id: null, before: {}, state: {}, request: filled(request) }]
+    : [];
 
-/** One part per product that is changed or deleted; new ones have no id yet, so they share one. */
-function productParts({ body }: Ctx, before: State, after: State): Part[] {
-  const b = (body ?? {}) as State;
-  const parts: Part[] = [...grouped(arr(b.update), (p) => str(p.id))].map(([id, update]) => {
-    const variants = update.flatMap((p) => arr(p.variants).flatMap((v) => str(v.id) ?? []));
-    return {
-      entity_id: id,
-      before: pick(before, variants),
-      state: pick(after, variants),
-      request: { update },
-    };
-  });
-  for (const id of strs(b.delete)) {
-    parts.push({ entity_id: id, before: {}, state: {}, request: { delete: [id] } });
-  }
-  const create = arr(b.create);
-  if (create.length) parts.push({ entity_id: null, before: {}, state: {}, request: { create } });
-  return parts;
-}
+/** One part per stock item. A level that is removed has no state after it. */
+const stockParts: Each = {
+  known: async (c, body) => {
+    const items = await existing(
+      c,
+      "inventory_item",
+      levelPairs(body).map(([item]) => item),
+    );
+    const removed = await levelsById(c, strs((body as State | null)?.delete));
+    return [...items, ...removed.flatMap((l) => [l.id, l.inventory_item_id])];
+  },
+  parts: ({ body }, before, after, known) => {
+    const b = (body ?? {}) as State;
+    const pairs = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+    const itemOf = (pair: string) => pair.split(":")[0]!;
+    const rows = (v: unknown, item: string) => arr(v).filter((r) => r.inventory_item_id === item);
+    const strange = (r: State) => !known.has(r.inventory_item_id as string);
+    return [
+      ...[...grouped(pairs, itemOf)]
+        .filter(([item]) => known.has(item))
+        .map(([item, own]) => ({
+          entity_id: item,
+          before: pick(before, own),
+          state: pick(after, own),
+          request: filled({ create: rows(b.create, item), update: rows(b.update, item) }),
+        })),
+      ...restOf({
+        create: arr(b.create).filter(strange),
+        update: arr(b.update).filter(strange),
+        delete: strs(b.delete).filter((id) => !known.has(id)),
+      }),
+    ];
+  },
+};
+
+/** One part per product that is changed or deleted; new ones have no id yet: they are in the rest. */
+const productParts: Each = {
+  known: (c, body) => {
+    const b = (body ?? {}) as State;
+    return existing(c, "product", [...arr(b.update).map((p) => str(p.id)), ...strs(b.delete)]);
+  },
+  parts: ({ body }, before, after, known) => {
+    const b = (body ?? {}) as State;
+    const updates = grouped(arr(b.update), (p) => str(p.id));
+    const deleted = new Set(strs(b.delete));
+    return [
+      ...[...known].map((id) => {
+        const update = updates.get(id) ?? [];
+        const variants = update.flatMap((p) => arr(p.variants).flatMap((v) => str(v.id) ?? []));
+        return {
+          entity_id: id,
+          before: pick(before, variants),
+          state: pick(after, variants),
+          request: filled({ update, delete: deleted.has(id) ? [id] : [] }),
+        };
+      }),
+      ...restOf({
+        create: arr(b.create),
+        update: arr(b.update).filter((p) => !known.has(p.id as string)),
+        delete: strs(b.delete).filter((id) => !known.has(id)),
+      }),
+    ];
+  },
+};
 
 /** /admin/orders/:id → update; /admin/orders/:id/cancel → cancel (decision 2). */
 function statusVerb({ path, params }: Ctx) {
@@ -522,6 +575,8 @@ export async function auditCoreWrites(
   });
   // Read before the handler runs, so `before` is the state before this change.
   const before = found ? await found.snap.read(container, ctxOf()).catch(() => null) : undefined;
+  const each = found?.snap.each;
+  const known = each && (await each.known(container, ctxOf().body).catch(() => null));
 
   const record = async (onRetry: () => void) => {
     const ctx = ctxOf();
@@ -529,8 +584,10 @@ export async function auditCoreWrites(
     let parts: Part[] = [];
     if (found) {
       const after = await found.snap.read(container, ctx).catch(() => null);
-      // Without both states: one entry for the whole batch, with the whole request.
-      if (before && after) parts = found.snap.each?.(ctx, before as State, after as State) ?? [];
+      // Something could not be read: one entry for the whole batch, with the whole request.
+      if (each && known && before && after) {
+        parts = each.parts(ctx, before as State, after as State, new Set(known));
+      }
       input = {
         actor,
         action: found.snap.action(ctx),
@@ -553,11 +610,11 @@ export async function auditCoreWrites(
     const {
       belowMarginReason: reason,
       belowMarginVariants = [],
-      importedProducts = [],
+      importedProducts,
     } = res.locals as {
       belowMarginReason?: string;
       belowMarginVariants?: string[];
-      importedProducts?: Iterable<[string, string[]]>;
+      importedProducts?: Map<string, string[]>;
     };
     const withReason = (after: unknown) =>
       reason ? { below_margin_reason: reason, ...(after as object | null) } : after;
@@ -573,8 +630,12 @@ export async function auditCoreWrites(
         }))
       : [{ ...input, after: withReason(input.after) }];
     // A file import: the products it changes, too. What it writes comes later, in the background.
-    for (const [entity_id, variants] of importedProducts) {
-      entries.push({ ...input, entity_id, after: ifLow(variants, null) });
+    const imported = importedProducts
+      ? await existing(container, "product", [...importedProducts.keys()]).catch(() => [])
+      : [];
+    for (const entity_id of imported) {
+      // `{}`, not null: without `cost.view` all of them must read the same.
+      entries.push({ ...input, entity_id, after: ifLow(importedProducts!.get(entity_id)!, {}) });
     }
     await auditRowsWithRetry(container, entries, undefined, onRetry);
   };

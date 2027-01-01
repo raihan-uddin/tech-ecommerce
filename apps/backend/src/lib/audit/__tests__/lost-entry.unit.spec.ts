@@ -36,3 +36,20 @@ describe("a lost entry (every try failed)", () => {
     async (id) => expect(await lose(id)).toBe(`${line}none`),
   );
 });
+
+it.each([
+  ["p".repeat(101), null],
+  ["iitem_01A:sloc_01B", "iitem_01A:sloc_01B"],
+])("the minimal entry leaves out an id that is too long to store (%#)", async (entity_id, kept) => {
+  const write = jest.fn().mockRejectedValueOnce(new Error("too long")).mockResolvedValue([]);
+  const container = { resolve: () => ({ createAuditEntries: write }) };
+  const result = await recordAuditWithRetry(
+    container as never,
+    { actor: { user_id: null, role: null }, action: "x.delete", entity_type: "x", entity_id },
+    [],
+  );
+  expect(result).toBe("minimal");
+  expect(write.mock.calls[1]![0]).toMatchObject([
+    { entity_id: kept, after: { _unstorable: true } },
+  ]);
+});

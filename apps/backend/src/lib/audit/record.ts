@@ -209,6 +209,9 @@ export async function recordAudits(
     .createAuditEntries(inputs.map((i) => entryOf({ ...i, actor }, email)));
 }
 
+/** Longer than any id of ours, also two joined by ":". */
+const MAX_ENTITY_ID = 100;
+
 export const AUDIT_RETRY_DELAYS_MS = [200, 1000, 5000];
 
 /**
@@ -246,7 +249,13 @@ export async function auditRowsWithRetry(
     await recordAudits(
       container,
       input.actor,
-      inputs.map((i) => ({ ...i, before: null, after: { _unstorable: true } })),
+      inputs.map((i) => ({
+        ...i,
+        // A very long id (it can come from the path) may be why: it does not fit the index.
+        entity_id: i.entity_id && i.entity_id.length > MAX_ENTITY_ID ? null : i.entity_id,
+        before: null,
+        after: { _unstorable: true },
+      })),
     );
     return "minimal";
   } catch (err) {

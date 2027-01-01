@@ -1085,6 +1085,28 @@ medusaIntegrationTestRunner({
           };
           expect((await save(900)).status).toBeLessThan(300);
           expect(await reasons(1)).toEqual([REASON, null]);
+          // Without `cost.view` nothing tells which product was below, in the log or its file.
+          const reader = (await staffUser(getContainer(), "accounts")).headers;
+          const rbac = getContainer().resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+          const [accounts] = await rbac.listRoles({ key: "accounts" });
+          const [right] = await rbac.listRolePermissions({
+            role_id: accounts!.id,
+            permission_key: "cost.view",
+          });
+          await rbac.deleteRolePermissions(right!.id);
+          const shown = async (id: string) => {
+            const [log, file] = await Promise.all(
+              ["/admin/audit", "/admin/audit/export"].map((path) =>
+                api.get(`${path}?product_id=${id}`, { headers: reader }),
+              ),
+            );
+            expect(JSON.stringify([log!.data, file!.data])).not.toMatch(/margin|Clearing/);
+            const after = log!.data.entries[0].after;
+            return route.endsWith("batch")
+              ? Object.keys(after)
+              : [after, String(file!.data).split("\r\n")[1]!.split(",").slice(-1)];
+          };
+          expect(await shown(productId)).toEqual(await shown(cable.id));
           if (!route.endsWith("batch")) return; // one import at a time
           // A reason that was not needed is on none of them, as in a save of one product.
           expect((await save(1200)).status).toBe(200);
