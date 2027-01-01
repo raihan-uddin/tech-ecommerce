@@ -1010,6 +1010,7 @@
     "openUnknown": "We could not find out whether your payment went through. It may not be cancelled. If money was taken, do not pay again. Please try again in a minute. If you are sure that you did not pay, you can also leave this cart and start a new one. If you have paid, keep this cart and check your payment again.",
     "openCancelled": "The payment is cancelled. You can change your cart again. If the payment page is still open, do not pay there.",
     "openCancelledPaid": "The payment is cancelled, but we have received money for it. Your money is safe: our team will check it and contact you. It does not count towards a new order. You can change your cart again. If the payment page is still open, do not pay there.",
+    "openHeld": "You cannot change this cart until we have checked the payment.",
     "openNew": "Start a new cart",
     "couponWait": "The payment was not started, and no order was placed. Several online payments with this coupon were started from your internet connection in a short time, perhaps by other people. Try again in an hour, or remove the coupon in your cart and order now.",
     "payTitle": "Confirming your payment",

@@ -722,6 +722,13 @@ test("failed, then money the shop must check: the page stays, and checkout leads
   await page.goto("/cart");
   await expect(page.getByText(/Your payment is safe.*01700-000000/)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Increase/ }).first()).toBeDisabled();
+  // Beside the total in the summary (desktop) and in the bar at the bottom (phones).
+  const toCheckout = page.locator("main a").filter({ hasText: /Checkout/ });
+  await expect(toCheckout).toHaveCount(2);
+  for (const link of await toCheckout.all()) {
+    await expect(link).toHaveAttribute("aria-disabled", "true");
+    await expect(link).not.toHaveAttribute("href");
+  }
   expect(await axeViolations(page)).toEqual([]);
   await page.getByRole("link", { name: "Check again" }).click();
   await expect(page).toHaveURL(/\/checkout\/payment\/return$/);
@@ -743,8 +750,21 @@ test("the cart page is open when that money comes: a change shows why it is not 
     data: { state: "failed", needs_check: true },
   });
   await more.click();
-  await expect(page.getByText(/Your payment is safe.*01700-000000/)).toBeVisible();
+  const why = page.getByRole("alert").filter({ hasText: "Your payment is safe" });
+  await expect(why).toContainText("You cannot change this cart until we have checked the payment.");
+  await expect(why).toContainText("01700-000000");
   await expect(more).toBeDisabled();
+  await expect(why).toBeFocused();
+
+  // In বাংলা too, and the shopper can leave this cart as it is.
+  await page.goto("/bn/cart");
+  await expect(
+    page.getByText(/পেমেন্টটি যাচাই না হওয়া পর্যন্ত এই কার্ট পরিবর্তন করা যাবে না।/),
+  ).toBeVisible();
+  await page.goto("/cart");
+  await page.getByRole("button", { name: "Start a new cart" }).click();
+  await expect(page.getByText("Your cart is empty")).toBeVisible();
+  expect((await page.context().cookies()).some((c) => c.name === "tn_cart")).toBe(false);
 });
 
 test("the form is open when that money comes: Place Order leads to the same page (issue 2267)", async ({

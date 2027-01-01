@@ -15,6 +15,7 @@ import {
   ClearCartButton,
 } from "../../../components/cart/CartLineControls.tsx";
 import { CheckoutLink } from "../../../components/cart/CartPending.tsx";
+import { HeldCart } from "../../../components/cart/HeldCart.tsx";
 import { PaymentCancelled } from "../../../components/cart/PaymentCancelled.tsx";
 import { MoveToWishlist, ViewWishlistLink } from "../../../components/cart/MoveToWishlist.tsx";
 import { CartSummarySync } from "../../../components/cart/CartSummarySync.tsx";
@@ -233,17 +234,16 @@ export default async function CartPage({ params, searchParams }: Props) {
           />
         </NextIntlClientProvider>
       ) : held ? (
-        <Alert variant="warning">
-          <span className="flex flex-col items-start gap-3">
-            <span>
-              {tCheckout("payProblem")}
-              {hotline ? <> {tCheckout("payProblemCall", { phone: hotline })}</> : null}
-            </span>
-            <ButtonLink href={href(routes.paymentReturn, locale)} variant="secondary">
-              {tCheckout("payCheckAgain")}
-            </ButtonLink>
-          </span>
-        </Alert>
+        <HeldCart
+          text={[
+            tCheckout("payProblem"),
+            tCheckout("openHeld"),
+            ...(hotline ? [tCheckout("payProblemCall", { phone: hotline })] : []),
+          ].join(" ")}
+          check={{ href: href(routes.paymentReturn, locale), label: tCheckout("payCheckAgain") }}
+          startNew={tCheckout("openNew")}
+          cart={href(routes.cart, locale)}
+        />
       ) : query.payment === "cancelled" ? (
         <PaymentCancelled text={tCheckout("openCancelled")} />
       ) : query.payment === "cancelled_paid" ? (
@@ -547,7 +547,7 @@ export default async function CartPage({ params, searchParams }: Props) {
               variant="accent"
               size="lg"
               block
-              disabled={blocked || paying}
+              disabled={blocked || paying || held}
             >
               {t("checkout")}
             </CheckoutLink>
@@ -577,7 +577,7 @@ export default async function CartPage({ params, searchParams }: Props) {
           size="lg"
           // M07: the button is 262 wide beside the total.
           className="max-w-65.5 min-w-0 flex-1"
-          disabled={blocked || paying}
+          disabled={blocked || paying || held}
         >
           {t("checkoutShort")}
         </CheckoutLink>
