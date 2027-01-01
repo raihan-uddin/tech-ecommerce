@@ -123,7 +123,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       aria-pressed={on}
       onClick={onClick}
       className={
-        "rounded-pill border px-3 py-1 text-body-sm font-semibold focus-visible:shadow-focus focus-visible:outline-none " +
+        "rounded-full border px-3 py-1 text-body-sm font-semibold focus-visible:shadow-focus focus-visible:outline-none " +
         (on
           ? "border-brand-primary bg-brand-primary text-brand-on-primary"
           : "border-line-default bg-surface-page text-fg-secondary hover:border-brand-primary")
@@ -143,7 +143,7 @@ function Entry({ entry }: { entry: AuditEntry }) {
         <p className="min-w-0 text-body font-semibold break-words text-fg-primary">
           {T.actions[entry.action] ?? <span className="font-mono">{entry.action}</span>}
           {entry.breakglass ? (
-            <span className="ml-2 rounded-pill bg-status-danger-soft px-2 py-0.5 text-caption text-status-danger-text">
+            <span className="ml-2 rounded-full bg-status-danger-soft px-2 py-0.5 text-caption text-status-danger-text">
               {T.supportAccess}
             </span>
           ) : null}
