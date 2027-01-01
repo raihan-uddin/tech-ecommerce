@@ -1,0 +1,400 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Issue 2319: Catalogue → Prices, on the fake API (e2e/fake-medusa.mjs, its "Prices" block).
+const fake = "http://127.0.0.1:4011";
+const app = "http://127.0.0.1:3101";
+const manager = {
+  role: "manager",
+  permissions: ["catalogue.view", "catalogue.edit", "prices.view", "prices.edit", "cost.view"],
+  hidden_menu: [],
+};
+const pricer = {
+  role: "accounts",
+  permissions: ["catalogue.view", "catalogue.edit", "prices.view", "prices.edit"],
+  hidden_menu: [],
+};
+const viewer = { role: "support", permissions: ["catalogue.view", "prices.view"], hidden_menu: [] };
+const writer = { role: "writer", permissions: ["catalogue.view"], hidden_menu: [] };
+
+const DOME = "variant_01JG3Z8Q4W5E6R7T8Y9W0VP101";
+const BUL2 = "variant_01JG3Z8Q4W5E6R7T8Y9W0VP201";
+const BUL4 = "variant_01JG3Z8Q4W5E6R7T8Y9W0VP202";
+const NVR = "variant_01JG3Z8Q4W5E6R7T8Y9W0VP301";
+
+function token(claims: Record<string, unknown>): string {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${part({ alg: "none", typ: "JWT" })}.${part(claims)}.sig`;
+}
+
+async function fakePost(route: string, body: unknown) {
+  await fetch(`${fake}${route}`, { method: "POST", body: JSON.stringify(body) });
+}
+
+async function variant(id: string): Promise<Record<string, unknown>> {
+  return (await fetch(`${fake}/fake/prices/variant?id=${id}`)).json();
+}
+
+async function writes(): Promise<string[]> {
+  const log = (await (await fetch(`${fake}/log`)).json()) as string[];
+  return log.filter((l) => l.startsWith("POST /admin/"));
+}
+
+async function open(page: Page, as: Record<string, unknown> = manager, query = "") {
+  await fakePost("/fake/me", as);
+  await page.context().addCookies([
+    {
+      name: "__Host-tn_admin",
+      value: token({ iat: Math.floor(Date.now() / 1000), actor_id: "user_1" }),
+      url: app.replace("http:", "https:"),
+      httpOnly: true,
+      secure: true,
+      sameSite: "Strict",
+    },
+  ]);
+  await page.goto(`/catalogue/prices${query}`);
+}
+
+const price = (page: Page, name: string) => page.getByRole("textbox", { name: `Price of ${name}` });
+const cfp = (page: Page, name: string) =>
+  page.getByRole("switch", { name: `Call for price for ${name}` });
+const bar = (page: Page) => page.getByRole("region", { name: "Unsaved changes" });
+const row = (page: Page, name: string) =>
+  page.getByRole("row").filter({ has: page.getByRole("textbox", { name: `Price of ${name}` }) });
+
+async function shot(page: Page, name: string) {
+  const dir = process.env.SHOTS_DIR;
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+}
+
+test.beforeEach(async () => {
+  await fetch(`${fake}/log/reset`, { method: "POST" });
+  await fakePost("/fake/prices", {});
+});
+
+test("Catalogue → Prices: one row per variant with what customers pay, 50 products a page", async ({
+  page,
+}) => {
+  await open(page, manager, "");
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Admin" })
+    .getByRole("link", { name: "Prices" })
+    .click();
+  await expect(page).toHaveURL(/\/catalogue\/prices$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Prices" })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Prices" }),
+  ).toHaveAttribute("aria-current", "page");
+
+  // The region price ("Price Bangladesh") is what customers pay.
+  await expect(price(page, "Acme Dome 4MP")).toHaveValue("4500");
+  await expect(price(page, "Bolt Bullet range · 2 MP")).toHaveValue("3000");
+  await expect(price(page, "Bolt Bullet range · 4 MP")).toHaveValue("3500");
+  await expect(cfp(page, "Clearview Recorder 16")).toBeChecked();
+  await expect(price(page, "Clearview Recorder 16")).toBeDisabled();
+  await expect(price(page, "Clearview Cable")).toHaveValue("");
+  await expect(page.getByText("Products 1–50 of 56")).toBeVisible();
+  await expect(bar(page)).toHaveCount(0);
+  await shot(page, "prices-1440");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await shot(page, "prices-1280");
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await shot(page, "prices-tablet");
+});
+
+test("several rows saved at once, each on its own through the shop-price rule", async ({
+  page,
+}) => {
+  await open(page);
+  await price(page, "Acme Dome 4MP").fill("5200");
+  await price(page, "Bolt Bullet range · 2 MP").fill("3100");
+  await price(page, "Bolt Bullet range · 4 MP").fill("3600");
+  await expect(bar(page)).toContainText("3 changes");
+  await expect(row(page, "Acme Dome 4MP")).toContainText("Price Bangladesh");
+  await shot(page, "prices-changed");
+
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "3 saved." })).toBeAttached();
+  await expect(row(page, "Acme Dome 4MP")).toContainText("Saved");
+  await expect(price(page, "Acme Dome 4MP")).toHaveValue("5200");
+  expect((await writes()).sort()).toEqual(
+    [
+      `POST /admin/variants/${DOME}/shop-price`,
+      `POST /admin/variants/${BUL2}/shop-price`,
+      `POST /admin/variants/${BUL4}/shop-price`,
+    ].sort(),
+  );
+  // The region price is gone, so customers pay what was typed; other prices kept.
+  expect(await variant(DOME)).toMatchObject({ shop: 5200, region: null });
+  expect(await variant(BUL4)).toMatchObject({ shop: 3600 });
+  await expect(bar(page)).not.toContainText("change");
+  await shot(page, "prices-saved");
+});
+
+test("a failed row keeps its typed price; the others are saved", async ({ page }) => {
+  await open(page);
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: `/admin/variants/${BUL2}/shop-price`,
+    status: 503,
+    body: { message: "down" },
+  });
+  await price(page, "Bolt Bullet range · 2 MP").fill("3100");
+  await price(page, "Bolt Bullet range · 4 MP").fill("3600");
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Bolt Bullet range · 2 MP")).toContainText(
+    "Not saved: the shop's server did not answer",
+  );
+  await expect(price(page, "Bolt Bullet range · 2 MP")).toHaveValue("3100");
+  await expect(row(page, "Bolt Bullet range · 4 MP")).toContainText("Saved");
+  await expect(bar(page)).toContainText("1 change");
+  expect(await variant(BUL4)).toMatchObject({ shop: 3600 });
+  expect(await variant(BUL2)).toMatchObject({ shop: 3000 });
+  await shot(page, "prices-failed-row");
+
+  // Saving again sends only that row.
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Bolt Bullet range · 2 MP")).toContainText("Saved");
+  expect(await variant(BUL2)).toMatchObject({ shop: 3100 });
+});
+
+test("below cost plus the minimum margin: flagged per row, one confirmation listing them", async ({
+  page,
+}) => {
+  await open(page);
+  await price(page, "Acme Dome 4MP").fill("4100");
+  await price(page, "Patch cord 01").fill("110");
+  await price(page, "Bolt Bullet range · 2 MP").fill("3100");
+  // Cost 4000 and a 20 % minimum margin: ৳5,000 keeps it.
+  await expect(row(page, "Acme Dome 4MP")).toContainText(
+    "Below cost plus the minimum margin. Lowest that keeps it: ৳5,000.",
+  );
+  await expect(row(page, "Bolt Bullet range · 2 MP")).not.toContainText("Below cost");
+
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  const dialog = page.getByRole("dialog", { name: "Save below the minimum margin?" });
+  await expect(dialog).toContainText("Acme Dome 4MP: ৳4,100 (lowest that keeps it: ৳5,000)");
+  await expect(dialog).toContainText("Patch cord 01: ৳110 (lowest that keeps it: ৳125)");
+  await expect(dialog).not.toContainText("Bolt");
+  await shot(page, "prices-margin-confirm");
+  await dialog.getByRole("button", { name: "Go back" }).click();
+  expect(await writes()).toEqual([]);
+  await expect(price(page, "Acme Dome 4MP")).toHaveValue("4100");
+
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save anyway" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "3 saved." })).toBeAttached();
+  expect(await variant(DOME)).toMatchObject({ shop: 4100, region: null });
+});
+
+test("a role without the cost gets no margin warning", async ({ page }) => {
+  await open(page, pricer);
+  await price(page, "Acme Dome 4MP").fill("100");
+  await expect(row(page, "Acme Dome 4MP")).not.toContainText("Below cost");
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row(page, "Acme Dome 4MP")).toContainText("Saved");
+});
+
+test("call for price per row: on warns and deletes the price; off needs a price first", async ({
+  page,
+}) => {
+  await open(page);
+  await cfp(page, "Patch cord 02").check();
+  await expect(row(page, "Patch cord 02")).toContainText(
+    "Switching it on deletes the cash price when you save.",
+  );
+  await cfp(page, "Clearview Recorder 16").uncheck();
+  await expect(price(page, "Clearview Recorder 16")).toBeEnabled();
+  // The row that needs a price is held back; the other one is saved.
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Clearview Recorder 16")).toContainText(
+    "Type a price, or switch call for price on.",
+  );
+  await expect(row(page, "Patch cord 02")).toContainText("Saved");
+  await expect(bar(page)).toContainText("1 change");
+  await expect(bar(page)).toContainText("1 row needs a fix");
+  expect((await writes()).filter((l) => l.includes(NVR))).toEqual([]);
+  expect(await variant("variant_01JG3Z8Q4W5E6R7T8Y9W0VPX02")).toMatchObject({
+    cfp: true,
+    shop: null,
+  });
+  await shot(page, "prices-cfp-fix");
+
+  await price(page, "Clearview Recorder 16").fill("25000");
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "1 saved." })).toBeAttached();
+  // Switched off first, then the price.
+  expect((await writes()).filter((l) => l.includes(NVR))).toEqual([
+    `POST /admin/variants/${NVR}/pricing`,
+    `POST /admin/variants/${NVR}/shop-price`,
+  ]);
+  expect(await variant(NVR)).toMatchObject({ cfp: false, shop: 25000 });
+});
+
+test("call for price off, then the price fails: call for price goes back on", async ({ page }) => {
+  await open(page);
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: `/admin/variants/${NVR}/shop-price`,
+    status: 503,
+    body: {},
+  });
+  await cfp(page, "Clearview Recorder 16").uncheck();
+  await price(page, "Clearview Recorder 16").fill("25000");
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Clearview Recorder 16")).toContainText(
+    "Not saved: the shop's server did not answer",
+  );
+  await expect(row(page, "Clearview Recorder 16")).toContainText(
+    "Call for price is on again, as before: the price was not saved.",
+  );
+  await expect(price(page, "Clearview Recorder 16")).toHaveValue("25000");
+  expect(await variant(NVR)).toMatchObject({ cfp: true, shop: null });
+  expect((await writes()).filter((l) => l.includes(NVR))).toEqual([
+    `POST /admin/variants/${NVR}/pricing`,
+    `POST /admin/variants/${NVR}/shop-price`,
+    `POST /admin/variants/${NVR}/pricing`,
+  ]);
+  await shot(page, "prices-cfp-back-on");
+
+  // Saving again works: off, then the price.
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Clearview Recorder 16")).toContainText("Saved");
+  expect(await variant(NVR)).toMatchObject({ cfp: false, shop: 25000 });
+});
+
+test("changed by someone else meanwhile: that row writes nothing and keeps the typed price", async ({
+  page,
+}) => {
+  await open(page);
+  await price(page, "Patch cord 03").fill("170");
+  await price(page, "Patch cord 04").fill("180");
+  await fakePost("/fake/prices/touch", { id: "variant_01JG3Z8Q4W5E6R7T8Y9W0VPX03", shop: 160 });
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Patch cord 03")).toContainText(
+    "Changed by someone else meanwhile: check the new price and save again.",
+  );
+  await expect(price(page, "Patch cord 03")).toHaveValue("170");
+  await expect(row(page, "Patch cord 04")).toContainText("Saved");
+  await expect(bar(page)).toContainText("1 change · 1 saved, 1 not saved.");
+  expect(await variant("variant_01JG3Z8Q4W5E6R7T8Y9W0VPX03")).toMatchObject({ shop: 160 });
+  expect((await writes()).some((l) => l.includes("VPX03"))).toBe(false);
+  await shot(page, "prices-conflict");
+
+  // The row now knows the new price: saving again writes it.
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Patch cord 03")).toContainText("Saved");
+  expect(await variant("variant_01JG3Z8Q4W5E6R7T8Y9W0VPX03")).toMatchObject({ shop: 170 });
+});
+
+test("a price that leaves the card price outside 1×–1.5× is held back with a link", async ({
+  page,
+}) => {
+  await open(page);
+  // Card price ৳4,000: a price of ৳2,000 allows at most ৳3,000.
+  await price(page, "Bolt Bullet range · 2 MP").fill("2000");
+  const r = row(page, "Bolt Bullet range · 2 MP");
+  await expect(r).toContainText(
+    "The card price (৳4,000) must be between this price and 1.5× it. Change it on the product page first.",
+  );
+  await expect(r.getByRole("link", { name: "Open the product page" })).toHaveAttribute(
+    "href",
+    "/catalogue/products/prod_01JG3Z8Q4W5E6R7T8Y9W0VP002",
+  );
+  await expect(price(page, "Bolt Bullet range · 2 MP")).toHaveAttribute("aria-invalid", "true");
+  await price(page, "Patch cord 05").fill("155");
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(row(page, "Patch cord 05")).toContainText("Saved");
+  await expect(bar(page)).toContainText("1 change");
+  expect((await writes()).some((l) => l.includes("VP201"))).toBe(false);
+  expect(await variant(BUL2)).toMatchObject({ shop: 3000 });
+  await shot(page, "prices-card");
+
+  // Within the limits it saves.
+  await price(page, "Bolt Bullet range · 2 MP").fill("3200");
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(r).toContainText("Saved");
+});
+
+test("filters live in the URL; changing page with unsaved changes asks first; Discard", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByLabel("Brand").selectOption({ label: "Bolt Networks" });
+  await expect(page).toHaveURL(/brand=brand_01JG3Z8Q4W5E6R7T8Y9W0V1B02/);
+  await expect(price(page, "Bolt Bullet range · 2 MP")).toBeVisible();
+  await expect(price(page, "Acme Dome 4MP")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel("Brand")).toHaveValue("brand_01JG3Z8Q4W5E6R7T8Y9W0V1B02");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(/\/catalogue\/prices$/);
+
+  await page.getByLabel("No price only").click();
+  await expect(page).toHaveURL(/noprice=1/);
+  await expect(price(page, "Clearview Cable")).toBeVisible();
+  await expect(price(page, "Acme Dome 4MP")).toHaveCount(0);
+  await page.getByLabel("No price only").click();
+  await expect(page).not.toHaveURL(/noprice/);
+
+  await price(page, "Acme Dome 4MP").fill("5100");
+  let asked = 0;
+  page.once("dialog", (d) => {
+    asked += 1;
+    void d.dismiss();
+  });
+  await page.getByRole("link", { name: "Next page" }).click();
+  expect(asked).toBe(1);
+  await expect(page).not.toHaveURL(/page=2/);
+  await expect(price(page, "Acme Dome 4MP")).toHaveValue("5100");
+
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("link", { name: "Next page" }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(price(page, "Patch cord 52")).toBeVisible();
+  await expect(bar(page)).toHaveCount(0);
+
+  await price(page, "Patch cord 52").fill("175");
+  await bar(page).getByRole("button", { name: "Discard" }).click();
+  await expect(price(page, "Patch cord 52")).toHaveValue("150");
+  await expect(bar(page)).toHaveCount(0);
+  expect(await writes()).toEqual([]);
+});
+
+test("a role that may only see prices: no fields; without prices.view: no menu item, no screen", async ({
+  page,
+}) => {
+  await open(page, viewer);
+  await expect(page.getByText("Your role can see prices but not change them.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: /^Price of/ })).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "৳4,500" })).toBeVisible();
+  await expect(cfp(page, "Acme Dome 4MP")).toBeDisabled();
+  await shot(page, "prices-read-only");
+
+  await open(page, writer);
+  await expect(page.getByRole("heading", { name: "Your role does not allow this" })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Prices" }),
+  ).toHaveCount(0);
+});
+
+test("states: API down with Retry, and no match with Clear filters", async ({ page }) => {
+  await fakePost("/fake/answer", {
+    method: "GET",
+    path: "/admin/products-overview",
+    status: 503,
+    body: {},
+  });
+  await open(page);
+  await expect(
+    page.getByRole("alert").filter({ hasText: "The shop's server does not answer" }),
+  ).toBeVisible();
+  await shot(page, "prices-api-down");
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(price(page, "Acme Dome 4MP")).toBeVisible();
+
+  await open(page, manager, "?q=nothing-like-this");
+  await expect(page.getByText("No products match these filters")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).first().click();
+  await expect(price(page, "Acme Dome 4MP")).toBeVisible();
+});
