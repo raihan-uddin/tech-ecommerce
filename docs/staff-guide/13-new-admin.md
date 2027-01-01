@@ -47,7 +47,7 @@ Your role is the same in both. A menu, card or button that is missing is not for
 2. Type your **Email** and **Password** and press **Sign in**. The page **Home** opens.
 
 - **"Email or password is wrong."** Check both. After 5 wrong tries your sign-in is locked for 15 minutes, in both admins ([chapter 0](00-start.md)).
-- **"Too many attempts. Wait and try again."** Wait a minute.
+- **"Too many attempts. Wait and try again."** Wait a minute and try once more. Does it say the same? Wait 15 minutes. Still the same? Wait an hour, or use the old admin.
 - **"Sign-in did not finish."** Your account asks for a second step. Use the old admin and tell the person who runs the trial.
 - **You forgot the password:** press **Reset** on the sign-in page of the old admin. The new password works in both.
 
@@ -84,6 +84,7 @@ The page has several cards. **Save** appears in a card when you change something
 - **Status**: choose **Published** or **Draft** and press **Save**. Is something missing, such as the photo or the price? Then the page names it and asks first.
 - **Something wrong with this product?** Press **Flag for check**, say what is wrong, and a colleague can look at it. Only staff see it.
 - **"Someone else changed this meanwhile"**: a colleague saved first. Copy what you typed, press **Load again** and do it again.
+- **The same with photos:** did an upload say "This product was changed meanwhile"? Press **Retry** beside that photo. In the window **Pick from library**, close the window, reload the page and choose the photo again.
 
 ## Add a product
 
@@ -92,7 +93,7 @@ Owner and Manager.
 1. Open **Catalogue** and press **Add product**.
 2. Type the **Name** and the **SKU**. A SKU belongs to one product only.
 3. Look at **Already in the shop?** beside the form. It shows products with a similar name or SKU. Is yours there? Do not add it again.
-4. Choose the **Brand** and the **Category**. Type to find one. Is it not in the list? Press **Create "…"**. Check the spelling first: a new brand shows in the shop at once. A new category stays hidden in the shop for now.
+4. Choose the **Brand** and the **Category**. Type to find one. Is it not in the list? Press **Create "…"**. Check the spelling first: a new brand shows in the shop at once, so the page asks once more: press **Add brand**. A new category stays hidden in the shop for now.
 5. Under **Price**, choose **Price** and type the **Cash price (Tk)**, or choose **Call for price**.
 6. Press **Create as draft**. The product page opens. Customers do not see the product yet.
 7. Add the photos, the specifications and the stock (see below).
@@ -148,6 +149,7 @@ Owner and Manager. Other roles that may see prices can look.
 5. Press **Save**. Every row that was saved says **Saved**.
 
 - **A row was not saved?** The others are. The row says why and keeps what you typed. Correct it and press **Save** again.
+- **"Changed by someone else meanwhile"**: look at the new price in that row, correct yours if needed and press **Save** again.
 - **A row asks for a new card price:** keep the number, change it, or tick **Remove the card price instead**.
 - **Below the minimum margin:** these rows are not saved. The Owner is then asked for one reason for all of them.
 - **Call for price** works here too. Switching it on deletes the prices of that row when you save, also special prices. To switch it off, type a price in the same row.
@@ -161,8 +163,8 @@ Owner and Manager. Other roles that may see prices can look.
 
 The photos are at the top of the card **Basics**.
 
-1. Press **+ Drop** and choose the photos, or drag them onto it. JPEG, PNG, WebP, AVIF or GIF, up to 5 MB each. They are added at once.
-2. Is the photo already in the Media library? Press **Pick from library**, choose it and press **Add to this product**.
+1. Press **+ Drop** (on a phone: **Add photos**) and choose the photos, or drag them onto it. JPEG, PNG, WebP, AVIF or GIF, up to 5 MB each. They are added at once.
+2. Is the photo already in the Media library? Press **Pick from library**, choose it and press **Add to this product**. You do not see the button? Save or undo your photo changes first. Some roles do not have it.
 3. The first photo is the main one. Use the arrows under a photo to move it, or drag it. Then press **Save photos**.
 4. To take a photo off the product, press the bin under it, then **Remove**, then **Save photos**. The file stays in the Media library.
 
@@ -187,8 +189,8 @@ Owner, Manager and Warehouse / Stock can change it. This is for one product.
 
 - **Reserved** units belong to orders that are not packed yet. They are still on your shelf: count them too. Do not count parcels that are already packed.
 - **A new product says "Not counted at any location yet."** Choose the location under **Start counting at**, type the **Units on the shelf** and press **Start counting**.
-- **"Stock is not counted: customers can order any number."** Pack its open orders first ([chapter 3](03-products.md#start-counting-a-product-that-was-not-counted)). Then press **Count stock** and enter the number.
-- **"The stock changed meanwhile"**: somebody packed or changed it just now. Check your number and save again.
+- **"Stock is not counted: customers can order any number."** Only the Owner and the Manager can change this. Pack its open orders first ([chapter 3](03-products.md#start-counting-a-product-that-was-not-counted)). Then press **Count stock**, read the question and press **Count stock** again. Now press **Stock per location**, count the shelf and save the number. Was it never counted before? The shop shows it as out of stock until you do this.
+- **"The stock changed meanwhile"**: somebody packed or changed it just now. Check your number and save again. **"Someone else counted here first"** means the same. **"Not saved: the stock is being changed"**: try again in a moment.
 - **A kit or bundle** has no number of its own. Change the stock of its parts.
 
 ## Activity: who changed what

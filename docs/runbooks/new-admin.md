@@ -47,7 +47,7 @@ Owner, 31 Dec 2026: the owner and one or two staff use the new admin for about a
 **Before day 1 (lead)**
 1. The service is switched on and both smoke checks are green (above). The rate-limit rule includes `/api/session` ("Before the first switch-on", step 3).
 2. Choose the people with the owner. **Their names stay out of git and out of the public issue**: keep them in the lead's private notes, with who collects the problems.
-3. Each of them has a staff account of their own with the role they need, and a password used nowhere else. An account whose role requires two-factor cannot finish the sign-in here: it stays in Medusa's admin.
+3. Each of them has a staff account of their own with the role they need, and a password used nowhere else. An account with two-factor switched on, by its role or by the person, cannot finish the sign-in here: it stays in Medusa's admin. Check this for each of them before day 1, the owner too.
 4. Give them the address and staff guide chapter 13 (`docs/staff-guide/13-new-admin.md`). Go through its "Your first day" together.
 5. Open one test product together: change its price, its stock and a photo, and see the change on the shop. Then set it to Draft.
 
@@ -80,7 +80,7 @@ Do the check for each installation: a yes for one shop is not a yes for another.
 1. Take `admin` out of `COMPOSE_PROFILES` in the env file.
 2. Deploy the live version again: `admin_stop_off` removes the container (`✔ the new admin is switched off`). Nothing else changes. `panel.<domain>` then answers 502 until its tunnel hostname is removed (optional: Zero Trust → Networks → Tunnels → Public hostname → delete `panel`).
 
-At once, without a deploy (same result until the next deploy, which keeps it off):
+At once, without a deploy: run the line below, **and do step 1 too**. If `admin` stays in `COMPOSE_PROFILES`, the next deploy starts the new admin again.
 
 ```sh
 dc rm -sf admin        # dc: docs/runbooks/README.md "The shell helper used below"
