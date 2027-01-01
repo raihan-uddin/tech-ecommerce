@@ -61,7 +61,7 @@ test("the tree with counts, and the open category beside it", async ({ page }) =
   );
   const pages = card(page, "Filter pages that Google may index");
   await expect(pages.getByRole("row").nth(1)).toContainText("/cctv-camera/acme");
-  await expect(pages.getByRole("row").nth(1)).toContainText("Indexed");
+  await expect(pages.getByRole("row").nth(1)).toContainText("Open to Google");
   await expect(pages.getByRole("row").nth(3)).toContainText("Not in the shop");
 
   await tree(page).getByRole("button", { name: "Sub-categories of CCTV Camera" }).click();
@@ -373,7 +373,7 @@ test("a filter page can be hidden from Google", async ({ page }) => {
   await open(page);
   const pages = card(page, "Filter pages that Google may index");
   await pages.getByRole("button", { name: "Hide from Google: Acme CCTV Camera" }).click();
-  await expect(pages.getByRole("row").nth(1)).toContainText("Noindex");
+  await expect(pages.getByRole("row").nth(1)).toContainText("Hidden from Google");
   expect((await state()).pages[0].published).toBe(false);
 });
 

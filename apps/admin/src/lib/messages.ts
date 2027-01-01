@@ -123,7 +123,7 @@ export const PRODUCT = {
     handleHelp: "The last part of the product page's web address, for example dome-camera-4mp.",
     handleRequired: "Enter an address.",
     handleRefused:
-      "This address cannot be used. Use small letters, numbers and dashes (for example dome-camera-4mp), one that no other product has.",
+      "This address cannot be used. Use small letters, numbers and dashes (for example dome-camera-4mp), one that no other product, no category and no page of the shop itself has.",
     handleChanged: (old: string) => `The old address /${old} will lead to the new one.`,
   },
   // What the product still needs, in the meta line (issue 2370), in the words of the list's chips.
@@ -2486,7 +2486,7 @@ export const CATEGORIES = {
   reorder: "Reorder",
   reorderDone: "Done",
   reorderHelp:
-    "Drag a category, or use its arrows, to change the order in the shop's menus. Each move is saved at once. “Move” puts it under another main category.",
+    "Drag a category, or use its arrows, to change the order in the shop's menus. Each move is saved at once. “Move” puts it under another main category, or makes it one. A main category with sub-categories of its own cannot go under another.",
   add: "Add category",
   tree: {
     title: "Category tree",
@@ -2528,7 +2528,7 @@ export const CATEGORIES = {
       "Within a minute the old address sends visitors and Google on to the new one by itself. Google needs some days to follow, and its place in the results can move meanwhile.",
     below: (n: number) =>
       `The addresses of its ${n} ${plural(n, "sub-category", "sub-categories")} change with it, in the same way.`,
-    filterPages: "So do the addresses of its filter pages.",
+    filterPages: "The addresses of its filter pages change in the same way.",
   },
   notFound: {
     title: "This category is not there any more",
@@ -2560,7 +2560,7 @@ export const CATEGORIES = {
   ask: {
     addressTitle: (name: string) => `Change the address of ${name}?`,
     hideTitle: (name: string) => `Hide ${name} from the shop?`,
-    hide: "Its page and the pages of its sub-categories open no more, and Google drops them after its next visit. The products stay in the shop.",
+    hide: "Its page and the pages of its sub-categories can no longer be opened, and Google drops them after its next visit. The products stay in the shop.",
     saveAddress: "Change address",
     saveHide: "Hide category",
     cancel: "Cancel",
@@ -2579,7 +2579,7 @@ export const CATEGORIES = {
   fix: "Correct the marked fields, then save again.",
   text: {
     title: "Page content",
-    help: "What shoppers and Google read on this page. Plain text. A language left empty shows nothing in that language.",
+    help: "What shoppers and Google read on this page. Plain text. A language left empty shows nothing in that language. Only the Bangla name is different: without it the English name is shown.",
     nameBn: "Name in Bangla",
     nameBnHelp: "The heading and menu name on the Bangla site. Empty: the English name is used.",
     intro: "Intro (English)",
@@ -2603,7 +2603,7 @@ export const CATEGORIES = {
   },
   seo: {
     title: "Search appearance (SEO)",
-    help: "Leave a field empty to use the category's name and intro.",
+    help: "Leave a field empty and the shop writes it, from the category's name and its number of products.",
     seoTitle: "Title tag (English)",
     seoTitleBn: "Title tag (বাংলা)",
     description: "Search description (English)",
@@ -2621,7 +2621,8 @@ export const CATEGORIES = {
     noIcon: "No icon (a plain grid is shown)",
     group: "Menu group (English)",
     groupBn: "Menu group (বাংলা)",
-    groupHelp: "The heading of the big menu's column a sub-category is listed under.",
+    groupHelp:
+      "The column heading in the big menu under which this sub-category is listed. Empty: “Categories”.",
     note: "Note beside the name (English)",
     noteBn: "Note beside the name (বাংলা)",
     noteHelp: "A few words such as an offer. Empty: no note.",
@@ -2662,14 +2663,14 @@ export const CATEGORIES = {
   },
   pages: {
     title: "Filter pages that Google may index",
-    help: "Only these combinations have an address of their own and are in the sitemap. Google is told to leave every other filter combination out.",
+    help: "Only these combinations have an address of their own. The sitemap has those that are open to Google and have products. Google is told to leave every other filter combination out.",
     empty: "No filter pages for this category.",
     page: "Filter page",
     address: "Address",
     demand: "Searches a month",
     unknown: "—",
     status: "Status",
-    statuses: { indexed: "Indexed", noindex: "Noindex", off: "Not in the shop" },
+    statuses: { indexed: "Open to Google", noindex: "Hidden from Google", off: "Not in the shop" },
     action: "Change",
     hide: "Hide from Google",
     show: "Let Google index it",
@@ -2684,7 +2685,7 @@ export const CATEGORIES = {
     busy: "Another save of the categories is still running. Nothing was saved: try again in a moment.",
     forbidden: "Your role does not allow this. Nothing was saved.",
     unavailable:
-      "The shop's server did not answer, so this may not be saved. Load the page again and check.",
+      "The shop's server did not answer, so we do not know if this was saved. Load the page again and check.",
     error: "This was not saved. Load the page again; if it keeps happening, tell our support.",
   },
   conflict: {
