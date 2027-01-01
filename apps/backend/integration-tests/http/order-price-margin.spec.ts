@@ -1,15 +1,22 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
   createCustomerGroupsWorkflow,
   createPriceListsWorkflow,
   createProductsWorkflow,
   createPromotionsWorkflow,
 } from "@medusajs/medusa/core-flows";
-import { ORDER_NEEDS_COST_VIEW, orderBelowMarginMessage } from "../../src/lib/price-margin-text";
+import {
+  BELOW_ZERO,
+  MORE_PIECES,
+  NOT_AN_AMOUNT,
+  ORDER_NEEDS_COST_VIEW,
+  OTHER_CURRENCY,
+  orderBelowMarginMessage,
+} from "../../src/lib/price-margin-text";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
-import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { DELIVERY_DHAKA, seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
@@ -19,6 +26,7 @@ import type ShopSettingsModuleService from "../../src/modules/shop-settings/serv
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { loadAllClients } from "../helpers/clients";
+import { placeOrder } from "../helpers/checkout";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -496,6 +504,382 @@ medusaIntegrationTestRunner({
           below_margin_reason: REASON,
           typed_prices: [{ item_id: line, was: 1500, now: 999 }],
         });
+      });
+
+      describe("amounts below 0", () => {
+        const ZERO = [400, BELOW_ZERO];
+        const said = (r: { status: number; data: { message?: string } }) => [
+          r.status,
+          r.data.message,
+        ];
+        const fee = { title: "Installation", quantity: 1, unit_price: 500 };
+        let option: string;
+        beforeEach(async () => {
+          const [found] = await container.resolve(Modules.FULFILLMENT).listShippingOptions({});
+          option = found!.id;
+        });
+        const sql = (query: string, values: unknown[]) =>
+          container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(query, values as never);
+        const raw = (amount: number) => JSON.stringify({ value: String(amount), precision: 20 });
+        /** As an earlier version could leave them. */
+        async function rewriteItem(line: string, amount: number) {
+          const values = [amount, raw(amount), line];
+          await sql("update order_line_item set unit_price=?, raw_unit_price=? where id=?", values);
+          await sql("update order_item set unit_price=?, raw_unit_price=? where item_id=?", values);
+          await sql(
+            "update order_change_action set details = details || jsonb_build_object('unit_price', ?::numeric) where details->>'reference_id'=? and action='ITEM_ADD'",
+            [amount, line],
+          );
+        }
+        async function rewriteDelivery(method: string, amount: number) {
+          const values = [amount, raw(amount), method];
+          await sql("update order_shipping_method set amount=?, raw_amount=? where id=?", values);
+          await sql(
+            "update order_change_action set amount=?, raw_amount=? where reference_id=?",
+            values,
+          );
+        }
+        const shown = async (id: string) =>
+          (await api.get(`/admin/orders/${id}/preview`, { headers: owner, ...ok })).data.order as {
+            items: { id: string; title: string; actions?: { id: string; action: string }[] }[];
+            shipping_methods: { id: string; actions?: { id: string; action: string }[] }[];
+          };
+        const typedItem = async (id: string) =>
+          (await shown(id)).items.find((i) => i.title === fee.title)!;
+        const delivery = async (id: string) => (await shown(id)).shipping_methods[0]!;
+        const everyone = async (path: string, body: object) => {
+          for (const headers of [owner, manager, typist]) {
+            expect([path, ...said(await post(path, body, headers))]).toEqual([path, ...ZERO]);
+          }
+        };
+
+        it("a draft: on every route, for everyone; 0 stays possible", async () => {
+          const { id, edit } = await draft();
+          await everyone(`${edit}/items`, { items: [{ ...fee, unit_price: -900 }] });
+          await everyone(`${edit}/items`, { items: [fee, { ...fee, quantity: -1 }] });
+          await everyone(`${edit}/items`, item(-1));
+          await everyone(`${edit}/items`, item(undefined, -1));
+          expect((await post(`${edit}/items`, { items: [fee] }, manager)).status).toBe(200);
+          const line = await typedItem(id);
+          const action = line.actions!.find((a) => a.action === "ITEM_ADD")!.id;
+          await everyone(`${edit}/items/${action}`, { quantity: 1, unit_price: -900 });
+          await everyone(`${edit}/items/${action}`, { quantity: -1 });
+
+          const delivered = { shipping_option_id: option };
+          const methods = `${edit}/shipping-methods`;
+          await everyone(methods, { ...delivered, custom_amount: -900 });
+          const free = { ...delivered, custom_amount: 0 };
+          expect((await post(methods, free, manager)).status).toBe(200);
+          const pending = (await delivery(id)).actions!.find(
+            (a) => a.action === "SHIPPING_ADD",
+          )!.id;
+          await everyone(`${methods}/${pending}`, { ...delivered, custom_amount: -900 });
+          const zero = { quantity: 1, unit_price: 0 };
+          expect((await post(`${edit}/items/${action}`, zero, manager)).status).toBe(200);
+          expect(said(await post(`${edit}/confirm`, {}, manager))).toEqual([200, undefined]);
+
+          // The same lines, now saved.
+          expect((await post(edit, {}, owner)).status).toBe(200);
+          const saved = `${edit}/items/item/${line.id}`;
+          await everyone(saved, { quantity: 1, unit_price: -900 });
+          const method = `${methods}/method/${(await delivery(id)).id}`;
+          await everyone(method, { ...delivered, custom_amount: -900 });
+        });
+
+        it("an order edit: on every route, for everyone", async () => {
+          const { id, line } = await order();
+          const edit = `/admin/order-edits/${id}`;
+          await post("/admin/order-edits", { order_id: id }, owner);
+          await everyone(`${edit}/items`, item(-1));
+          await everyone(`${edit}/items/item/${line}`, { quantity: 1, unit_price: -900 });
+          expect((await post(`${edit}/items`, item(1500, 1, cable), manager)).status).toBe(200);
+          const action = (await shown(id)).items.find((i) => i.title === "Cable")!.actions![0]!.id;
+          await everyone(`${edit}/items/${action}`, { unit_price: -1 });
+          const method = { shipping_option_id: option };
+          await everyone(`${edit}/shipping-method`, { ...method, custom_amount: -200 });
+          expect((await post(`${edit}/shipping-method`, method, manager)).status).toBe(200);
+          const pending = (await delivery(id)).actions![0]!.id;
+          await everyone(`${edit}/shipping-method/${pending}`, { custom_amount: -200 });
+          expect(said(await post(`${edit}/confirm`, {}, manager))).toEqual([200, undefined]);
+        });
+
+        it("a draft made in one request: no amount below 0, no other currency, only numbers", async () => {
+          const path = "/admin/draft-orders";
+          const minus = [-900, "-900", { value: "-900", precision: 20 }];
+          const sent = (amount: unknown) => ({
+            shipping_methods: [{ name: "Home", shipping_option_id: option, amount }],
+          });
+          for (const amount of minus) {
+            await everyone(path, made([{ ...fee, unit_price: amount }]));
+            await everyone(path, made([], sent(amount)));
+          }
+          await everyone(path, made([{ ...fee, quantity: -1 }]));
+          for (const amount of ["", "abc", " 5", "0x10", "Infinity"]) {
+            for (const body of [
+              made([{ ...fee, unit_price: amount }]),
+              made([{ variant_id: camera, quantity: 1, unit_price: amount }]),
+              made([], sent(amount)),
+            ]) {
+              expect(said(await post(path, body, manager))).toEqual([400, NOT_AN_AMOUNT]);
+            }
+          }
+          const regions = container.resolve(Modules.REGION);
+          const abroad = await regions.createRegions({ name: "Abroad", currency_code: "usd" });
+          for (const extra of [{ currency_code: "usd" }, { region_id: abroad.id }]) {
+            for (const items of [[], item(1200).items]) {
+              const other = await post(path, made(items, extra), owner);
+              expect(said(other)).toEqual([400, OTHER_CURRENCY]);
+            }
+          }
+          expect(await container.resolve(Modules.ORDER).listOrders({})).toEqual([]);
+          const fine = made([{ ...fee, unit_price: "0" }], { ...sent("0"), currency_code: "BDT" });
+          expect(said(await post(path, fine, manager))).toEqual([200, undefined]);
+        });
+
+        it("a draft that already has one: Confirm waits until it is taken out", async () => {
+          const { id, edit } = await draft();
+          await post(`${edit}/items`, { items: [fee] }, owner);
+          await post(`${edit}/shipping-methods`, { shipping_option_id: option }, owner);
+          await post(`${edit}/confirm`, {}, owner);
+          const line = (await typedItem(id)).id;
+          const method = (await delivery(id)).id;
+          await rewriteItem(line, -900);
+          await rewriteDelivery(method, -50);
+
+          await post(edit, {}, owner);
+          expect((await post(`${edit}/items`, item(1500), manager)).status).toBe(200);
+          const confirm = () => post(`${edit}/confirm`, {}, owner);
+          expect(said(await confirm())).toEqual(ZERO);
+          // Medusa's page sends the price along.
+          const out = { quantity: 0, unit_price: -900 };
+          expect((await post(`${edit}/items/item/${line}`, out, manager)).status).toBe(200);
+          expect(said(await confirm())).toEqual(ZERO);
+          const removed = await api.delete(`${edit}/shipping-methods/method/${method}`, {
+            headers: manager,
+            ...ok,
+          });
+          expect(removed.status).toBe(200);
+          expect(said(await confirm())).toEqual([200, undefined]);
+          expect((await saved(id)).filter((l) => l.quantity && l.unit_price < 0)).toEqual([]);
+        });
+
+        it("an open order edit: one typed earlier is refused at Confirm, until it is taken out", async () => {
+          const { id } = await order();
+          const edit = `/admin/order-edits/${id}`;
+          await post("/admin/order-edits", { order_id: id }, owner);
+          await post(`${edit}/items`, item(1500, 1, cable), owner);
+          await post(`${edit}/shipping-method`, { shipping_option_id: option }, owner);
+          const line = (await shown(id)).items.find((i) => i.title === "Cable")!;
+          const method = await delivery(id);
+          await rewriteItem(line.id, -900);
+          await rewriteDelivery(method.id, -200);
+          const confirm = () => post(`${edit}/confirm`, {}, owner);
+          expect(said(await confirm())).toEqual(ZERO);
+          const take = async (path: string) =>
+            expect((await api.delete(path, { headers: manager, ...ok })).status).toBe(200);
+          await take(`${edit}/items/${line.actions![0]!.id}`);
+          expect(said(await confirm())).toEqual(ZERO);
+          await take(`${edit}/shipping-method/${method.actions![0]!.id}`);
+          await post(`${edit}/items`, item(1500, 1, cable), owner);
+          expect(said(await confirm())).toEqual([200, undefined]);
+        });
+
+        it("a placed order that already has one: editable while it stays as it is", async () => {
+          const { id, edit: first } = await draft();
+          await post(`${first}/items`, { items: [fee, ...item().items] }, owner);
+          await post(`${first}/shipping-methods`, { shipping_option_id: option }, owner);
+          await post(`${first}/confirm`, {}, owner);
+          await container
+            .resolve(Modules.ORDER)
+            .updateOrders(id, { is_draft_order: false, status: "pending" } as never);
+          const line = (await typedItem(id)).id;
+          await rewriteItem(line, -900);
+          await rewriteDelivery((await delivery(id)).id, -50);
+
+          const edit = `/admin/order-edits/${id}`;
+          const change = `${edit}/items/item/${line}`;
+          const begin = () => post("/admin/order-edits", { order_id: id }, owner);
+          await begin();
+          await post(`${edit}/items`, item(1500, 1, cable), manager);
+          const same = { quantity: 1, unit_price: -900 };
+          expect((await post(change, same, manager)).status).toBe(200);
+          for (const body of [{ quantity: 2 }, { quantity: 1, unit_price: -901 }]) {
+            await everyone(change, body);
+          }
+          expect(said(await post(`${edit}/confirm`, {}, manager))).toEqual([200, undefined]);
+
+          await begin();
+          expect((await post(change, { quantity: 0 }, manager)).status).toBe(200);
+          expect(said(await post(`${edit}/confirm`, {}, manager))).toEqual([200, undefined]);
+        });
+      });
+
+      it("fewer pieces of a website order with a coupon: nobody typed a price", async () => {
+        await promotion(600, { type: "fixed" });
+        const { result: deal } = await createPriceListsWorkflow(container).run({
+          input: {
+            price_lists_data: [
+              {
+                title: "Deal",
+                description: "Deal",
+                status: "active" as never,
+                prices: [{ variant_id: camera, currency_code: "bdt", amount: 1100 }],
+              },
+            ],
+          },
+        });
+        const {
+          order: { id },
+        } = await placeOrder(api as never, container, {
+          option: DELIVERY_DHAKA,
+          provider: "pp_system_default",
+          variantId: camera,
+          quantity: 3,
+        });
+        expect(await saved(id)).toMatchObject([{ quantity: 3, unit_price: 1100 }]);
+        await container.resolve(Modules.PRICING).deletePriceLists(deal.map((d) => d.id));
+        const edit = `/admin/order-edits/${id}`;
+        const [line] = await saved(id);
+        const change = `${edit}/items/item/${line!.id}`;
+        for (const body of [{ quantity: 2 }, { quantity: 1, unit_price: 1100 }]) {
+          await post("/admin/order-edits", { order_id: id }, manager);
+          expect(answer(await post(change, body, manager))).toEqual(SAVED);
+          expect(answer(await post(`${edit}/confirm`, {}, manager))).toEqual(SAVED);
+        }
+        // A price typed on it later counts from then on.
+        await post("/admin/order-edits", { order_id: id }, owner);
+        await post(change, { quantity: 1, unit_price: 1090 }, owner);
+        expect(answer(await post(`${edit}/confirm`, {}, manager))).toEqual(BELOW);
+      });
+
+      it("fewer pieces at a typed price with a fixed coupon: still looked at", async () => {
+        await promotion(600, { type: "fixed" });
+        const { id, edit, line } = await agreed(1100, 9);
+        expect(answer(await post(line, { quantity: 1, unit_price: 1100 }, manager))).toEqual(SAVED);
+        expect(answer(await post(`${edit}/confirm`, {}, manager))).toEqual(BELOW);
+        await api.delete(edit, { headers: owner });
+        await container
+          .resolve(Modules.ORDER)
+          .updateOrders(id, { is_draft_order: false, status: "pending" } as never);
+        await post("/admin/order-edits", { order_id: id }, owner);
+        const placed = `/admin/order-edits/${id}`;
+        const change = `${placed}/items/item/${line.split("/").pop()}`;
+        expect(answer(await post(change, { quantity: 1 }, manager))).toEqual(SAVED);
+        expect(answer(await post(`${placed}/confirm`, {}, manager))).toEqual(BELOW);
+      });
+
+      it("one taka of rounding is let through once, not at each of ten edits", async () => {
+        await promotion(76, { type: "fixed" });
+        const { edit, line, id } = await agreed(1000);
+        const promotions = container.resolve(Modules.PROMOTION);
+        const [found] = await promotions.listPromotions(
+          { code: ["OFF76"] },
+          { relations: ["application_method"] },
+        );
+        const paid = async () => {
+          const order = await container
+            .resolve(Modules.ORDER)
+            .retrieveOrder(id, { relations: ["items", "items.adjustments"] });
+          return order.items![0]!.adjustments!.map((a) => Number(a.amount));
+        };
+        expect(await paid()).toEqual([76]);
+        const results = [];
+        for (let n = 1; n <= 10; n++) {
+          await promotions.updatePromotions({
+            id: found!.id,
+            application_method: { id: found!.application_method!.id, value: 76 + n },
+          } as never);
+          await post(line, { quantity: 1, unit_price: 1000 }, manager);
+          results.push((await post(`${edit}/confirm`, {}, manager)).status);
+          if (results.at(-1) !== 200) await api.delete(edit, { headers: owner });
+          await post(edit, {}, owner);
+        }
+        expect(results).toEqual([200, ...Array(9).fill(409)]);
+        expect(await paid()).toEqual([77]);
+        // The Owner may go on; the line left alone is then no reason to stop.
+        await post(line, { quantity: 1, unit_price: 1000 }, owner);
+        const confirm = `${edit}/confirm`;
+        expect(answer(await post(confirm, { below_margin_reason: REASON }, owner))).toEqual(SAVED);
+        expect(await paid()).toEqual([86]);
+        await post(edit, {}, owner);
+        await post(`${edit}/items`, item(1500, 1, cable), manager);
+        expect(answer(await post(confirm, {}, manager))).toEqual(SAVED);
+      });
+
+      it("more pieces at an earlier price: the answer says how, and only then", async () => {
+        const { id, edit, line } = await agreed(900);
+        const more = { quantity: 2, unit_price: 900 };
+        const [low, hidden] = [await post(line, more, manager), await post(line, more, typist)];
+        expect(low.data.message).toBe(
+          `${orderBelowMarginMessage("Dome camera (DOME-CAMERA)")} ${MORE_PIECES}`,
+        );
+        expect(hidden.data.message).toBe(`${ORDER_NEEDS_COST_VIEW} ${MORE_PIECES}`);
+        const lower = await post(line, { quantity: 2, unit_price: 890 }, manager);
+        expect(lower.data.message).not.toContain(MORE_PIECES);
+        expect(answer(await post(`${edit}/items`, item(), typist))).toEqual(SAVED);
+        expect(answer(await post(`${edit}/confirm`, {}, typist))).toEqual(SAVED);
+        expect((await saved(id)).map((l) => l.unit_price).sort()).toEqual([1500, 900]);
+      });
+
+      it("a pending price set to 0: Confirm sees it, whoever typed it", async () => {
+        const { edit, id } = await draft();
+        await post(`${edit}/items`, item(1200), owner);
+        const shown = await api.get(`/admin/orders/${id}/preview`, { headers: owner, ...ok });
+        const action = shown.data.order.items[0].actions[0].id;
+        const free = { quantity: 1, unit_price: 0 };
+        expect((await post(`${edit}/items/${action}`, free, owner)).status).toBe(200);
+        expect(answer(await post(`${edit}/confirm`, {}, manager))).toEqual(BELOW);
+        expect(answer(await post(`${edit}/confirm`, {}, owner))).toEqual(BELOW);
+      });
+
+      it("a bulk price kept with fewer pieces counts as typed", async () => {
+        const { id, edit, line } = await agreed(undefined, 10);
+        expect(await saved(id)).toMatchObject([{ quantity: 10, unit_price: 900 }]);
+        for (const body of [{ quantity: 1 }, { quantity: 1, unit_price: 900 }]) {
+          expect(answer(await post(line, body, manager))).toEqual(BELOW);
+          expect(answer(await post(line, body, typist))).toEqual(HIDDEN);
+        }
+        expect(answer(await post(line, { quantity: 9, unit_price: 1000 }, manager))).toEqual(SAVED);
+        expect(answer(await post(line, { quantity: 1, unit_price: 900 }, owner))).toEqual(SAVED);
+        expect(answer(await post(`${edit}/confirm`, {}, manager))).toEqual(BELOW);
+        const done = await post(`${edit}/confirm`, { below_margin_reason: REASON }, owner);
+        expect(answer(done)).toEqual(SAVED);
+        expect(await entry(id, 2)).toMatchObject({
+          typed_prices: [{ quantity: 1, was: 900, now: 900 }],
+        });
+      });
+
+      it("items typed by hand are in the log, marked when a product has that name or SKU", async () => {
+        const { id, edit } = await draft();
+        const items = ["Installation", " dome CAMERA ", "Cable", "dome-camera", "100%_\\"].map(
+          (title) => ({ title, quantity: 2, unit_price: 50 }),
+        );
+        expect((await post(`${edit}/items`, { items }, manager)).status).toBe(200);
+        expect((await post(`${edit}/confirm`, {}, manager)).status).toBe(200);
+        const { typed_prices } = (await entry(id)) as { typed_prices: object[] };
+        expect(typed_prices).toHaveLength(5);
+        for (const [n, known] of [false, true, true, true, false].entries()) {
+          const title = items[n]!.title.trim();
+          expect(typed_prices).toContainEqual(
+            expect.objectContaining({ title, quantity: 2, now: 50, named_as_product: known }),
+          );
+        }
+
+        const one = await post(
+          "/admin/draft-orders",
+          made([{ title: "Box", sku: "DOME-CAMERA", quantity: 1, unit_price: "70" }]),
+          manager,
+        );
+        expect(one.status).toBe(200);
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        let after = "";
+        for (let i = 0; i < 100 && !after.includes("Box"); i++) {
+          const rows = await audit.listAuditEntries({ action: "draft-orders.create" });
+          after = JSON.stringify(rows.map((r) => r.after));
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        expect(after).toContain('"title":"Box"');
+        expect(after).toContain('"named_as_product":true');
       });
 
       it("claims and exchanges: an item for nothing stays possible", async () => {

@@ -8,6 +8,8 @@ import { assertSaneTiers } from "../../../lib/quantity-prices";
 import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-shop-price";
 import {
   belowMarginMessage,
+  BELOW_ZERO,
+  MORE_PIECES,
   NEEDS_COST_VIEW,
   ORDER_NEEDS_COST_VIEW,
   orderBelowMarginMessage,
@@ -49,7 +51,18 @@ describe("prices below the minimum margin (issue 2435)", () => {
     expect(errorText(err).bn).toContain("Dome camera (CAM-A), Bullet এবং আরও 4টি।");
   });
 
-  it.each([NEEDS_COST_VIEW, ORDER_NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE])(
+  it("adds what to do for more pieces, in both languages", () => {
+    const more = /আবার যোগ করুন।$/;
+    for (const message of [orderBelowMarginMessage("Dome"), ORDER_NEEDS_COST_VIEW]) {
+      expect(errorText(sent(message)).bn).not.toMatch(more);
+      const err = sent(`${message} ${MORE_PIECES}`);
+      expect(isMarginRefusal(err)).toBe(true);
+      expect(errorText(err).bn).toMatch(more);
+      expect(errorText(err).bn).toMatch(/^[\u0980-\u09ff]/);
+    }
+  });
+
+  it.each([BELOW_ZERO, NEEDS_COST_VIEW, ORDER_NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE])(
     "knows a refusal that the Owner's reason does not help: %s",
     (message) => {
       const err = sent(message);

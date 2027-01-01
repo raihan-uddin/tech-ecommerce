@@ -10,6 +10,14 @@ export const orderBelowMarginMessage = (names: string) =>
   `Not saved. Too low for: ${names}. Only the Owner can sell below cost plus your minimum margin, with a reason. Give a higher price, or ask the Owner.`;
 export const ORDER_NEEDS_COST_VIEW =
   "Not saved. Your role cannot see cost prices, so it cannot sell a product with a cost price for less than the shop's price. Ask the Owner or a manager.";
+/** After either of them, when more pieces were the cause. */
+export const MORE_PIECES = "For more pieces at today's price, add the product again as a new item.";
+
+/** An item or a delivery for less than 0 on a staff order or an order edit: for nobody. */
+export const BELOW_ZERO =
+  "Not saved: an amount can't be below 0. To give a discount, lower the product's price or use a coupon.";
+export const OTHER_CURRENCY = "Not saved: an order can only be in taka (BDT).";
+export const NOT_AN_AMOUNT = "Not saved: each price must be a number, such as 1500.";
 
 /** More than any real variant has in one place: each is compared with the others. */
 export const MAX_PRICES = 50;

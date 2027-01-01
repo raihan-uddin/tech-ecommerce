@@ -4,14 +4,16 @@
 /** A line below the limit, as `lib/order-price-guard.ts` on the server sends it. */
 export type LowLine = { name: string; quantity: number; price: number; lowest_price: number };
 
+/** Opens an edit of a staff order or of an order. */
+const BEGIN = /^\/admin\/(draft-orders\/[^/]+\/edit|order-edits)$/;
 const CONFIRM = /^\/admin\/(draft-orders\/[^/]+\/edit|order-edits\/[^/]+)\/confirm$/;
 
-function isConfirm(input: RequestInfo | URL, init?: RequestInit): boolean {
+function isPost(path: RegExp, input: RequestInfo | URL, init?: RequestInit): boolean {
   const request = typeof Request !== "undefined" && input instanceof Request ? input : null;
   const method = init?.method ?? request?.method ?? "GET";
   if (method.toUpperCase() !== "POST") return false;
   const url = new URL(request ? request.url : String(input), window.location.href);
-  return url.origin === window.location.origin && CONFIRM.test(url.pathname);
+  return url.origin === window.location.origin && path.test(url.pathname);
 }
 
 async function lowLines(answer: Response): Promise<LowLine[] | null> {
@@ -25,18 +27,22 @@ async function lowLines(answer: Response): Promise<LowLine[] | null> {
 
 /**
  * Watches Confirm while the page of an order is open. `ask` gets the lines that are too low and
- * returns the reason, or null when there is none: then the page gets the refusal with the text of
- * `wentBack`, since the server's own text is for other staff, and the edit stays open. With a reason the same call goes out once more with it. Returns the undo.
+ * returns the reason, or null when there is none. Then the page gets the refusal with the text of
+ * `wentBack`, since the server's own text is for other staff, and the edit stays open. With a
+ * reason the same call goes out once more with it. `fresh` is called after a save, and when another
+ * edit starts: an earlier reason is not for the next one. Returns the undo.
  */
 export function watchOrderPrices(
   ask: (lines: LowLine[]) => Promise<string | null>,
   wentBack: () => string,
+  fresh: () => void,
 ): () => void {
   const before = window.fetch;
   let active = true;
   const watched: typeof fetch = async (input, init) => {
     let answer = await before.call(window, input, init);
-    if (!active || !isConfirm(input, init)) return answer;
+    if (active && answer.ok && isPost(BEGIN, input, init)) fresh();
+    if (!active || !isPost(CONFIRM, input, init)) return answer;
     // Again when a price or a cost changed while the dialog was open.
     for (let lines = await lowLines(answer); lines; lines = await lowLines(answer)) {
       const reason = await ask(lines);
@@ -52,6 +58,7 @@ export function watchOrderPrices(
       const body = JSON.stringify({ below_margin_reason: reason });
       answer = await before.call(window, input, { ...init, headers, body });
     }
+    if (answer.ok) fresh();
     return answer;
   };
   window.fetch = watched;

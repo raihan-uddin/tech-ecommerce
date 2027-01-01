@@ -177,7 +177,12 @@ import {
   variantBatchMarginGuard,
   variantPriceMarginGuard,
 } from "../lib/price-margin-routes";
-import { newOrderPrices, orderPricesConfirm, orderPriceTyped } from "../lib/order-price-guard";
+import {
+  deliveryPriceTyped,
+  newOrderPrices,
+  orderPricesConfirm,
+  orderPriceTyped,
+} from "../lib/order-price-guard";
 import {
   campaignPromotionsWrite,
   campaignWrite,
@@ -2060,8 +2065,15 @@ export default defineMiddlewares({
       [
         [
           "/admin/order-edits/:id",
-          ["items", "items/item/:item_id", "items/:action_id", "shipping-method", "request"],
-          ["", "items/:action_id"],
+          [
+            "items",
+            "items/item/:item_id",
+            "items/:action_id",
+            "shipping-method",
+            "shipping-method/:action_id",
+            "request",
+          ],
+          ["", "items/:action_id", "shipping-method/:action_id"],
           orderInPath,
         ],
         [
@@ -2073,11 +2085,18 @@ export default defineMiddlewares({
             "promotions",
             "shipping-methods",
             "shipping-methods/method/:method_id",
+            "shipping-methods/:action_id",
             "request",
             "confirm",
           ],
           // Taking a coupon or the delivery off a draft adds a line to the change as well.
-          ["", "items/:action_id", "promotions", "shipping-methods/method/:method_id"],
+          [
+            "",
+            "items/:action_id",
+            "promotions",
+            "shipping-methods/method/:method_id",
+            "shipping-methods/:action_id",
+          ],
           orderInPath,
         ],
         [
@@ -2117,6 +2136,17 @@ export default defineMiddlewares({
         middlewares: [orderPriceTyped],
       })),
     ]),
+    ...[
+      "/admin/draft-orders/:id/edit/shipping-methods",
+      "/admin/draft-orders/:id/edit/shipping-methods/:action_id",
+      "/admin/draft-orders/:id/edit/shipping-methods/method/:method_id",
+      "/admin/order-edits/:id/shipping-method",
+      "/admin/order-edits/:id/shipping-method/:action_id",
+    ].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [deliveryPriceTyped],
+    })),
     {
       matcher: "/admin/draft-orders/:id/edit/confirm",
       methods: ["POST"],

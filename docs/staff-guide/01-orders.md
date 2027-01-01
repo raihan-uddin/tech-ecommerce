@@ -12,14 +12,14 @@ A cash on delivery (COD) order goes from **New** to **Packed**, **Shipped** and 
 
 Your role decides which buttons work. If a button is missing or refused, ask a colleague with the right role.
 
-| Job | Who can do it |
-|---|---|
-| Call the customer, write notes, cancel an unpaid order | Owner, Manager, Order manager, Sales / Showroom |
+| Job                                                     | Who can do it                                    |
+| ------------------------------------------------------- | ------------------------------------------------ |
+| Call the customer, write notes, cancel an unpaid order  | Owner, Manager, Order manager, Sales / Showroom  |
 | Pack, enter the courier, mark as delivered or picked up | Owner, Manager, Order manager, Warehouse / Stock |
-| Switch on **Ready for pickup at the showroom** | Owner, Manager, Order manager, Sales / Showroom |
-| Print invoices and parcel labels | Everyone who sees orders |
-| Record money (**Cash received**, **Payment received**) | Owner, Manager, Accounts |
-| Refund | Owner |
+| Switch on **Ready for pickup at the showroom**          | Owner, Manager, Order manager, Sales / Showroom  |
+| Print invoices and parcel labels                        | Everyone who sees orders                         |
+| Record money (**Cash received**, **Payment received**)  | Owner, Manager, Accounts                         |
+| Refund                                                  | Owner                                            |
 
 ## Never press "Capture payment" or "Mark as paid" too early
 
@@ -191,7 +191,7 @@ If your role cannot record payments, the box says so. Tell the Manager or Accoun
 
 ## Phone and showroom orders you make yourself
 
-Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom orders*.
+Where: **Orders → Draft Orders**. Your role needs _Create phone and showroom orders_.
 
 1. Create the draft: the customer, the products and the address. Add a **shipping option**: home delivery, or **Store pickup**. Only an order without products to deliver, such as an installation, can do without.
 2. In the box **How does the customer pay?** choose **Cash on delivery** (home delivery) or **Pay at showroom** (store pickup). It is saved at once, and you can change it until you convert the draft.
@@ -200,7 +200,7 @@ Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom o
 
 3. Look at the total. A promotion with **Automatic** also lowers these orders, even a price that you agreed by hand or a line that you typed yourself, such as an installation. Is the total not what you agreed? Do not convert the draft. Ask the Owner first. Look at the discount again after every change to the draft. If a promotion has reached its limit in the meantime, its discount is gone, and no message tells you.
 
-   **Did you agree on a lower price?** Type it under **Edit items**. What the customer pays per piece, after any discount, may not go below the cost price plus the minimum margin of your shop. Only the Owner can go lower: a window asks for the reason when the Owner saves. The reason goes to the activity log, so do not write cost prices there. If you cannot see cost prices, you cannot sell a product with a cost price for less than the shop's price, and you cannot add more pieces at such a low price: ask the Owner or a manager. A customer group's price, a bulk price and a deal count as the shop's price. The same rules count when you edit an order.
+   **Did you agree on a lower price?** Type it under **Edit items**. What the customer pays per piece, after any discount, may not go below the cost price plus the minimum margin of your shop. Only the Owner can go lower: a window asks for the reason when the Owner saves. The reason goes to the activity log, so do not write cost prices there. If you cannot see cost prices, you cannot sell a product with a cost price for less than the shop's price, and you cannot add more pieces at such a low price: ask the Owner or a manager. For more pieces at today's price, add the product again as a new item. An automatic promotion may have lowered this price: look at the discount. An amount below 0 is not saved, also not for an item that you type yourself or for the delivery: to give a discount, lower the product's price or use a coupon. A customer group's price, a bulk price and a deal count as the shop's price. The same rules count when you edit an order.
 
 4. Press **Convert to order**. Without a choice, or with one that does not fit the shipping option, the shop refuses and says what to change. No money is recorded now.
 

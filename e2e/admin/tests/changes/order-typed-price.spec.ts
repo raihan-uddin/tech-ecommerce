@@ -125,6 +125,25 @@ for (const [width, height] of [
     await page.waitForURL(`**/app/draft-orders/${id}`);
     await expect(dialog).toHaveCount(0);
     expect(await price(id)).toBe(3980);
+
+    // The next low price on this order asks for a reason of its own.
+    await page.evaluate((path) => {
+      history.pushState({}, "", path);
+      dispatchEvent(new PopStateEvent("popstate"));
+    }, `/app/draft-orders/${id}/items`);
+    await type(page, title, "3970");
+    await save.click();
+    await expect(reason).toHaveValue("");
+    await reason.fill(REASON);
+    await dialog.getByRole("button", { name: "Save with this reason" }).click();
+    await page.waitForURL(`**/app/draft-orders/${id}`);
+    await page.evaluate((path) => {
+      history.pushState({}, "", path);
+      dispatchEvent(new PopStateEvent("popstate"));
+    }, `/app/draft-orders/${id}/items`);
+    await type(page, title, "3960");
+    await save.click();
+    await expect(reason).toHaveValue("");
   });
 }
 

@@ -48,6 +48,7 @@ const OrderTypedPriceWidget = () => {
           setAsked(lines);
         }),
       () => text.current(WENT_BACK),
+      () => setReason(""),
     );
     return () => {
       undo();

@@ -1,6 +1,9 @@
 import {
+  BELOW_ZERO,
+  MORE_PIECES,
   NEEDS_COST_VIEW,
   ORDER_NEEDS_COST_VIEW,
+  OTHER_CURRENCY,
   PRICE_NOT_HERE,
   PRICE_TWICE,
   PHOTOS_BUSY_MESSAGE,
@@ -73,6 +76,10 @@ const FALLBACK = "Something went wrong. Try again.";
 export function errorMessage(err: unknown): string {
   return err instanceof Error && err.message ? err.message : FALLBACK;
 }
+
+const ORDER_NEEDS_COST_VIEW_BN =
+  "সেভ হয়নি। আপনার রোলে কেনা দাম দেখা যায় না, তাই কেনা দাম দেওয়া আছে এমন পণ্য দোকানের দামের চেয়ে কমে বিক্রি করা যায় না। মালিক বা ম্যানেজারকে বলুন।";
+const MORE_PIECES_BN = "আজকের দামে আরও পিস দিতে পণ্যটি নতুন আইটেম হিসেবে আবার যোগ করুন।";
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
@@ -332,8 +339,11 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/price-margin-text.ts (issue 2435)
   [NEEDS_COST_VIEW]:
     "সেভ হয়নি। আপনার রোলে কেনা দাম দেখা যায় না, তাই কেনা দাম দেওয়া আছে এমন পণ্যে নতুন বা আগের চেয়ে কম দাম দেওয়া যায় না। মালিক বা ম্যানেজারকে বলুন।",
-  [ORDER_NEEDS_COST_VIEW]:
-    "সেভ হয়নি। আপনার রোলে কেনা দাম দেখা যায় না, তাই কেনা দাম দেওয়া আছে এমন পণ্য দোকানের দামের চেয়ে কমে বিক্রি করা যায় না। মালিক বা ম্যানেজারকে বলুন।",
+  [ORDER_NEEDS_COST_VIEW]: ORDER_NEEDS_COST_VIEW_BN,
+  [`${ORDER_NEEDS_COST_VIEW} ${MORE_PIECES}`]: `${ORDER_NEEDS_COST_VIEW_BN} ${MORE_PIECES_BN}`,
+  [BELOW_ZERO]:
+    "সেভ হয়নি: টাকার অঙ্ক 0-এর নিচে হতে পারে না। ছাড় দিতে পণ্যের দাম কমান অথবা কুপন ব্যবহার করুন।",
+  [OTHER_CURRENCY]: "সেভ হয়নি: অর্ডার শুধু টাকায় (BDT) করা যায়।",
   [TOO_MANY_PRICES]:
     "কিছু সেভ হয়নি। একটি ভ্যারিয়েন্টের নিজের সর্বোচ্চ 50টি দাম থাকতে পারে, আর একটি প্রাইস লিস্টে তার সর্বোচ্চ 50টি দাম।",
   [PRICE_TWICE]: "কিছু সেভ হয়নি। এই দামগুলোর একটি একই সেভে দুইবার আছে। পেজটি আবার লোড করুন।",
@@ -408,7 +418,7 @@ const BELOW_MARGIN =
 export const isBelowMargin = (err: unknown) => BELOW_MARGIN.test(errorMessage(err));
 /** `orderBelowMarginMessage` in src/lib/price-margin-text.ts. */
 const ORDER_BELOW_MARGIN =
-  /^Not saved\. Too low for: (.+)\. Only the Owner can sell below cost plus your minimum margin, with a reason\. Give a higher price, or ask the Owner\.$/;
+  /^Not saved\. Too low for: (.+)\. Only the Owner can sell below cost plus your minimum margin, with a reason\. Give a higher price, or ask the Owner\.( For more pieces at today's price, add the product again as a new item\.)?$/;
 /** `specialPriceMessage` in src/lib/special-prices.ts (issue 2444). */
 const SPECIAL_PRICE =
   /^Not saved\. This save would remove a special price, for example for a customer group or from a certain quantity, of: (.+)\. Change the normal price in the box "Price" on the product's page: the special price stays\. To remove a special price, see "Change a price" in the staff guide or ask our support\.$/;
@@ -421,9 +431,10 @@ export const isMarginRefusal = (err: unknown) =>
   MARGIN_REFUSAL.test(errorMessage(err)) ||
   SPECIAL_PRICE.test(errorMessage(err)) ||
   ORDER_BELOW_MARGIN.test(errorMessage(err)) ||
+  errorMessage(err).startsWith(ORDER_NEEDS_COST_VIEW) ||
   [
+    BELOW_ZERO,
     NEEDS_COST_VIEW,
-    ORDER_NEEDS_COST_VIEW,
     RULED_PRICE,
     PRICE_TWICE,
     PROMOTION_BUSY_MESSAGE,
@@ -527,8 +538,8 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   ],
   [
     ORDER_BELOW_MARGIN,
-    (names) =>
-      `সেভ হয়নি। দাম খুব কম: ${namesBn(names)}। কেনা দাম ও ন্যূনতম মার্জিনের নিচে শুধু মালিক বিক্রি করতে পারেন, কারণ লিখে। বেশি দাম দিন, অথবা মালিককে বলুন।`,
+    (names, more) =>
+      `সেভ হয়নি। দাম খুব কম: ${namesBn(names)}। কেনা দাম ও ন্যূনতম মার্জিনের নিচে শুধু মালিক বিক্রি করতে পারেন, কারণ লিখে। বেশি দাম দিন, অথবা মালিককে বলুন।${more ? ` ${MORE_PIECES_BN}` : ""}`,
   ],
   [
     SPECIAL_PRICE,
