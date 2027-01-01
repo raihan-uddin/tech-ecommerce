@@ -222,6 +222,12 @@ medusaIntegrationTestRunner({
         expect(titles(await get("?q=recorder&tab=noindex"))).toEqual(["Delta recorder"]);
         expect(titles(await get("?q=sku-b"))).toEqual(["Bravo camera"]);
 
+        // One product by its id (issue 2370), with the same flags.
+        const [delta] = (await get("?q=delta")).data.products;
+        const one = await get(`?id=${delta.id}&limit=1`);
+        expect([one.data.count, one.data.products]).toEqual([1, [delta]]);
+        expect((await get("?id=prod_none")).data.count).toBe(0);
+
         const page = await get("?limit=2&offset=2");
         expect(titles(page)).toEqual(["Charlie recorder", "Delta recorder"]);
         expect(page.data.count).toBe(4);
@@ -390,6 +396,14 @@ medusaIntegrationTestRunner({
         const branded = await get(`?brand=${brand.id}`);
         expect(titles(branded)).toEqual(["Alpha camera"]);
         expect(branded.data.counts.all).toBe(1);
+        // The row names its brand (issue 2339), and a renamed brand shows at once.
+        expect(branded.data.products[0]).toMatchObject({
+          brand_id: brand.id,
+          brand_name: "Overview brand",
+        });
+        await post(`/admin/brands/${brand.id}`, { name: "Renamed brand" });
+        expect((await get(`?brand=${brand.id}`)).data.products[0].brand_name).toBe("Renamed brand");
+        expect((await get(`?q=SKU-C`)).data.products[0].brand_name).toBeNull();
         expect((await get(`?brand=${encodeURIComponent("x'y")}`)).status).toBe(400);
 
         // The brand link is in the cache fingerprint: taking the brand off shows at once.

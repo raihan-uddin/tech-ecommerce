@@ -23,6 +23,7 @@ const ID: Record<string, RegExp> = {
   price_list: new RegExp(`^plist_${ULID}$`),
   promotion: new RegExp(`^promo_${ULID}$`),
   campaign: new RegExp(`^procamp_${ULID}$`),
+  brand: new RegExp(`^brand_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
@@ -38,6 +39,8 @@ type Route = {
   methods: Method[];
   path: string;
   multipart?: true;
+  /** The API answers a file of this type, passed on as it came (forwardFile), not JSON. */
+  file?: "application/pdf";
   /** A JSON body this route may send; anything else is refused before the API is asked. */
   body?: (json: unknown) => boolean;
 };
@@ -72,6 +75,8 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/products-overview" },
   // POST: a brand or category added from a New product picker (issue 2360): `catalogue.edit`.
   { methods: ["GET", "POST"], path: "/admin/brands" },
+  // The name of the brand a list is filtered by (issue 2339): `catalogue.view`.
+  { methods: ["GET"], path: "/admin/brands/:brand" },
   { methods: ["GET", "POST"], path: "/admin/product-categories" },
   // The list's bulk bar (issue 2360): publish or make draft. The route table checks each product
   // with productBatch, so prices and stock settings in the body still need their own rights.
@@ -118,6 +123,8 @@ export const ALLOWED: readonly Route[] = [
   // the API with the staff member and time, `orders.edit`, audited (order.cod_call, order.note).
   { methods: ["POST"], path: "/admin/orders/:order/cod-call" },
   { methods: ["POST"], path: "/admin/orders/:order/notes" },
+  // The order's invoice (issue 2406): a PDF, `orders.view`. The only path with a dot.
+  { methods: ["GET"], path: "/admin/orders/:order/invoice.pdf", file: "application/pdf" },
   // Customers (issue 422): the list, one customer with its figures, orders, quotations and the
   // audit entries about it. Read only: changes are made in the old admin for now.
   { methods: ["GET"], path: "/admin/customers" },
@@ -143,8 +150,12 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET", "POST"], path: "/admin/campaigns/:campaign" },
 ];
 
-/** Plain segments only: no dots, no percent-encoding, no empty segment, no trailing slash. */
-const PLAIN_PATH = /^(?:\/[A-Za-z0-9_-]{1,120}){2,8}$/;
+/**
+ * Plain segments only: no dots, no percent-encoding, no empty segment, no trailing slash. The
+ * one exception is a final `.pdf`, which still has to match a route's literal segment
+ * (`invoice.pdf`).
+ */
+const PLAIN_PATH = /^(?:\/[A-Za-z0-9_-]{1,120}){2,8}(?:\.pdf)?$/;
 
 /** The allowed route for `method path`, or null. `path` is the raw path, as the browser sent it. */
 export function allowedRoute(method: string, path: string): Route | null {
@@ -247,13 +258,7 @@ export async function forward(
   body: ArrayBuffer | null,
   ip: string | undefined,
 ): Promise<Forwarded> {
-  const headers = new Headers({
-    accept: "application/json",
-    authorization: `Bearer ${token}`,
-    // As for sign-in: the API is asked over http inside the installation (medusa-auth.ts).
-    "x-forwarded-proto": "https",
-  });
-  if (ip) headers.set("x-forwarded-for", ip);
+  const headers = apiHeaders(token, ip, "application/json");
   if (body && req.contentType) headers.set("content-type", req.contentType);
   let res: Response;
   try {
@@ -267,6 +272,21 @@ export async function forward(
   } catch {
     return UNAVAILABLE;
   }
+  return readJson(res);
+}
+
+function apiHeaders(token: string, ip: string | undefined, accept: string): Headers {
+  const headers = new Headers({
+    accept,
+    authorization: `Bearer ${token}`,
+    // As for sign-in: the API is asked over http inside the installation (medusa-auth.ts).
+    "x-forwarded-proto": "https",
+  });
+  if (ip) headers.set("x-forwarded-for", ip);
+  return headers;
+}
+
+async function readJson(res: Response): Promise<Forwarded> {
   const text = await res.text().catch(() => null);
   // The API never redirects; a redirect or a body that breaks off is not an answer.
   if (text === null || (res.status >= 300 && res.status < 400)) return UNAVAILABLE;
@@ -277,4 +297,48 @@ export async function forward(
     // An HTML page from a proxy in between (502, 504) is not the API's answer either.
     return res.status >= 400 && res.status < 500 ? { status: res.status, body: null } : UNAVAILABLE;
   }
+}
+
+/** Far above an invoice of many pages; a bigger answer is not passed on. */
+export const FILE_LIMIT = 10_000_000;
+
+export type ForwardedFile = { status: 200; bytes: ArrayBuffer; type: string; name: string };
+
+/**
+ * A file route (issue 2406): a GET asked as forward() asks, with the file's type in Accept. A 200
+ * of that type within FILE_LIMIT comes back as its bytes and a safe file name; any other answer is
+ * read as forward() reads it (a status and its JSON, or 503).
+ */
+export async function forwardFile(
+  fetchImpl: FetchLike,
+  origin: string,
+  token: string,
+  req: Pick<PassRequest, "path" | "search">,
+  type: string,
+  ip: string | undefined,
+): Promise<ForwardedFile | Forwarded> {
+  let res: Response;
+  try {
+    res = await fetchImpl(`${origin}${req.path}${req.search}`, {
+      method: "GET",
+      headers: apiHeaders(token, ip, type),
+      redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    return UNAVAILABLE;
+  }
+  const got = res.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (res.status !== 200) return readJson(res);
+  if (got !== type || Number(res.headers.get("content-length") ?? 0) > FILE_LIMIT) {
+    return UNAVAILABLE;
+  }
+  const bytes = await res.arrayBuffer().catch(() => null);
+  if (!bytes || bytes.byteLength > FILE_LIMIT) return UNAVAILABLE;
+  return { status: 200, bytes, type, name: fileName(res.headers.get("content-disposition")) };
+}
+
+/** `invoice-1042.pdf` from the API's Content-Disposition, or `file.pdf`. */
+export function fileName(disposition: string | null): string {
+  return /filename="([A-Za-z0-9_-]{1,80}\.pdf)"/.exec(disposition ?? "")?.[1] ?? "file.pdf";
 }

@@ -2,6 +2,8 @@
 
 [এই পেজটি বাংলায় পড়ুন](bn/03-products.md)
 
+Do you take part in the trial of the new admin? [Chapter 13](13-new-admin.md) shows how to find, add and change products and prices there. This page is about the old admin.
+
 Where: **Products**. Open a product to see its page with several cards (boxes). Each of our cards has its own save button. Save one card before you go on to the next.
 
 Who can do what:
@@ -51,7 +53,7 @@ Roles that may see prices but not change them see the box without the field and 
 The box **Price** shows the card price and whether call for price is on. To change them, press **Change card price or call for price** in the box: it opens the variant. Its card **Price info** has:
 
 - **Card price**: only if paying by card costs more. Empty = no separate card price. It must lie between the price and 1.5 × the price; when a new price no longer fits it, the box **Price** asks for the new card price and saves both together.
-- **Call for price**: hides the price and the cart button, and customers call you. **Switching it on deletes all prices of the variant, also special prices, for example for a customer group.** To sell normally again, switch it off, save, and type the price again in the box **Price** on the product page.
+- **Call for price**: hides the price and the cart button, and customers call you. **Switching it on deletes all prices of the variant, also special prices, for example for a customer group.** Is there a card price? Empty **Card price** first, or it is not saved. To sell normally again, switch it off, save, and type the price again in the box **Price** on the product page.
 - **Cost price** and the margin: only roles that may see the cost price see this part.
 
 ## Change the name, description and photos
@@ -134,7 +136,7 @@ Many new products at once? Use the stock count sheet ([chapter 2](02-stock.md)).
 
 ### Start counting a product that was not counted
 
-**Pack its open orders first.** For orders placed while a product was not counted, no units are held, and they cannot be packed once it is counted. Then open the variant, press **Edit**, switch on **Manage inventory** and press **Save**. Was it counted before? Its last numbers come back: count the shelf and correct them.
+**Pack its open orders first.** For orders placed while a product was not counted, no units are held, and they cannot be packed once it is counted. Until they are packed or cancelled, the shop refuses to switch counting on and names those orders. Then open the variant, press **Edit**, switch on **Manage inventory** and press **Save**. Was it counted before? Its last numbers come back: count the shelf and correct them.
 
 Is it counted already, and does packing such an order fail with "No stock reservation found"? Do this (Owner, Manager):
 

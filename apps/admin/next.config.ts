@@ -10,7 +10,7 @@ import { securityHeaders } from "./src/lib/security-headers.ts";
 const install = loadInstall();
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@technova/ui"],
+  transpilePackages: ["@technova/ui", "@technova/permissions"],
   poweredByHeader: false,
   output: "standalone",
   outputFileTracingRoot: fileURLToPath(new URL("../../", import.meta.url)),

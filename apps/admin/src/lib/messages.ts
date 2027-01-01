@@ -60,6 +60,32 @@ export function knownError(value: unknown): string {
   return SIGN_IN_ERRORS.unavailable;
 }
 
+/** "Needs work": the products list's chips (issue 2367) and the product's own (issue 2370). */
+const NEEDS_WORK = {
+  label: "Needs work",
+  countsHelp: "Counts cover the search and filters, not the tab.",
+  chips: {
+    no_price: "No price",
+    no_category: "No category",
+    needs_photo: "Needs photo",
+    missing_content: "Missing content",
+    needs_check: "Needs check",
+    possible_duplicates: "Possible duplicates",
+    noindex: "Hidden from Google",
+    distributor_copy: "Distributor text",
+  },
+  help: {
+    no_price: "Customers cannot buy it: no price and not call for price.",
+    no_category: "In no category: shoppers find it only by search.",
+    needs_photo: "No photo yet, or marked as needing a better one.",
+    missing_content: "It has no description yet.",
+    needs_check: "Someone asked for its data to be checked.",
+    possible_duplicates: "Another product has the same model code or name.",
+    noindex: "Marked so that Google does not show it.",
+    distributor_copy: "Its text is the distributor's, not the shop's own.",
+  },
+} as const;
+
 /** The product screen (issue 2313). */
 export const PRODUCT = {
   pageTitle: "Product",
@@ -99,6 +125,19 @@ export const PRODUCT = {
     handleRefused:
       "This address cannot be used. Use small letters, numbers and dashes (for example dome-camera-4mp), one that no other product has.",
     handleChanged: (old: string) => `The old address /${old} will lead to the new one.`,
+  },
+  // What the product still needs, in the meta line (issue 2370), in the words of the list's chips.
+  work: {
+    loading: "Checking what needs work",
+    nothing: "Nothing to fix",
+    unknown: "Could not check what needs work.",
+    retry: "Retry",
+    inOldAdmin: " (opens in the old admin, in a new tab)",
+    items: { ...NEEDS_WORK.chips, stock_not_counted: "Stock not counted" },
+    help: {
+      ...NEEDS_WORK.help,
+      stock_not_counted: "The shop does not count its stock, so it never shows as sold out.",
+    },
   },
   status: {
     title: "Status",
@@ -688,6 +727,9 @@ export const PRODUCTS = {
     searchHelp: "Name, SKU or web address",
     brand: "Brand",
     brandPlaceholder: "All brands",
+    // Issue 2339: the brands are searched on the server, a page at a time.
+    brandMore: "Only the first brands are shown: type to find the others.",
+    brandLoadError: "The brands could not be read. Try again in a moment.",
     category: "Category",
     categoryAll: "All categories",
     subcats: "Include sub-categories",
@@ -721,30 +763,7 @@ export const PRODUCTS = {
     notCounted: "Not counted",
     notSold: (name: string, units: string) => `${name} ${units} (not for sale)`,
   },
-  needs: {
-    label: "Needs work",
-    countsHelp: "Counts cover the search and filters, not the tab.",
-    chips: {
-      no_price: "No price",
-      no_category: "No category",
-      needs_photo: "Needs photo",
-      missing_content: "Missing content",
-      needs_check: "Needs check",
-      possible_duplicates: "Possible duplicates",
-      noindex: "Hidden from Google",
-      distributor_copy: "Distributor text",
-    },
-    help: {
-      no_price: "Customers cannot buy it: no price and not call for price.",
-      no_category: "In no category: shoppers find it only by search.",
-      needs_photo: "No photo yet, or marked as needing a better one.",
-      missing_content: "It has no description yet.",
-      needs_check: "Someone asked for its data to be checked.",
-      possible_duplicates: "Another product has the same model code or name.",
-      noindex: "Marked so that Google does not show it.",
-      distributor_copy: "Its text is the distributor's, not the shop's own.",
-    },
-  },
+  needs: NEEDS_WORK,
   content: { unique: "Unique", distributor_copy: "Distributor copy", missing: "No text" },
   // Publishing only; the stock state is its own pill in the Stock column (issue 2400).
   status: {
@@ -973,7 +992,7 @@ export const SHELL = {
   newTab: " (opens in a new tab)",
   palette: {
     /** The top bar's search (149:2486). */
-    trigger: "Ask or jump anywhere",
+    trigger: "Search products or pages",
     shortcutMac: "⌘K",
     shortcutOther: "Ctrl K",
     title: "Jump to a page or product",
@@ -1109,7 +1128,12 @@ export const HOME = {
     days: (n: number) => `${n} ${n === 1 ? "day" : "days"} ago`,
   },
   unavailable: "Could not load these numbers. Refresh to try again.",
-  access: { title: "Your access", role: "Role", permissions: "Permissions" },
+  access: {
+    title: "Your access",
+    role: "Role",
+    // Issue 2400: what the role may do in plain words, not a count of permissions.
+    rights: "What you can do",
+  },
 } as const;
 
 /** Texts of the shared components in components/ui (issue 2360). */
@@ -1127,6 +1151,7 @@ export const UI = {
     suggested: "Suggested",
     all: "All",
     create: (query: string) => `Create “${query}”`,
+    searching: "Searching…",
     more: (shown: number) => `Showing the first ${shown}. Type to narrow.`,
     selected: (n: number) => (n === 1 ? "1 chosen" : `${n} chosen`),
   },
@@ -1637,6 +1662,8 @@ export const PROMOTIONS = {
     failed: "The campaign could not be saved. Nothing in it was lost; try again.",
     belowMargin:
       "Not saved: it would sell products below cost plus the minimum margin. Only the Owner can do that, with a reason: under “Include the products below the margin”.",
+    partlyBelowMargin:
+      "Only part of the change was saved, and the campaign is not switched on: it would sell products below cost plus the minimum margin. Only the Owner can do that, with a reason: under “Include the products below the margin”.",
     partly:
       "Only part of the change was saved. Nothing was switched on that you did not confirm. Save again to finish.",
     needPreview: "Wait for the preview: saving needs the prices worked out for what you chose.",
@@ -1649,6 +1676,12 @@ export const PROMOTIONS = {
     readAgain: "Read it again",
     stale:
       "Someone changed this campaign after you opened it. Nothing was saved. Load it again, then make your change.",
+    // Someone else changed it while this page's save was writing (issue 2429).
+    staleDuring: (off: boolean) =>
+      `Someone changed this campaign while your save ran, so the rest of your change was not saved. Part of it may be saved already${off ? ", and the campaign is switched off now" : ""}. Load it again, then make your change.`,
+    // This page's prices were sent, and not confirmed: what is there may be theirs, or its own.
+    staleUnsure: (off: boolean) =>
+      `We could not confirm your save, and this campaign's prices are not the ones you started from. Your new prices may be saved already, or someone else changed them${off ? ". The campaign is switched off now" : ""}. Load it again and check the prices before you save.`,
     loadAgain: "Load it again",
     savedCapCheck:
       "Saved, but the sold-out check could not run, so a sold-out product may be on sale at the deal price. The check runs again with the next order; check the flash deal on the Promotions page.",
@@ -1713,6 +1746,10 @@ export const PROMOTIONS = {
       order: "The end must be after the start.",
     },
     taken: "This code is taken. Choose another one.",
+    stale:
+      "Someone changed this coupon after you opened it. Nothing was saved. Load it again, then make your change.",
+    stalePartly:
+      "Someone changed this coupon after you opened it. Your change may be saved already, in part or in full. Load it again, check everything, then finish your change.",
     belowMargin:
       "Not switched on: this coupon would sell products below cost plus your minimum margin. It was saved as it was. Make the discount smaller or the minimum order higher, or switch it on anyway with a reason.",
     anyway: "Switch on anyway",
@@ -1756,6 +1793,8 @@ export const ACTIVITY = {
     "products.create": "Added the product",
     "products.update": "Changed the product",
     "products.delete": "Deleted the product",
+    "products.import": "In an imported file",
+    "products.imports": "In an imported file",
     "product.attributes.update": "Changed specifications",
     "product.content.update": "Changed product texts",
     "product.seo.update": "Changed search texts (SEO)",
@@ -1969,13 +2008,24 @@ export const ORDERS = {
       other:
         "Not saved. What you typed is kept: try again, and if it keeps happening, tell our support.",
     },
+    // The order's invoice (issue 2406): a PDF in a new tab, from the shop's business details.
+    invoice: "Print the invoice",
+    invoiceBn: "Invoice in বাংলা",
+    invoiceHelp: "Opens the invoice as a PDF in a new tab. Print it from there.",
     act: {
       pack: "Pack",
       booking: "Book the courier",
-      invoice: "Print the invoice",
       returns: "Returns and refunds",
     },
   },
+} as const;
+
+/** The invoice's tab when there is no PDF to show (issue 2406): one plain sentence. */
+export const FILE_FAILED = {
+  forbidden: "Your role does not allow this.",
+  notFound: "This order was not found, so there is no invoice. Close this tab.",
+  other: "The invoice could not be made just now. Close this tab and try again.",
+  refused: "Open the invoice again from the order.",
 } as const;
 
 // --- Product screen: quantity prices (issue 2366) ---
@@ -2026,6 +2076,27 @@ export const QUANTITY_PRICES = {
   staleBody: "The price of one piece and the rows may be old. What you typed stays. Try again.",
   retry: "Retry",
   readOnly: "Your role can see quantity prices but not change them.",
+  lists: {
+    offTitle: "Customers do not pay these prices",
+    off: (title: string) =>
+      `The price list of this card, “${title}”, is switched off. To switch it on, open it in the old admin under Price Lists and set its status to Active. Not sure? Ask the Owner or our support.`,
+    ended: (title: string, when: string) =>
+      `The price list of this card, “${title}”, ended on ${when}. To use the prices again, open it in the old admin under Price Lists and change its end date. Not sure? Ask the Owner or our support.`,
+    offEnded: (title: string, when: string) =>
+      `The price list of this card, “${title}”, is switched off, and it ended on ${when}. To use the prices again, open it in the old admin under Price Lists, set its status to Active and change its end date. Not sure? Ask the Owner or our support.`,
+    own: (title: string, terms: string) =>
+      `The prices in this card are in the price list “${title}”: ${terms}.`,
+    other: (title: string, terms: string) =>
+      `Another quantity price list has prices for this variant too: “${title}” (${terms}). They are not in this card. To see or change them, open that list in the old admin under Price Lists.`,
+    everyone: "for every customer",
+    some: "only for some customers or one region",
+    groups: (names: readonly string[]) =>
+      `only for the customer group${names.length > 1 ? "s" : ""} ${names.join(", ")}`,
+    from: (when: string) => `from ${when}`,
+    until: (when: string) => `until ${when}`,
+    fromUntil: (from: string, until: string) => `from ${from} until ${until}`,
+    noEnd: "no end date",
+  },
   restricted:
     "At least one of these prices is for one customer group or one region only, so they cannot be changed here. To keep that price, or if you are not sure which one it is, remove nothing and ask the Owner or our support. To remove it, in the old admin: open “Bulk pricing” under Price Lists and press “Edit prices” in the Products box. Press the small icon in the price cell of the variant, remove the row with its X and press “Save”, then save the page too. After that you can change the prices here again. Prices in this card are for every customer: do not type the price of one group here.",
 } as const;
@@ -2066,4 +2137,55 @@ export const EMAIL_RECOVERY = {
     invalid: "Check the email address and both checks.",
     unavailable: "The link was not sent. Try again later. If it happens again, tell the developer.",
   },
+} as const;
+
+/** Apps & integrations (issue 576, B07 149:2674): read only; set up in the old admin. */
+export const APPS = {
+  title: "Apps & integrations",
+  meta: (available: number, on: number) =>
+    `What the shop is connected to · ${available} listed · ${on} on`,
+  note: "Keys are added and changed in the old admin. This page shows only whether something is set up, never a key.",
+  all: "All",
+  filter: "Show",
+  categories: {
+    payments: "Payments",
+    couriers: "Couriers",
+    messaging: "Messaging",
+    marketing: "Marketing",
+    analytics: "Analytics & SEO",
+    security: "Security",
+  },
+  states: {
+    connected: "Connected",
+    untested: "Set up, not tested yet",
+    attention: "Needs a look",
+    off: "Not set up",
+  },
+  tested: (day: string) => `Last test ${day}`,
+  where: {
+    "/settings/business": "Set up in the old admin: Settings → Business & legal → Integrations",
+    "/seo": "Set up in the old admin: SEO",
+  },
+  open: (name: string) => `Open ${name} in the old admin`,
+  indexnow: "IndexNow",
+  feeds: "Product feeds (Google, Meta)",
+  lines: {
+    email: "Order and account emails",
+    search_console: "Search queries and indexing",
+    bing_webmaster: "Bing search data",
+    cloudflare_access: "Staff sign-in to the admin",
+    ga4: "Visits and sales, with Consent Mode",
+    meta: "Pixel and Conversions API",
+    pathao: "Book, track, COD settlement",
+    steadfast: "Book, track, COD settlement",
+    redx: "Book, track, COD settlement",
+    ecourier: "Book, track, COD settlement",
+    indexnow: "Tells search engines about new and changed pages",
+    feeds: "Product listings for Merchant Center and Meta",
+  } as Record<string, string>,
+  empty: {
+    title: "Nothing to show for your role",
+    description: "Your role cannot see the shop's integrations. Ask the Owner if you need them.",
+  },
+  noneHere: "No apps in this group.",
 } as const;

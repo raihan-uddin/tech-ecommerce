@@ -93,6 +93,7 @@ export type PriceList = {
   starts_at?: string | null;
   ends_at?: string | null;
   updated_at?: string | null;
+  created_at?: string | null;
   rules_count?: number | null;
   /** Medusa's answer: `{"customer.groups.id": [...]}` for a customer group's list. */
   rules?: Record<string, unknown> | null;
@@ -571,8 +572,63 @@ export function draftOfCoupon(p: Promotion): CouponDraft {
   };
 }
 
-/** A campaign identifier for the coupon's dates: the code, lower case ("eid10"). */
-export const campaignIdentifier = (code: string) => code.trim().toLowerCase();
+/** The minimum-order rules as this screen does not show them: how they compare, and with how much. */
+const minimumShape = (p: Promotion) =>
+  (p.rules ?? [])
+    .filter((r) => r.attribute === MIN_SPEND_ATTRIBUTE)
+    .map((r) => `${r.operator}:${(r.values ?? []).length}`)
+    .sort()
+    .join();
+/** As a save of this screen leaves them (`minimumBatch`). */
+const savedShape = (d: CouponDraft) => (d.minimum.trim() ? "gte:1" : "");
+
+/** What the form edits, as the server answers it once saved ("010" comes back as "10"). */
+const asSaved = (d: CouponDraft): CouponDraft => ({
+  ...d,
+  code: d.code.trim(),
+  value: String(Number(d.value)),
+  minimum: d.minimum.trim() ? String(Number(d.minimum)) : "",
+});
+
+/**
+ * Whether someone else changed the coupon since this page read it (issue 2449): something this
+ * screen edits, its campaign, or conditions it does not show, is neither as it was nor as a save
+ * of this page (`sent`, the forms it sent so far) left it. Not `updated_at`: this page's own save,
+ * stopped part way, moves that too.
+ */
+export function couponChangedElsewhere(
+  before: Promotion,
+  after: Promotion,
+  sent: readonly CouponDraft[],
+): boolean {
+  if (isSimpleCoupon(before) !== isSimpleCoupon(after)) return true;
+  const campaign = after.campaign?.id ?? null;
+  if (campaign !== (before.campaign?.id ?? null)) {
+    // A save of this page makes a campaign for the dates of a coupon without one.
+    const own = before.campaign ? false : sent.some((d) => d.starts || d.ends);
+    if (!own) return true;
+  }
+  const shape = minimumShape(after);
+  if (shape !== minimumShape(before) && !sent.some((d) => savedShape(d) === shape)) return true;
+  const was = draftOfCoupon(before);
+  const now = draftOfCoupon(after);
+  const mine = sent.map(asSaved);
+  return (Object.keys(now) as (keyof CouponDraft)[]).some(
+    (k) => now[k] !== was[k] && !mine.some((d) => d[k] === now[k]),
+  );
+}
+
+/**
+ * An identifier for the campaign of a coupon's dates: the code and a few random letters
+ * ("eid10-k3x9q2"). Medusa takes each one once, also after the coupon is deleted or when a save
+ * stopped before the campaign was linked. Staff see the campaign's name, which is the code.
+ */
+export const campaignIdentifier = (code: string) =>
+  `${code.trim().toLowerCase()}-${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`;
+
+/** Whether a 400 of Medusa says that the coupon's code is taken, not anything else. */
+export const isCodeTaken = (detail: string | null) =>
+  /^Promotion with code\b.*already exists/i.test(detail ?? "");
 
 /**
  * POST /admin/promotions for a new coupon. No usage limit (chapter 6, "not yet"): the body never

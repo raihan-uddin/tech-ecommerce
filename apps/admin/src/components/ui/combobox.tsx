@@ -41,12 +41,21 @@ type Base = {
   suggested?: readonly string[];
   /** Offers "Create ‘query’" when nothing is exactly that; called with the typed text. */
   onCreate?: (query: string) => void;
+  /** A name `onCreate` could not add: it stays in the box, to try again, until something is typed. */
+  notAdded?: string | null;
   /** Shown when nothing matches, e.g. "No brand matches. Check the spelling or create it." */
   noMatch?: string;
   /** Most options drawn at once. Default 50. */
   limit?: number;
   /** Told what is typed, for a list searched on the server (brands): `options` then follow. */
   onQuery?: (query: string) => void;
+  /** With `onQuery`: said at the foot of the open list when the server holds more than it sent. */
+  more?: string;
+  /**
+   * With `onQuery`: the answer for what is typed is not in yet. "Searching…" is said instead of
+   * "Nothing matches", and "Create …" waits for the answer (it may hold that very name).
+   */
+  loading?: boolean;
 };
 
 export type ComboboxProps = Base &
@@ -76,6 +85,7 @@ export function Combobox(props: ComboboxProps) {
     recentKey,
     suggested,
     onCreate,
+    notAdded,
     limit = 50,
     onQuery,
   } = props;
@@ -83,7 +93,8 @@ export function Combobox(props: ComboboxProps) {
   const listId = `${id}-list`;
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState<string | null>(null);
+  const [written, setQuery] = useState<string | null>(null);
+  const query = written ?? notAdded ?? null;
   const [active, setActive] = useState(-1);
   const [recent, remember] = useRecent(recentKey ?? "", 5);
   const chosen = props.multiple ? props.value : props.value ? [props.value] : [];
@@ -124,10 +135,12 @@ export function Combobox(props: ComboboxProps) {
       const exact = options.some(
         (o) => o.label.trim().toLowerCase() === typed || o.name?.trim().toLowerCase() === typed,
       );
-      if (onCreate && !exact) out.push({ kind: "create", query: q.trim(), group: "" });
+      if (onCreate && !exact && !props.loading) {
+        out.push({ kind: "create", query: q.trim(), group: "" });
+      }
     }
     return { rows: out, capped };
-  }, [q, options, byValue, recent, recentKey, suggested, onCreate, limit]);
+  }, [q, options, byValue, recent, recentKey, suggested, onCreate, limit, props.loading]);
 
   useEffect(() => {
     if (active < 0) return;
@@ -191,11 +204,16 @@ export function Combobox(props: ComboboxProps) {
   }
 
   const empty = open && rows.length === 0;
-  const note = empty
-    ? (props.noMatch ?? UI.combobox.noMatch)
-    : open && capped
-      ? UI.combobox.more(limit)
-      : "";
+  const note =
+    open && props.loading && q.trim()
+      ? UI.combobox.searching
+      : empty
+        ? (props.noMatch ?? UI.combobox.noMatch)
+        : open && capped
+          ? UI.combobox.more(limit)
+          : open && props.more
+            ? props.more
+            : "";
   const selectedLabel =
     !props.multiple && props.value ? (byValue.get(props.value)?.label ?? "") : "";
   const describedBy =

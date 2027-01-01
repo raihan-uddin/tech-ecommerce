@@ -195,7 +195,16 @@ test("no category: choose one first", async ({ page }) => {
   await expect(specs(page).getByRole("button", { name: "Save" })).toHaveCount(0);
 });
 
+test("door fields: no link on a product that is not a door product (issue 2400)", async ({
+  page,
+}) => {
+  await open(page, owner);
+  await expect(specs(page).getByRole("textbox", { name: "Housing" })).toBeVisible();
+  await expect(specs(page).getByRole("link", { name: /^Door fields/ })).toHaveCount(0);
+});
+
 test("door fields: a link to the old admin for a role that may edit them", async ({ page }) => {
+  await fakePost("/fake/door-category");
   await open(page, owner);
   const link = specs(page).getByRole("link", { name: /^Door fields: open in the old admin/ });
   await expect(link).toHaveAttribute(

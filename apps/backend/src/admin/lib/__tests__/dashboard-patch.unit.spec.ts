@@ -163,3 +163,35 @@ describe('"Send notification" shows only where an email goes out (issue 2089)', 
     expect(all.filter(Boolean)).toHaveLength(5);
   });
 });
+
+describe("a .before widget stays at the top of its section (issue 2331)", () => {
+  // Found by content, not by chunk name: a Medusa upgrade renames the chunks.
+  const having = (text: string) => files.filter((f) => read(f).includes(text));
+
+  it("every copy of the layout composer places widgets with placeWidgetEntry", () => {
+    const composers = having("Object.entries(naturalWidgets)");
+    expect(composers).toEqual(expect.arrayContaining(["app.js", "components.js"]));
+    expect(composers.filter((f) => f.endsWith(".mjs"))).toHaveLength(1); // chunk-JCUTJ2WQ.mjs in 2.25.5
+    for (const file of composers) {
+      const code = read(file);
+      expect(code.match(/function placeWidgetEntry\(entries, placement, entry\) \{/g)).toHaveLength(
+        1,
+      );
+      expect(code).toContain("placeWidgetEntry(rawEntries, w.placement, {");
+      expect(code).not.toMatch(/rawEntries\.push\(\{\s*widgetId: w\.widgetId/);
+    }
+  });
+
+  it("getWidgetsForSections keeps each widget's placement", () => {
+    const sections = having("widgetId: `widget:${sourceId}`");
+    expect(sections).toContain("app.js");
+    expect(sections.filter((f) => f.endsWith(".mjs"))).toHaveLength(1); // chunk-Z7I64UFZ.mjs in 2.25.5
+    for (const file of sections) {
+      const code = read(file);
+      expect(code).toContain(
+        'const placement = /(^|\\.)before$/.test(zone.slice(route.length + 1)) ? "before" : "after";',
+      );
+      expect(code).toMatch(/widgetId: `widget:\$\{sourceId\}`,\n\s*placement\n/);
+    }
+  });
+});

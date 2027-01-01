@@ -5,11 +5,13 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { reasonLabel } from "../../lib/checks";
 import { useLang, type Text as Pair } from "../../lib/i18n";
+import { NEW_ADMIN, newCatalogueHref, prefersNewCatalogue } from "../../lib/new-admin";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet } from "../../lib/sdk";
 import { SpecImportCard } from "../../components/spec-import-card";
 import { FilterTabs } from "../../components/filter-tabs";
 import { ScrollTable } from "../../components/scroll-table";
+import { NewAdminLink } from "../../components/new-admin-link";
 
 const PAGE = 50;
 // 13 px links need 4.5:1 (issue 738): this token is 5.2:1 on white.
@@ -147,7 +149,9 @@ const TODO: {
  */
 const ProductsOverviewPage = () => {
   const { t, lang } = useLang();
-  const { can, isLoading } = usePermissions();
+  const { me, can, isLoading } = usePermissions();
+  const newList = newCatalogueHref(me);
+  const preferNew = prefersNewCatalogue(me);
   // Every filter lives in the URL (issue 2302): the back button and a shared link keep them.
   const [params, setParams] = useSearchParams();
   // A shared link may name a tab this role cannot see (stock tabs need `stock.view`): ignored,
@@ -220,6 +224,7 @@ const ProductsOverviewPage = () => {
           en: "Find products that need work: no price, no category, stock that is not counted (Managed inventory is off, so the shop always shows the product as in stock), no description, the distributor's copy as description, no SEO text, no photo, or low stock. Click a product to edit it.",
           bn: "যে পণ্যে কাজ বাকি তা খুঁজুন: দাম নেই, ক্যাটাগরি নেই, স্টকের হিসাব নেই (Managed inventory বন্ধ, তাই দোকানে পণ্যটি সব সময় স্টকে আছে দেখায়), বিবরণ নেই, বিবরণে ডিস্ট্রিবিউটরের লেখা, SEO লেখা নেই, ছবি নেই, বা স্টক কম। সম্পাদনা করতে পণ্যে ক্লিক করুন।",
         }}
+        actions={newList && <NewAdminLink href={newList} className="txt-compact-small-plus" />}
       />
       <FilterTabs
         value={tab}
@@ -358,9 +363,22 @@ const ProductsOverviewPage = () => {
               {rows.map((r) => (
                 <Table.Row key={r.id}>
                   <Table.Cell className="max-w-80 whitespace-normal">
-                    <Link to={`/products/${r.id}`} className={LINK}>
-                      {r.title}
-                    </Link>
+                    {preferNew ? (
+                      <div className="flex flex-col items-start">
+                        <NewAdminLink href={newCatalogueHref(me, r.id)!}>{r.title}</NewAdminLink>
+                        <Link
+                          to={`/products/${r.id}`}
+                          aria-label={`${t(NEW_ADMIN.here)}: ${r.title}`}
+                          className={`txt-compact-xsmall ${LINK}`}
+                        >
+                          {t(NEW_ADMIN.here)}
+                        </Link>
+                      </div>
+                    ) : (
+                      <Link to={`/products/${r.id}`} className={LINK}>
+                        {r.title}
+                      </Link>
+                    )}
                   </Table.Cell>
                   <Table.Cell>{r.skus.join(", ") || "–"}</Table.Cell>
                   {showStock && (

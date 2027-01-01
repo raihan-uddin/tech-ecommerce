@@ -55,7 +55,7 @@ export function Card({
       title={title}
       actions={actions}
       // Clear of the sticky page header (md and up) when a link scrolls here.
-      className="md:scroll-mt-24"
+      className="md:scroll-mt-(--product-head)"
       before={before}
       after={after}
       save={

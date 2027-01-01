@@ -34,12 +34,11 @@ import {
 } from "../../lib/products-list.ts";
 import { EmptyState, ErrorState } from "../screen-state.tsx";
 import { Combobox, PageHeader, TextField, cardClass, pillClass, useToast } from "../ui/index.ts";
+import { BrandFilter } from "./brand-filter.tsx";
 import { NeedsWorkChips } from "./needs-work-chips.tsx";
 import { ProductsTable, SkeletonTable } from "./products-table.tsx";
 
 const BASE = "/catalogue";
-
-type Brand = { id: string; name: string };
 
 /** Keys typed into a field, a picker or a dialog are theirs, not the list's (a ticked box is not). */
 const OWN_KEYS =
@@ -83,10 +82,6 @@ export function ProductsList({
     queryFn: () => adminFetch<Overview>(path),
     // The table stays while the next filter loads, instead of flashing empty.
     placeholderData: keepPreviousData,
-  });
-  const brands = useQuery({
-    queryKey: ["brands"],
-    queryFn: () => adminFetch<{ brands: Brand[] }>("/admin/brands?limit=200"),
   });
   const categories = useQuery({
     queryKey: ["product-categories"],
@@ -219,7 +214,6 @@ export function ProductsList({
       (canSeeStock || (t !== "low_stock" && t !== "out_of_stock")) &&
       tabShown(t, counts, params.tab),
   );
-  const brandNames = new Map((brands.data?.brands ?? []).map((b) => [b.id, b.name]));
 
   // Paging links are plain links (packages/ui); inside the app they move without a reload.
   const onLinkClick = (e: MouseEvent<HTMLElement>) => {
@@ -301,7 +295,6 @@ export function ProductsList({
       >
         <ProductsTable
           rows={data.products}
-          brandNames={brandNames}
           showPrice={data.prices === true}
           showStock={data.stock}
           onOpen={open}
@@ -377,7 +370,6 @@ export function ProductsList({
         <Filters
           params={params}
           canSeeStock={canSeeStock}
-          brands={brands.data?.brands ?? []}
           categories={categories.data?.product_categories ?? []}
           go={go}
           searchBox={searchBox}
@@ -556,14 +548,12 @@ function BulkBar({
 function Filters({
   params,
   canSeeStock,
-  brands,
   categories,
   go,
   searchBox,
 }: {
   params: ListParams;
   canSeeStock: boolean;
-  brands: Brand[];
   categories: Category[];
   go: (next: Partial<ListParams>, how?: "push" | "replace") => void;
   searchBox: React.RefObject<HTMLDivElement | null>;
@@ -606,12 +596,9 @@ function Filters({
         />
       </div>
       <div className="w-full md:w-52">
-        <Combobox
-          label={T.brand}
-          placeholder={T.brandPlaceholder}
-          options={brands.map((b) => ({ value: b.id, label: b.name }))}
-          value={params.brand || null}
-          onChange={(id) => id !== params.brand && go({ brand: id ?? "" })}
+        <BrandFilter
+          value={params.brand}
+          onChange={(brand) => go({ brand })}
           recentKey="products-filter-brand"
         />
       </div>

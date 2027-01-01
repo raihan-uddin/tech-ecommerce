@@ -162,6 +162,8 @@ function freshValues() {
 let attrValues = freshValues();
 /** `/fake/door-product`: the product has a door value, so its door fields are listed. */
 let doorProduct = false;
+/** `/fake/door-category` (issue 2400): the product is in one of the client's door categories. */
+let doorCategory = false;
 
 function attributesAnswer() {
   const mayEditDoor = me.permissions.includes("builder.edit");
@@ -169,6 +171,7 @@ function attributesAnswer() {
   return {
     attributes,
     door_attributes: doorProduct || !mayEditDoor ? [] : DOOR,
+    door_product: doorProduct || doorCategory,
     read_only: doorProduct && !mayEditDoor ? DOOR.map((d) => d.id) : [],
     values: Object.entries(attrValues).map(([attribute_id, v]) => ({
       attribute_id,
@@ -269,8 +272,11 @@ function newProductRoute(req, url, body) {
     !url.searchParams.has("tab")
   ) {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
+    const one = url.searchParams.get("id");
     const hit = (texts) => q && texts.some((t) => t.toLowerCase().includes(q));
-    const rows = [...made.values()].map(madeRow).filter((r) => hit([r.handle, ...r.skus]));
+    const rows = [...made.values()]
+      .map(madeRow)
+      .filter((r) => (one ? r.id === one : hit([r.handle, ...r.skus])));
     // The fixed product by its SKU; by its address the answer below stays.
     const skus = product.variants.map((v) => v.sku);
     if (hit(skus)) rows.unshift({ id: PRODUCT_ID, handle: product.handle, skus, ...gaps });
@@ -560,6 +566,7 @@ function priceTableRoute(req, url, body) {
   if (req.method === "GET" && url.pathname === "/admin/products-overview") {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const brand = url.searchParams.get("brand");
+    const one = url.searchParams.get("id");
     const noPrice = (url.searchParams.get("also") ?? "").split(",").includes("no_price");
     const variants = url.searchParams.get("variants") === "true";
     if (variants && !has("prices.view"))
@@ -570,6 +577,7 @@ function priceTableRoute(req, url, body) {
           p.title.toLowerCase().includes(q) ||
           p.variants.some((v) => v.sku.toLowerCase().includes(q))) &&
         (!brand || p.brand_id === brand) &&
+        (!one || p.id === one) &&
         (!noPrice || p.variants.some((v) => v.shop === null && !v.cfp)),
     );
     const limit = Number(url.searchParams.get("limit") ?? 50);
@@ -872,6 +880,28 @@ const inTab = (p, tab) =>
   (tab === "distributor_copy" && p.content_status === "distributor_copy") ||
   (["needs_check", "possible_duplicates", "noindex"].includes(tab) && p[tab] === true);
 
+// --- Brand filter (issue 2339): more brands than one page. `POST /fake/brands {fillers: n}` puts
+// n brands before the seeded ones (as a shop sorted by rank would), so those fall off page one.
+let fillerBrands = 0;
+const filler = (i) => ({
+  id: `brand_01JG3Z8Q4W5E6R7T8Y9W0F${String(i).padStart(4, "0")}`,
+  name: `Filler brand ${String(i).padStart(3, "0")}`,
+});
+function brandFilterRoute(req, url) {
+  if (req.method !== "GET" || !url.pathname.startsWith("/admin/brands")) return undefined;
+  const all = [...Array.from({ length: fillerBrands }, (_, i) => filler(i + 1)), ...BRANDS];
+  const one = url.pathname.match(/^\/admin\/brands\/(brand_\w+)$/);
+  if (one) {
+    const found = all.find((b) => b.id === one[1]);
+    return found ? [200, { brand: found }] : [404, { message: "Brand not found" }];
+  }
+  if (url.pathname !== "/admin/brands" || !fillerBrands) return undefined;
+  const q = (url.searchParams.get("q") ?? "").toLowerCase();
+  const found = all.filter((b) => b.name.toLowerCase().includes(q));
+  const limit = Number(url.searchParams.get("limit") ?? 50);
+  return [200, { brands: found.slice(0, limit), count: found.length }];
+}
+
 function overview(params) {
   const stock = me.permissions.includes("stock.view");
   const prices = me.permissions.includes("prices.view");
@@ -899,7 +929,8 @@ function overview(params) {
   const limit = Number(params.get("limit") ?? 50);
   const offset = Number(params.get("offset") ?? 0);
   const strip = (p) => {
-    const row = { ...p };
+    // The row names its brand (issue 2339).
+    const row = { ...p, brand_name: BRANDS.find((b) => b.id === p.brand_id)?.name ?? null };
     if (!prices) for (const f of ["price", "price_varies", "call_for_price"]) delete row[f];
     if (!stock) for (const f of ["stock_state", "stock_total", "stock_by_location"]) delete row[f];
     return row;
@@ -1017,6 +1048,100 @@ function homeRoute(req, url) {
   return [200, answers[url.pathname]];
 }
 
+// --- Apps & integrations (issue 576): the three reads of the screen, shaped as the real routes
+// answer. The email connector carries a masked key and field values on purpose: the e2e checks
+// none of them reaches the page. Each read refuses a role without its right, as route-table.ts.
+const APPS_RIGHTS = {
+  "/admin/integrations": "integrations.keys.view_status",
+  "/admin/seo/indexnow": "content.view",
+  "/admin/seo/feeds": "content.view",
+};
+function appsRoute(req, url) {
+  const right = APPS_RIGHTS[url.pathname];
+  if (req.method !== "GET" || !right) return undefined;
+  if (!me.permissions.includes(right)) return [403, { message: "Your role does not allow this." }];
+  const field = (key, value, secret = false, options = null) => ({
+    key,
+    label: key,
+    secret,
+    required: false,
+    value,
+    removal: null,
+    options,
+  });
+  const connector = (slug, name, category, configured, fields, test) => ({
+    slug,
+    name,
+    category,
+    edit_requires: null,
+    configured,
+    fields,
+    last_test_at: test === null ? null : "2026-12-30T10:00:00.000Z",
+    last_test_ok: test,
+    last_test_message: test === null ? null : "FAKE-TEST-MESSAGE account fake-account@example.com",
+  });
+  const answers = {
+    "/admin/integrations": {
+      integrations: [
+        connector(
+          "email",
+          "Transactional email (Brevo)",
+          "messaging",
+          true,
+          [
+            field("provider", "brevo", false, ["brevo"]),
+            field("api_key", "••••9F3A", true),
+            field("sender_email", "fake-sender@example.com"),
+          ],
+          true,
+        ),
+        connector(
+          "ga4",
+          "Google Analytics 4",
+          "analytics",
+          true,
+          [field("measurement_id", "G-FAKE123")],
+          null,
+        ),
+        connector(
+          "pathao",
+          "Pathao Courier",
+          "couriers",
+          true,
+          [
+            field("mode", "off", false, ["off", "sandbox", "live"]),
+            field("client_secret", "••••77AB", true),
+          ],
+          null,
+        ),
+        connector(
+          "steadfast",
+          "Steadfast Courier",
+          "couriers",
+          true,
+          [field("mode", "live", false, ["off", "live"]), field("api_key", "••••12CD", true)],
+          false,
+        ),
+        connector(
+          "meta",
+          "Meta Pixel and Conversions API",
+          "analytics",
+          false,
+          [field("pixel_id", null)],
+          null,
+        ),
+      ],
+    },
+    "/admin/seo/indexnow": {
+      enabled: true,
+      key_url: "https://shop.example/fakeindexnowkey.txt",
+      log: null,
+    },
+    "/admin/seo/feeds": { available: true, site_url: "https://shop.example", included: 120 },
+  };
+  return [200, answers[url.pathname]];
+}
+
 function token(claims) {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
   return `${part({ alg: "none", typ: "JWT" })}.${part(claims)}.sig`;
@@ -1047,6 +1172,7 @@ const server = createServer(async (req, res) => {
     stock = freshStock();
     attrValues = freshValues();
     doorProduct = false;
+    doorCategory = false;
     uploads = 0;
     gaps = { no_price: false, no_category: false, stock_not_counted: false };
     slowMs = 0;
@@ -1063,6 +1189,7 @@ const server = createServer(async (req, res) => {
     BRANDS.length = SEEDED.brands;
     CATEGORIES.length = SEEDED.categories;
     resetPromotions(); // Promotions (issue 2391)
+    fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
     return send(res, 204);
   }
@@ -1156,6 +1283,10 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/fake/prices/variant") {
     return send(res, 200, allVariants().find((v) => v.id === url.searchParams.get("id")) ?? null);
   }
+  if (req.method === "POST" && url.pathname === "/fake/door-category") {
+    doorCategory = true;
+    return send(res, 204);
+  }
   if (req.method === "POST" && url.pathname === "/fake/door-product") {
     doorProduct = true;
     attrValues.attr_door = { value_text: "lock" };
@@ -1169,6 +1300,10 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "POST" && url.pathname === "/fake/brand") {
     brand = { ...DEFAULT_BRAND, ...JSON.parse(raw) };
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/brands") {
+    fillerBrands = Number(JSON.parse(raw).fillers) || 0;
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/slow") {
@@ -1274,6 +1409,8 @@ const server = createServer(async (req, res) => {
   }
   const homeAnswer = homeRoute(req, url); // Home, B01 (issue 2360)
   if (homeAnswer) return send(res, ...homeAnswer);
+  const appsAnswer = appsRoute(req, url); // Apps & integrations (issue 576)
+  if (appsAnswer) return send(res, ...appsAnswer);
   if (req.method === "POST") bodies.set(url.pathname, body);
   // The list's bulk bar (issue 2360): as the route table, catalogue.edit changes a status.
   if (req.method === "POST" && url.pathname === "/admin/products/batch") {
@@ -1295,6 +1432,19 @@ const server = createServer(async (req, res) => {
   if (stocked) return send(res, stocked[0], stocked[1]);
   const priced = priceTableRoute(req, url, body);
   if (priced) return send(res, priced[0], priced[1]);
+  // The order's invoice (issue 2406): a tiny PDF, orders.view, as invoice.pdf/route.ts sends it.
+  const invoice = url.pathname.match(/^\/admin\/orders\/(order_\w+)\/invoice\.pdf$/);
+  if (req.method === "GET" && invoice) {
+    if (!can("orders.view")) return send(res, 403, { type: "not_allowed", message: "Not allowed" });
+    const order = ORDERS_LIST.find((o) => o.id === invoice[1]);
+    if (!order) return send(res, 404, { type: "not_found", message: "Order not found" });
+    res.writeHead(200, {
+      "content-type": "application/pdf",
+      "content-disposition": `inline; filename="invoice-${order.display_id}.pdf"`,
+      "cache-control": "private, no-store",
+    });
+    return res.end(`%PDF-1.4\n% ${url.searchParams.get("locale")} ${order.display_id}\n%%EOF\n`);
+  }
   const orderAnswer = orderWriteRoute(req, url, body) ?? ordersRoute(req, url); // Orders (2360, 2405)
   if (orderAnswer) return send(res, ...orderAnswer);
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)
@@ -1370,12 +1520,34 @@ const server = createServer(async (req, res) => {
     // As the real route: q is at most 100 characters.
     if ((url.searchParams.get("q") ?? "").length > 100) return send(res, 400, { message: "q" });
     // `/fake/gaps {no_row: true}`: the search does not find the product.
-    if (gaps.no_row) return send(res, 200, { products: [], count: 0 });
+    const one = url.searchParams.get("id");
+    if (gaps.no_row || (one && one !== PRODUCT_ID))
+      return send(res, 200, { products: [], count: 0 });
+    // `{crowded}`: a search by text finds more products than one answer holds.
+    if (gaps.crowded && !one) {
+      const others = Array.from({ length: 100 }, (_, i) => ({ id: `prod_other${i}` }));
+      return send(res, 200, { products: others, count: 101 });
+    }
     return send(res, 200, {
-      products: [{ id: PRODUCT_ID, ...gaps, no_category: product.categories.length === 0 }],
+      products: [
+        {
+          id: PRODUCT_ID,
+          // As lib/products-overview.ts reads them from the product and its check (issue 2370).
+          needs_photo: product.metadata.needs_photo === true || !product.thumbnail,
+          missing_content: !product.description.trim(),
+          content_status: "unique",
+          noindex: product.metadata.seo_noindex === true,
+          needs_check: productCheck?.status === "open",
+          possible_duplicates: twins.length > 0,
+          ...gaps,
+          no_category: product.categories.length === 0,
+        },
+      ],
       count: 1,
     });
   }
+  const brandAnswer = brandFilterRoute(req, url);
+  if (brandAnswer) return send(res, brandAnswer[0], brandAnswer[1]);
   if (req.method === "GET" && url.pathname === "/admin/brands") {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const found = BRANDS.filter((b) => b.name.toLowerCase().includes(q));
@@ -1764,13 +1936,15 @@ async function seoRoute(req, url, body, res) {
 // --- Quantity prices of the product screen (issue 2366) ---
 // GET/POST /admin/variants/:id/quantity-prices as the real route (issue 905): `enabled` is the
 // shop's flag, tiers are checked as assertSaneTiers against the variant's own shop price.
-// `/fake/quantity-prices {enabled?, restricted?, variant?, tiers?}` sets them (someone else changes them).
+// `/fake/quantity-prices {enabled?, restricted?, variant?, tiers?, list?, other_lists?}` sets them (someone else changes them).
 let quantity = freshQuantity();
 function freshQuantity() {
   return {
     enabled: true,
     delayMs: 0,
     restricted: false,
+    // Its own price list, and others that sell the variant too (issue 2442).
+    lists: { list: null, other_lists: [] },
     tiers: new Map([[VARIANT_ID, [{ min_quantity: 5, amount: 18000 }]]]),
   };
 }
@@ -1782,6 +1956,7 @@ function quantityView(id) {
       amount: v.shop,
       tiers: quantity.tiers.get(id) ?? [],
       restricted: quantity.restricted,
+      ...quantity.lists,
     },
   };
 }
@@ -1810,6 +1985,7 @@ function quantityPricesRoute(req, url, body, res) {
     if (typeof body.enabled === "boolean") quantity.enabled = body.enabled;
     if (typeof body.restricted === "boolean") quantity.restricted = body.restricted;
     if (typeof body.delayMs === "number") quantity.delayMs = body.delayMs;
+    for (const k of ["list", "other_lists"]) if (body[k]) quantity.lists[k] = body[k];
     if (body.tiers) quantity.tiers.set(body.variant ?? VARIANT_ID, body.tiers);
     send(res, 204);
     return true;

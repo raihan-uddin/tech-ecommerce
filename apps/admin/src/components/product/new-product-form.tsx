@@ -2,7 +2,7 @@
 
 import { Alert, formatNumber, Modal, Radio, cx } from "@technova/ui";
 import { charCount } from "@technova/clients/content-rules";
-import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
@@ -24,7 +24,15 @@ import {
   type NewProductErrors,
 } from "../../lib/new-product.ts";
 import { MAX_PRICE } from "../../lib/price.ts";
-import { categoryOptions, DESCRIPTION_MAX, NAME_MAX, type Category } from "../../lib/product.ts";
+import {
+  categoryOptions,
+  DESCRIPTION_MAX,
+  firstWord,
+  NAME_MAX,
+  type Category,
+} from "../../lib/product.ts";
+import { brandListPath } from "../../lib/products-list.ts";
+import { useBrandSearch } from "../products/brand-filter.tsx";
 import { ErrorState, LoadingState } from "../screen-state.tsx";
 import {
   Card,
@@ -39,10 +47,8 @@ import { AlreadyInShop } from "./already-in-shop.tsx";
 import { useLeaveWarning } from "./use-leave-warning.ts";
 
 const T = NEW_PRODUCT;
-const BRANDS = "/admin/brands?limit=200";
 const CATEGORIES = "/admin/product-categories?fields=id,name,parent_category_id&limit=1000";
 const BACK = "/catalogue";
-const BRANDS_KEY = ["brands", "all"];
 const CATEGORIES_KEY = ["categories"];
 /** The products list's keys for the same lists (its filters): refreshed after an add. */
 const LIST_KEYS = [["brands"], ["product-categories"]];
@@ -54,7 +60,7 @@ type Created = { product: { id: string; variants?: { id: string }[] | null } };
 type Failure = "no_channel" | "refused" | ApiError["state"];
 /** The draft exists, but call for price is not on yet; without its variant only opening it helps. */
 type Unfinished = { productId: string; variantId: string | null };
-type Field = "title" | "sku" | "categoryId" | "price" | "description" | "handle";
+type Field = "title" | "sku" | "brandId" | "categoryId" | "price" | "description" | "handle";
 
 class NotCreated extends Error {
   readonly reason: Failure | "sku" | "handle";
@@ -85,16 +91,23 @@ export function NewProductForm() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const formId = useId();
-  const [brands, categories] = useQueries({
-    queries: [
-      { queryKey: BRANDS_KEY, queryFn: () => adminFetch<{ brands: Brand[] }>(BRANDS) },
-      {
-        queryKey: CATEGORIES_KEY,
-        queryFn: () => adminFetch<{ product_categories: Category[] }>(CATEGORIES),
-      },
-    ],
+  const categories = useQuery({
+    queryKey: CATEGORIES_KEY,
+    queryFn: () => adminFetch<{ product_categories: Category[] }>(CATEGORIES),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const [form, setForm] = useState<NewProduct>(EMPTY);
+  // The brands are searched on the server as staff type (issue 2339), as on the lists.
+  const brandSearch = useBrandSearch(form.brandId);
+  // Suggested: the brands named in the name. Most names start with the brand ("Acme Vision Dome
+  // …"), so the server is asked for that word, as the product's Brand card does.
+  const lead = firstWord(form.title);
+  const named = useQuery({
+    queryKey: ["brands", lead],
+    queryFn: () => adminFetch<{ brands: Brand[]; count: number }>(brandListPath(lead)),
+    enabled: lead !== "",
+  });
   const [errors, setErrors] = useState<NewProductErrors>({});
   const [unfinished, setUnfinished] = useState<Unfinished | null>(null);
   // "Already in the shop?" searches for the name or SKU typed last (issue 2368).
@@ -112,13 +125,18 @@ export function NewProductForm() {
   }, [categories.data]);
   // A brand is live at once: it is added only after "Add the brand …?" (a typo + Enter is not).
   const [newBrand, setNewBrand] = useState<string | null>(null);
-  const brandList = useMemo(
-    () =>
-      [...(brands.data?.brands ?? [])]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((b) => ({ value: b.id, label: b.name })),
-    [brands.data],
+  const suggestedBrands = useMemo(
+    () => brandsNamedIn(form.title, named.data?.brands ?? []),
+    [form.title, named.data],
   );
+  // What was found for the typed text, and the suggested brands, so the picker can name them.
+  const brandList = useMemo(() => {
+    const seen = new Set(brandSearch.options.map((o) => o.value));
+    const extra = (named.data?.brands ?? [])
+      .filter((b) => suggestedBrands.includes(b.id) && !seen.has(b.id))
+      .map((b) => ({ value: b.id, label: b.name }));
+    return [...brandSearch.options, ...extra];
+  }, [brandSearch.options, named.data, suggestedBrands]);
 
   const create = useMutation({
     mutationFn: async (sent: NewProduct) => {
@@ -170,14 +188,12 @@ export function NewProductForm() {
     mutationFn: (name: string) =>
       adminFetch<{ brand: Brand }>("/admin/brands", { method: "POST", body: { name } }),
     onSuccess: ({ brand }) => {
-      queryClient.setQueryData<{ brands: Brand[] }>(BRANDS_KEY, (old) => ({
-        brands: [...(old?.brands ?? []), brand],
-      }));
-      void queryClient.invalidateQueries({ queryKey: LIST_KEYS[0], exact: true });
+      // Named at once in the picker; every brand search is read again.
+      queryClient.setQueryData(["brand", brand.id], { brand });
+      void queryClient.invalidateQueries({ queryKey: LIST_KEYS[0] });
       change("brandId", brand.id);
       toast({ variant: "success", tone: "dark", message: T.brandCreated(brand.name) });
     },
-    onError: (err) => toast({ variant: "error", message: addFailure(err) }),
   });
   const addCategory = useMutation({
     mutationFn: (name: string) =>
@@ -196,7 +212,6 @@ export function NewProductForm() {
       change("categoryId", made.id);
       toast({ variant: "success", tone: "dark", message: T.categoryCreated(made.name) });
     },
-    onError: (err) => toast({ variant: "error", message: addFailure(err) }),
   });
   // Creating waits for a brand or category still being added: it would be saved without it.
   const adding = addBrand.isPending || addCategory.isPending;
@@ -228,6 +243,8 @@ export function NewProductForm() {
     // A new name makes a new address: "taken" was about the old one.
     if (field === "title" && errors.handle) setErrors((e) => ({ ...e, handle: undefined }));
     if (create.isError) create.reset();
+    if (field === "brandId" && addBrand.isError) addBrand.reset();
+    if (field === "categoryId" && addCategory.isError) addCategory.reset();
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -235,9 +252,16 @@ export function NewProductForm() {
     if (create.isPending || create.isSuccess || adding) return;
     const found = newProductErrors(form);
     setErrors(found);
-    const first = (["title", "sku", "categoryId", "handle", "price", "description"] as const).find(
-      (f) => found[f],
-    );
+    // A brand or category that could not be added is still named in its box, while the form holds
+    // the choice from before: never create with that one. Its box already says what went wrong.
+    const wrong = {
+      ...found,
+      brandId: addBrand.isError,
+      categoryId: found.categoryId || addCategory.isError,
+    };
+    const first = (
+      ["title", "sku", "brandId", "categoryId", "handle", "price", "description"] as const
+    ).find((f) => wrong[f]);
     if (first) {
       focusField(first);
       return;
@@ -245,23 +269,21 @@ export function NewProductForm() {
     create.mutate(form);
   }
 
-  if (brands.isPending || categories.isPending) {
+  if (categories.isPending) {
     return (
       <Page>
         <LoadingState />
       </Page>
     );
   }
-  if (brands.isError || categories.isError) {
-    const error = brands.error ?? categories.error;
+  // Only without a list at all: a later read that fails keeps the list, and the form as typed.
+  if (categories.isLoadingError) {
+    const error = categories.error;
     return (
       <Page>
         <ErrorState
           state={error instanceof ApiError ? error.state : "error"}
-          onRetry={() => {
-            void brands.refetch();
-            void categories.refetch();
-          }}
+          onRetry={() => void categories.refetch()}
         />
       </Page>
     );
@@ -374,19 +396,29 @@ export function NewProductForm() {
                   helper={T.skuHelp}
                 />
               </div>
-              <Combobox
-                label={T.brand}
-                placeholder={T.brandPlaceholder}
-                helper={T.brandHelp}
-                options={brandList}
-                value={form.brandId || null}
-                onChange={(id) => change("brandId", id ?? "")}
-                suggested={brandsNamedIn(form.title, brands.data.brands)}
-                recentKey="new-product-brand"
-                // Locked while adding: a late answer must not replace a newer choice.
-                disabled={addBrand.isPending}
-                onCreate={(name) => setNewBrand(name)}
-              />
+              <div data-field="brandId">
+                <Combobox
+                  label={T.brand}
+                  placeholder={T.brandPlaceholder}
+                  helper={T.brandHelp}
+                  options={brandList}
+                  value={form.brandId || null}
+                  onChange={(id) => change("brandId", id ?? "")}
+                  suggested={suggestedBrands}
+                  recentKey="new-product-brand"
+                  // Locked while adding: a late answer must not replace a newer choice.
+                  disabled={addBrand.isPending}
+                  onCreate={(name) => setNewBrand(name)}
+                  // "Create …" only once the server has answered for exactly this name.
+                  loading={brandSearch.searching}
+                  notAdded={addBrand.isError ? addBrand.variables : null}
+                  onQuery={(q) => {
+                    brandSearch.setTyped(q);
+                    if (addBrand.isError && q !== addBrand.variables) addBrand.reset();
+                  }}
+                  error={addBrand.isError ? addFailure(addBrand.error) : undefined}
+                />
+              </div>
             </div>
             <div data-field="categoryId">
               <Combobox
@@ -400,7 +432,13 @@ export function NewProductForm() {
                 disabled={addCategory.isPending}
                 required
                 onCreate={(name) => addCategory.mutate(name)}
-                error={errorText("categoryId")}
+                notAdded={addCategory.isError ? addCategory.variables : null}
+                onQuery={(q) => {
+                  if (addCategory.isError && q !== addCategory.variables) addCategory.reset();
+                }}
+                error={
+                  addCategory.isError ? addFailure(addCategory.error) : errorText("categoryId")
+                }
                 helper={categoryList.length ? T.categoryHelp : T.noCategories}
               />
             </div>

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 import { pdfProblem, sanitizeFilename } from "./media";
+import { MAX_IMAGE_BYTES } from "./upload-limits";
 import { sniffImage } from "./upload-types";
 
 /**
@@ -10,7 +11,7 @@ import { sniffImage } from "./upload-types";
  * `contact-ticket-<uuid>` name. Staff download it through the demand ticket route.
  */
 
-export const MAX_CONTACT_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+export const MAX_CONTACT_ATTACHMENT_BYTES = MAX_IMAGE_BYTES;
 /** Base64 of a 5 MB file is about 6.7 MB. The zod cap matches, so a larger body never decodes. */
 export const MAX_CONTACT_ATTACHMENT_BASE64 = 7_000_000;
 

@@ -41,6 +41,7 @@ describe("products overview flags (issue 306)", () => {
       no_category: false,
       stock_not_counted: false,
       brand_id: null,
+      brand_name: null,
       category_paths: [],
       missing_seo: false,
       missing_content: false,
@@ -203,6 +204,12 @@ describe("products overview query: combined filters and paging", () => {
     expect(r.products[0].id).toBe("p101");
   });
 
+  it("one product by its id, not one whose texts hold it (issue 2370)", () => {
+    const r = queryOverview(all, { ...base, tab: "all", id: "p1", limit: 1 });
+    expect([r.count, r.products.map((p) => p.id)]).toEqual([1, ["p1"]]);
+    expect(queryOverview(all, { ...base, tab: "all", id: "p" }).count).toBe(0);
+  });
+
   it("extra filters must all hold and narrow every tab count", () => {
     const r = queryOverview(all, {
       ...base,
@@ -274,7 +281,7 @@ describe("brand and category filters (issue 2302)", () => {
       product({ id, title: id, status, description: id === "d1" ? "" : "ok" }),
       undefined,
       {
-        placement: { brand_id, category_paths },
+        placement: { brand_id, brand_name: brand_id && `Brand ${brand_id}`, category_paths },
       },
     );
   const rows = [
@@ -320,8 +327,16 @@ describe("brand and category filters (issue 2302)", () => {
     expect(paged.count).toBe(3);
   });
 
+  it("search also matches the brand's name, word by word (issue 2339)", () => {
+    // a1 and a2 are "Brand brand_a"; b1 is "Brand brand_b"; d1 has no brand.
+    expect(ids({ q: "brand_a" })).toEqual(["a1", "a2"]);
+    expect(ids({ q: "brand_b b1" })).toEqual(["b1"]);
+    expect(ids({ q: "brand_b a1" })).toEqual([]);
+    expect(ids({ q: "d1" })).toEqual(["d1"]);
+  });
+
   it("a row without brand or category is in neither filter", () => {
-    expect(rows[3]).toMatchObject({ brand_id: null, category_paths: [] });
+    expect(rows[3]).toMatchObject({ brand_id: null, brand_name: null, category_paths: [] });
     expect(ids({ brand: "brand_a" })).not.toContain("d1");
     expect(ids({ category: "pcat_cam" })).not.toContain("d1");
   });

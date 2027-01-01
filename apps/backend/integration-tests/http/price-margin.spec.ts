@@ -8,7 +8,7 @@ import {
   RULED_PRICE,
   TOO_MANY_PRICES,
 } from "../../src/lib/price-margin-text";
-import { SPECIAL_PRICE_STAYS } from "../../src/lib/special-prices";
+import { specialPriceMessage } from "../../src/lib/special-prices";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -448,12 +448,18 @@ medusaIntegrationTestRunner({
         for (const [path, body] of routes([{ ...bdt(1400), id: normal.id }])) {
           for (const [by, extra] of [
             [manager, {}],
+            [pricer, {}],
             [owner, { below_margin_reason: REASON }],
           ] as [Headers, object][]) {
             const res = await post(path, { ...body, ...extra }, by);
             expect([res.status, res.data]).toEqual([
               409,
-              { type: "not_allowed", code: "special_price", message: SPECIAL_PRICE_STAYS },
+              {
+                type: "not_allowed",
+                code: "special_price",
+                // Only the variant that has one, the same for a role without costs.
+                message: specialPriceMessage("Dome camera (CAM-A)"),
+              },
             ]);
           }
           expect(await stored()).toEqual(before);
@@ -1015,6 +1021,99 @@ medusaIntegrationTestRunner({
         return `${route}/${res.data.transaction_id}/confirm`;
       }
 
+      it.each(["/admin/products/batch", "/admin/products/import", "/admin/products/imports"])(
+        "%s: the reason is only on the products that are below (issue 2443)",
+        async (route) => {
+          const { result } = await createProductsWorkflow(getContainer()).run({
+            input: {
+              products: [
+                {
+                  title: "Cable",
+                  handle: "cable",
+                  options: [{ title: "Size", values: ["A"] }],
+                  variants: [
+                    {
+                      title: "A",
+                      sku: "CAB-A",
+                      options: { Size: "A" },
+                      manage_inventory: false,
+                      prices: [{ currency_code: "bdt", amount: 1500 }],
+                    },
+                  ],
+                },
+              ],
+            },
+          });
+          const cable = result[0]!;
+          const size = cable.variants[0]!.id;
+          await getContainer()
+            .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+            .createVariantCosts([{ variant_id: size, cost_amount: 800, source: "manual" }]);
+          const save = async (amount: number) => {
+            const reason = { below_margin_reason: REASON };
+            if (!route.endsWith("batch")) {
+              const rows = [
+                `${productId},dome,Dome camera,${camera},A,CAM-A,${amount}`,
+                `${productId},dome,Dome camera,${other},B,CAM-B,1500`,
+                `${cable.id},cable,Cable,${size},A,CAB-A,1400`,
+              ];
+              return post(await uploadCsv(route, rows, owner), reason, owner);
+            }
+            const prices = (price: number) => [{ currency_code: "bdt", amount: price }];
+            const update = [
+              {
+                id: productId,
+                variants: [{ id: camera, prices: prices(amount) }, { id: other }],
+              },
+              { id: cable.id, variants: [{ id: size, prices: prices(1400) }] },
+            ];
+            return post(route, { update, ...reason }, owner);
+          };
+          /** The reason on the last entry of each product. */
+          const reasons = async (many: number) => {
+            const last = async (id: string) => {
+              for (let i = 0; i < 100; i++) {
+                const { data } = await api.get(`/admin/audit?product_id=${id}`, {
+                  headers: owner,
+                });
+                if (data.count === many) return data.entries[0].after?.below_margin_reason ?? null;
+                await new Promise((r) => setTimeout(r, 50));
+              }
+              throw new Error(`no ${many} entries`);
+            };
+            return [await last(productId), await last(cable.id)];
+          };
+          expect((await save(900)).status).toBeLessThan(300);
+          expect(await reasons(1)).toEqual([REASON, null]);
+          // Without `cost.view` nothing tells which product was below, in the log or its file.
+          const reader = (await staffUser(getContainer(), "accounts")).headers;
+          const rbac = getContainer().resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+          const [accounts] = await rbac.listRoles({ key: "accounts" });
+          const [right] = await rbac.listRolePermissions({
+            role_id: accounts!.id,
+            permission_key: "cost.view",
+          });
+          await rbac.deleteRolePermissions(right!.id);
+          const shown = async (id: string) => {
+            const [log, file] = await Promise.all(
+              ["/admin/audit", "/admin/audit/export"].map((path) =>
+                api.get(`${path}?product_id=${id}`, { headers: reader }),
+              ),
+            );
+            expect(JSON.stringify([log!.data, file!.data])).not.toMatch(/margin|Clearing/);
+            const after = log!.data.entries[0].after;
+            return route.endsWith("batch")
+              ? Object.keys(after)
+              : [after, String(file!.data).split("\r\n")[1]!.split(",").slice(-1)];
+          };
+          expect(await shown(productId)).toEqual(await shown(cable.id));
+          if (!route.endsWith("batch")) return; // one import at a time
+          // A reason that was not needed is on none of them, as in a save of one product.
+          expect((await save(1200)).status).toBe(200);
+          expect(await reasons(2)).toEqual([null, null]);
+        },
+      );
+
       it.each(["/admin/products/import", "/admin/products/imports"])(
         "the confirm of %s",
         async (route) => {
@@ -1044,6 +1143,13 @@ medusaIntegrationTestRunner({
           expect(
             (await lastEntry("products.import" + (route.endsWith("s") ? "s" : ""))).after,
           ).toBeTruthy();
+          // The product's own log has the import, with the reason (issue 2443).
+          const { data } = await api.get(`/admin/audit?product_id=${productId}`, {
+            headers: owner,
+          });
+          expect(data.entries).toMatchObject([
+            { entity_id: productId, after: { below_margin_reason: REASON } },
+          ]);
           // The same file again, now that the price is there.
           const again = await upload(900);
           expect((await post(again, {}, manager)).status).toBe(202);

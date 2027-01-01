@@ -4,7 +4,7 @@ Issue #103. For the owner, the manager and the showroom staff. It tells you how 
 
 **Status:** written from the project notes, not yet checked step by step on the live server. The pictures come from a local test shop with made-up data. The Bangla pages (বাংলা) are in the folder `bn`; the chapters that have one link to it at the top.
 
-`{ADMIN}` below means your admin address (for example `https://admin.<your domain>`). `{SHOP}` is your shop address.
+`{ADMIN}` below means your admin address (for example `https://admin.<your domain>`). `{SHOP}` is your shop address, and `{PANEL}` the address of the new admin ([chapter 13](13-new-admin.md), for example `https://panel.<your domain>`).
 
 ## Chapters
 
@@ -23,6 +23,7 @@ Issue #103. For the owner, the manager and the showroom staff. It tells you how 
 | 10 | [What not to do](10-dont.md) (যা করবেন না) | Read once, read again after a month |
 | 11 | [The admin menu: what each entry is for and who sees it](11-menu-by-role.md) (মেনু ও রোল) | When you pick a role for someone, or a page is missing from their menu |
 | 12 | [Home page, campaign pages and Google](12-home-google.md) (হোম পেজ, ক্যাম্পেইন ও Google) | When you change the home page, or once a week for Google |
+| 13 | [The new admin (panel)](13-new-admin.md) | When you take part in the trial of the new admin |
 
 ## Training
 

@@ -28,14 +28,16 @@ import { assertSaneCardAmount, CARD_MAX_FACTOR } from "./update-variant-price-in
 // does. Audited fail-closed as `price.update` with the same before → after as that save.
 //
 // `call_for_price_off` (issue 2350) switches call for price off in the same save: first the
-// switch, then the price, then the audit, each undone if a later one fails. One audit entry, its
-// before and after also saying `call_for_price`. A new price that customers pay must keep the
+// price, then the switch, then the audit, each undone in reverse if a later one fails. So while
+// call for price is off the variant always has its new price, and nothing that reads in between
+// (the price history, issue 2445) finds a campaign's price alone. One audit entry, its before and
+// after also saying `call_for_price`. A new price that customers pay must keep the
 // card price (when there is one) within 1–1.5 × it: refused, not cleared, because the card price
 // is shown to customers and staff typed it; clearing it unasked would lose it unnoticed.
 //
 // `card_amount` (owner decision, 1 Jan 2027: change both together) sets the card price in the
 // same save: a whole taka above 0 checked against the new price customers pay, or null to remove
-// it. Written with call for price in one step, before the price; the audit entry then also says
+// it. Written with call for price in one step, after the price; the audit entry then also says
 // `card_amount` before → after.
 
 /** The highest shop price staff can save (a typo guard: ৳10 crore). */
@@ -161,7 +163,7 @@ type Undo = SavedMark & {
 };
 
 /**
- * Call for price off and, when sent, the card price, before the price is saved; undone if a later
+ * Call for price off and, when sent, the card price, after the price is saved; undone if a later
  * step fails. Answers what it changed (somebody may have switched call for price off since the
  * plan), for the audit entry.
  */
@@ -219,6 +221,12 @@ export const setVariantShopPriceWorkflow = createWorkflow(
   "set-variant-shop-price",
   (input: Input) => {
     const plan = planStep(input);
+    // By id: Medusa's undo then puts every price back with its rules if a later step fails.
+    updateProductVariantsWorkflow.runAsStep({
+      input: transform({ input, plan }, ({ input, plan }) => ({
+        product_variants: [{ id: input.variant_id, prices: plan.prices }],
+      })),
+    });
     const info = when({ plan }, ({ plan }) => plan.write_info).then(() =>
       priceInfoStep(
         transform({ input }, ({ input }) => ({
@@ -229,12 +237,6 @@ export const setVariantShopPriceWorkflow = createWorkflow(
         })),
       ),
     );
-    // By id: Medusa's undo then puts every price back with its rules if a later step fails.
-    updateProductVariantsWorkflow.runAsStep({
-      input: transform({ input, plan }, ({ input, plan }) => ({
-        product_variants: [{ id: input.variant_id, prices: plan.prices }],
-      })),
-    });
     recordAuditStep(
       transform({ input, plan, info }, ({ input, plan, info }) => {
         // `call_for_price` only when this save switched it off; `card_amount` when it was sent.

@@ -99,7 +99,6 @@ export type Selection = {
  */
 export function ProductsTable({
   rows,
-  brandNames,
   showPrice,
   showStock,
   onOpen,
@@ -107,7 +106,6 @@ export function ProductsTable({
   selection,
 }: {
   rows: OverviewRow[];
-  brandNames: ReadonlyMap<string, string>;
   showPrice: boolean;
   showStock: boolean;
   onOpen: (id: string) => void;
@@ -183,11 +181,7 @@ export function ProductsTable({
       header: C.brand,
       wide: true,
       phone: "meta",
-      cell: (row) => (
-        <span className="text-fg-secondary">
-          {(row.brand_id && brandNames.get(row.brand_id)) || "—"}
-        </span>
-      ),
+      cell: (row) => <span className="text-fg-secondary">{row.brand_name || "—"}</span>,
     },
     ...(showPrice
       ? [

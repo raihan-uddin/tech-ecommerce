@@ -3,10 +3,19 @@ import { join } from "node:path";
 import { FetchError } from "@medusajs/js-sdk";
 import { moneyOfOrder, refundOpen } from "../../../lib/erase-refusals";
 import * as notArrived from "../../../lib/not-arrived";
-import { UNREADABLE_TEXT } from "../../../lib/plain-path";
+import { TOO_MANY_LEVELS, TOO_MANY_PARTS, UNREADABLE_TEXT } from "../../../lib/plain-path";
+import { assertSaneTiers } from "../../../lib/quantity-prices";
 import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-shop-price";
-import { belowMarginMessage, NEEDS_COST_VIEW, RULED_PRICE } from "../../../lib/price-margin-text";
-import { SPECIAL_PRICE_STAYS } from "../../../lib/special-prices";
+import {
+  belowMarginMessage,
+  NEEDS_COST_VIEW,
+  PRICE_LIST_CHANGED_MESSAGE,
+  PRICE_TWICE,
+  PROMOTION_BUSY_MESSAGE,
+  PROMOTION_CHANGED_MESSAGE,
+  RULED_PRICE,
+} from "../../../lib/price-margin-text";
+import { specialPriceMessage } from "../../../lib/special-prices";
 import { errorText, isBelowMargin, isMarginRefusal } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
@@ -29,7 +38,7 @@ describe("prices below the minimum margin (issue 2435)", () => {
     expect(errorText(err).bn).toContain("Dome camera (CAM-A), Bullet এবং আরও 4টি।");
   });
 
-  it.each([NEEDS_COST_VIEW, RULED_PRICE, SPECIAL_PRICE_STAYS])(
+  it.each([NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE])(
     "knows a refusal that the Owner's reason does not help: %s",
     (message) => {
       const err = sent(message);
@@ -38,6 +47,26 @@ describe("prices below the minimum margin (issue 2435)", () => {
       expect(errorText(err).bn).toMatch(/^[\u0980-\u09ff]/);
     },
   );
+
+  it("names the products whose special price would go, in both languages", () => {
+    const err = sent(specialPriceMessage("Dome camera (CAM-A), No. 5. Cable and 2 more"));
+    expect(isBelowMargin(err)).toBe(false);
+    expect(isMarginRefusal(err)).toBe(true);
+    expect(errorText(err).en).toContain("of: Dome camera (CAM-A), No. 5. Cable and 2 more.");
+    expect(errorText(err).bn).toContain("মুছে যেত: Dome camera (CAM-A), No. 5. Cable এবং আরও 2টি।");
+  });
+
+  // Issue 2429: Medusa's own pages meet the first one only; they send no version.
+  it("says in both languages that a promotion or a price list is being saved or changed", () => {
+    expect(isMarginRefusal(sent(PROMOTION_BUSY_MESSAGE))).toBe(true);
+    for (const message of [
+      PROMOTION_BUSY_MESSAGE,
+      PROMOTION_CHANGED_MESSAGE,
+      PRICE_LIST_CHANGED_MESSAGE,
+    ]) {
+      expect(errorText(sent(message)).bn).toMatch(/^[\u0980-\u09ff]/);
+    }
+  });
 
   it("leaves other refusals alone", () => {
     expect(isMarginRefusal(sent("Nothing was saved."))).toBe(false);
@@ -65,6 +94,32 @@ describe("errorText (server errors in the chosen language)", () => {
 
   it("translates the answer to a text with a NUL character (issue 2142)", () => {
     expect(errorText(new FetchError(UNREADABLE_TEXT, "Bad Request", 400)).bn).toMatch(/^লেখায়/);
+  });
+
+  it.each([
+    [TOO_MANY_LEVELS, /^তথ্যে/],
+    [TOO_MANY_PARTS, /^একবারে অনেক বেশি তথ্য/],
+  ])("translates the answer to too much data: %s", (en, bn) => {
+    expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toMatch(bn);
+  });
+
+  it("translates why bulk prices are refused, as the server words it (issue 2415)", () => {
+    const bn = (base: number | null, ...tiers: [number, number][]) => {
+      try {
+        assertSaneTiers(
+          tiers.map(([min_quantity, amount]) => ({ min_quantity, amount })),
+          base,
+        );
+      } catch (err) {
+        return errorText(new FetchError((err as Error).message, "Bad Request", 400)).bn;
+      }
+      return undefined;
+    };
+    expect(bn(null, [5, 2800])).toMatch(/^পাইকারি দাম দিতে সাধারণ দাম লাগে/);
+    expect(bn(3000, [5, 2800], [5, 2700])).toMatch(/^দুটি পাইকারি দাম একই পরিমাণ থেকে/);
+    expect(bn(2400.5, [5, 2800])).toMatch(
+      /আপনি ৳2,800 দিয়েছেন, কিন্তু এটি ৳2,400\.50?-এর চেয়ে কম হতে হবে।$/,
+    );
   });
 
   it("translates the sentence for a conflict (issue 2031)", () => {

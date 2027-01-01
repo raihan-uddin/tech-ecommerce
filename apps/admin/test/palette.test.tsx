@@ -49,7 +49,7 @@ describe("CommandPalette product search", () => {
         </ToastProvider>
       </QueryClientProvider>,
     );
-    await userEvent.click(screen.getByRole("button", { name: /Ask or jump anywhere/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Search products or pages/ }));
     const box = screen.getByRole("combobox", { name: "Search pages and products" });
 
     await userEvent.type(box, "dom");

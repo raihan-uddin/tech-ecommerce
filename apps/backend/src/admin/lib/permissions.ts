@@ -10,6 +10,8 @@ export type MyPermissions = {
   two_factor?: "setup" | "sign_in" | null;
   /** When the support access of a Developer account ends (issue 291); null for everyone else. */
   support_ends_at?: string | null;
+  /** The new admin, for links to it (issue 384); null while it is off or closed to this person. */
+  new_admin?: { url: string; catalogue_modern: boolean } | null;
 };
 
 /** True when every key is granted. Hiding only: the server enforces every route (#284). */
