@@ -148,6 +148,8 @@ function VariantPrices({
     if (pricingChanged(p, now.pricing)) throw new ApiError(409);
     await write().then(async (answer) => {
       qc.setQueryData(key, answer ?? (await adminFetch<PricingAnswer>(pricingPath(variant.id))));
+      // The quantity prices card checks its rows against the price of one piece (#2366).
+      void qc.invalidateQueries({ queryKey: ["variant-quantity-prices", variant.id] });
     });
   };
   const done = (which: Editing = editing) => {

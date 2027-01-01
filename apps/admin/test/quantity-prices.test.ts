@@ -94,10 +94,10 @@ describe("margin guard (cost.view only)", () => {
 });
 
 describe("quantityPricesChanged: the 'changed meanwhile' check before a save", () => {
-  const shown = { enabled: true, amount: 18500, tiers: [{ min_quantity: 5, amount: 18000 }] };
-  it("is false for the same prices and true when a tier or the price of one piece changed", () => {
-    expect(quantityPricesChanged(shown, { ...shown, tiers: [...shown.tiers] })).toBe(false);
-    expect(quantityPricesChanged(shown, { ...shown, amount: 19000 })).toBe(true);
-    expect(quantityPricesChanged(shown, { ...shown, tiers: [] })).toBe(true);
+  const shown = [{ min_quantity: 5, amount: 18000 }];
+  it("compares the tiers only: a new price of one piece is not someone else's change", () => {
+    expect(quantityPricesChanged(shown, [{ min_quantity: 5, amount: 18000 }])).toBe(false);
+    expect(quantityPricesChanged(shown, [])).toBe(true);
+    expect(quantityPricesChanged(shown, [{ min_quantity: 5, amount: 17900 }])).toBe(true);
   });
 });

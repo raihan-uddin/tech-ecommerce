@@ -127,8 +127,10 @@ export function marginFloor(guard: Guard | null, amount: number | null): number 
 }
 
 /**
- * Whether the quantity prices changed since the card showed them. The route has no stale-write
- * check of its own, so a save first reads again and refuses (as 409) when anything differs.
+ * Whether someone changed the quantity prices since the card showed them. The route has no
+ * stale-write check of its own, so a save first reads again and refuses (as 409) when the tiers
+ * differ. The price of one piece is left out: a price saved in Basics on this screen moves it, and
+ * the server checks the tiers against the price it has.
  */
-export const quantityPricesChanged = (shown: QuantityPrices, now: QuantityPrices) =>
-  shown.amount !== now.amount || JSON.stringify(shown.tiers) !== JSON.stringify(now.tiers);
+export const quantityPricesChanged = (shown: readonly Tier[], now: readonly Tier[]) =>
+  JSON.stringify(shown) !== JSON.stringify(now);

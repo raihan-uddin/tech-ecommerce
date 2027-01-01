@@ -76,9 +76,11 @@ function VariantQuantityPrices({ variant, title }: { variant: Variant; title: st
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  const [saved, setSaved] = useState(false);
+  // The skeleton waits a moment, so a shop without quantity prices shows no card flashing by.
+  const slow = useSlow(query.isPending || (query.isError && query.isFetching));
 
   if (query.isPending || (query.isError && query.isFetching)) {
+    if (!slow) return null;
     return (
       <Card title={title}>
         <p className="sr-only" role="status">
@@ -117,21 +119,12 @@ function VariantQuantityPrices({ variant, title }: { variant: Variant; title: st
   if (!rights.price.card) return <ReadOnly title={title} data={data} />;
   return (
     <Editor
-      // A save or "Load again" fills the rows anew.
-      key={query.dataUpdatedAt}
       title={title}
       variantId={variant.id}
       data={data}
       guard={guard}
-      saved={saved}
-      setSaved={setSaved}
-      onSaved={(answer) => {
-        qc.setQueryData(key, answer);
-        setSaved(true);
-      }}
-      reload={async () => {
-        await query.refetch();
-      }}
+      onSaved={(answer) => qc.setQueryData(key, answer)}
+      reload={async () => (await query.refetch()).data?.quantity_prices}
     />
   );
 }
@@ -190,50 +183,86 @@ function Editor({
   variantId,
   data,
   guard,
-  saved,
-  setSaved,
   onSaved,
   reload,
 }: {
   title: string;
   variantId: string;
+  /** The latest read: a price saved in Basics moves the price of one piece here too. */
   data: QuantityPrices;
   guard: Guard | null;
-  saved: boolean;
-  setSaved: (saved: boolean) => void;
   onSaved: (answer: QuantityPricesAnswer) => void;
-  reload: () => Promise<void>;
+  reload: () => Promise<QuantityPrices | undefined>;
 }) {
   const base = data.amount;
-  const loaded = rowsOf(data.tiers);
-  const [rows, setRows] = useState<Row[]>(loaded);
+  // The tiers the rows were filled from: the save's "changed meanwhile" check compares with them.
+  const [from, setFrom] = useState<Tier[]>(data.tiers);
+  const [rows, setRows] = useState<Row[]>(() => rowsOf(data.tiers));
+  const [saved, setSaved] = useState(false);
   // Problems show once a field has text, and for every row after a save was tried.
   const [tried, setTried] = useState(false);
   const [low, setLow] = useState<{ pieces: number; lowest: number }[] | null>(null);
-  const dirty = isDirty(loaded, rows);
+  const dirty = isDirty(rowsOf(from), rows);
   useLeaveWarning(dirty);
-  // A new row's first field gets focus.
-  const list = useRef<HTMLOListElement>(null);
-  const focusRow = useRef<number | null>(null);
+  // A later read with other tiers fills the rows only while nothing is typed: typing is kept.
+  const latest = useRef({ rows, dirty, from: JSON.stringify(from) });
+  latest.current = { rows, dirty, from: JSON.stringify(from) };
+  const tiersNow = JSON.stringify(data.tiers);
   useEffect(() => {
-    if (focusRow.current === null) return;
-    list.current?.children[focusRow.current]?.querySelector("input")?.focus();
+    if (tiersNow === latest.current.from || latest.current.dirty) return;
+    const next = JSON.parse(tiersNow) as Tier[];
+    setFrom(next);
+    setRows(rowsOf(next));
+  }, [tiersNow]);
+  // A new row's first field gets focus; after a removal, the row above it (or Add).
+  const list = useRef<HTMLOListElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const focusRow = useRef<number | "add" | null>(null);
+  useEffect(() => {
+    const at = focusRow.current;
+    if (at === null) return;
+    if (at === "add") addButton.current?.focus();
+    else list.current?.children[at]?.querySelector("input")?.focus();
     focusRow.current = null;
   }, [rows.length]);
 
   const { problems, tiers } = checkRows(rows, base);
   const mutation = useMutation({
-    mutationFn: async (send: Tier[]) => {
+    mutationFn: async ({ send }: { send: Tier[]; typed: Row[] }) => {
       // The route has no stale-write check: refuse (as 409) when someone changed them meanwhile.
       const now = await adminFetch<QuantityPricesAnswer>(quantityPricesPath(variantId));
-      if (quantityPricesChanged(data, now.quantity_prices)) throw new ApiError(409);
+      if (quantityPricesChanged(from, now.quantity_prices.tiers)) throw new ApiError(409);
       return adminFetch<QuantityPricesAnswer>(quantityPricesPath(variantId), {
         method: "POST",
         body: { tiers: send },
       });
     },
-    onSuccess: onSaved,
+    onSuccess: (answer, { typed }) => {
+      const kept = answer.quantity_prices.tiers;
+      setFrom(kept);
+      // Typed on during the save: that stays, and the card stays unsaved.
+      if (!isDirty(typed, latest.current.rows)) {
+        setRows(rowsOf(kept));
+        setSaved(true);
+      }
+      onSaved(answer);
+    },
   });
+
+  async function loadAgain() {
+    const fresh = await reload();
+    if (!fresh) return;
+    setFrom(fresh.tiers);
+    setRows(rowsOf(fresh.tiers));
+    setTried(false);
+    setLow(null);
+    mutation.reset();
+  }
+
+  function remove(i: number) {
+    focusRow.current = i > 0 ? i - 1 : rows.length > 1 ? 0 : "add";
+    change(rows.filter((_, k) => k !== i));
+  }
 
   function change(next: Row[]) {
     setRows(next);
@@ -264,7 +293,7 @@ function Editor({
       }
     }
     setLow(null);
-    mutation.mutate(tiers);
+    mutation.mutate({ send: tiers, typed: rows });
   }
 
   const state =
@@ -309,12 +338,13 @@ function Editor({
             quantityBefore={quantityBefore(rows, i)}
             guard={guard}
             onChange={(patch) => set(i, patch)}
-            onRemove={() => change(rows.filter((_, k) => k !== i))}
+            onRemove={() => remove(i)}
           />
         ))}
       </ol>
       {base !== null && rows.length < MAX_TIERS ? (
         <button
+          ref={addButton}
           type="button"
           onClick={add}
           className="inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1.5 text-body-sm font-semibold text-brand-primary-text transition-colors hover:bg-brand-primary-soft focus-visible:outline-2 focus-visible:outline-focus-ring"
@@ -355,9 +385,9 @@ function Editor({
         <Alert
           variant="warning"
           live
-          title={refused ? T.loadError : SCREEN_STATES.conflict.title}
+          title={refused ? T.refusedTitle : SCREEN_STATES.conflict.title}
           action={
-            <Button variant="secondary" onClick={() => void reload()}>
+            <Button variant="secondary" onClick={() => void loadAgain()}>
               {SCREEN_STATES.conflict.action}
             </Button>
           }
@@ -382,6 +412,20 @@ function Editor({
       ) : null}
     </Card>
   );
+}
+
+/** True once `pending` has lasted 400 ms, so a quick answer shows no skeleton first. */
+function useSlow(pending: boolean): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!pending) {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), 400);
+    return () => clearTimeout(timer);
+  }, [pending]);
+  return slow;
 }
 
 /** The most pieces of a valid row above row `i`, or null. */

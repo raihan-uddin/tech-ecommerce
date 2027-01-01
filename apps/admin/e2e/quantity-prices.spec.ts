@@ -116,6 +116,52 @@ test("Owner adds a row from the suggestions; Save shows only while changed and s
   });
 });
 
+test("typing on during a save is kept, and the card stays unsaved", async ({ page }) => {
+  await fakePost("/fake/quantity-prices", { delayMs: 1500 });
+  await open(page, owner);
+  await amount(page, 1).fill("17,900");
+  await save(page).click();
+  await expect(card(page).getByRole("button", { name: "Saving…" })).toBeVisible();
+  await amount(page, 1).fill("17,850");
+  await expect(save(page)).toBeVisible();
+  await expect(amount(page, 1)).toHaveValue("17,850");
+  await expect(card(page).getByRole("status").filter({ hasText: "Saved" })).toHaveCount(0);
+  expect(await posted()).toEqual({ tiers: [{ min_quantity: 5, amount: 17900 }] });
+  await save(page).click();
+  await expect(card(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(amount(page, 1)).toHaveValue("17850");
+});
+
+test("a cash price saved in Basics moves the price of one piece here, without 'changed meanwhile'", async ({
+  page,
+}) => {
+  // A role without cost.view: no margin question on either save.
+  await open(page, pricer);
+  await page
+    .getByRole("group", { name: "Prices" })
+    .getByRole("button", { name: "Change cash price" })
+    .click();
+  await page.getByLabel("New cash price (whole taka)").fill("17,000");
+  await page.keyboard.press("Enter");
+  await expect(card(page).getByText("৳17,000")).toBeVisible();
+  // ৳18,000 from 5 pieces is now above one piece: marked, and fixed by a lower price.
+  await expect(card(page).getByText("Must be lower than the price above it.")).toBeVisible();
+  await amount(page, 1).fill("16,900");
+  await save(page).click();
+  await expect(card(page).getByText(/Changed meanwhile/)).toHaveCount(0);
+  await expect(card(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  expect(await posted()).toEqual({ tiers: [{ min_quantity: 5, amount: 16900 }] });
+});
+
+test("removing a row moves focus to the row above, or to Add", async ({ page }) => {
+  await open(page, owner);
+  await card(page).getByRole("button", { name: "Add a quantity price" }).click();
+  await card(page).getByRole("button", { name: "Remove row 2" }).click();
+  await expect(quantity(page, 1)).toBeFocused();
+  await card(page).getByRole("button", { name: "Remove row 1" }).click();
+  await expect(card(page).getByRole("button", { name: "Add a quantity price" })).toBeFocused();
+});
+
 test("a row that breaks the rules is marked and nothing is sent", async ({ page }) => {
   await open(page, owner);
   await card(page).getByRole("button", { name: "Add a quantity price" }).click();

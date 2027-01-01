@@ -1159,7 +1159,11 @@ function pricesRoute(req, url, body, res) {
 // `/fake/quantity-prices {enabled?, variant?, tiers?}` sets them (someone else changes them).
 let quantity = freshQuantity();
 function freshQuantity() {
-  return { enabled: true, tiers: new Map([[VARIANT_ID, [{ min_quantity: 5, amount: 18000 }]]]) };
+  return {
+    enabled: true,
+    delayMs: 0,
+    tiers: new Map([[VARIANT_ID, [{ min_quantity: 5, amount: 18000 }]]]),
+  };
 }
 function quantityView(id) {
   const v = prices.get(id);
@@ -1194,6 +1198,7 @@ function saneTiers(tiers, base) {
 function quantityPricesRoute(req, url, body, res) {
   if (req.method === "POST" && url.pathname === "/fake/quantity-prices") {
     if (typeof body.enabled === "boolean") quantity.enabled = body.enabled;
+    if (typeof body.delayMs === "number") quantity.delayMs = body.delayMs;
     if (body.tiers) quantity.tiers.set(body.variant ?? VARIANT_ID, body.tiers);
     send(res, 204);
     return true;
@@ -1216,7 +1221,8 @@ function quantityPricesRoute(req, url, body, res) {
     const bad = saneTiers(sorted, prices.get(id).shop);
     if (bad) return (send(res, 400, { type: "invalid_data", message: bad }), true);
     quantity.tiers.set(id, sorted);
-    send(res, 200, quantityView(id));
+    const answer = quantityView(id);
+    setTimeout(() => send(res, 200, answer), quantity.delayMs);
     return true;
   }
   return false;
