@@ -237,6 +237,35 @@ medusaIntegrationTestRunner({
           400,
         );
       });
+
+      it("never touches the bulk prices, a customer group's prices or a hand-priced list", async () => {
+        const pricing = container.resolve(Modules.PRICING);
+        const made = async (title: string, more: object) => {
+          const [list] = await pricing.createPriceLists([
+            { title, description: title, type: "sale", status: "active", ...more } as never,
+          ]);
+          const res = await post(`price-lists/${list!.id}/prices/batch`, {
+            create: [{ variant_id: variant.Bullet, amount: 1900, currency_code: "bdt" }],
+          });
+          expect(res.status).toBe(200);
+          return list!.id;
+        };
+        const bulk = await made("Bulk pricing", { metadata: { bulk_pricing: true } });
+        const group = await made("Dealers", {
+          rules: { "customer.groups.id": ["cusgroup_dealers"] },
+        });
+        const byHand = await made("Old sale", {});
+        for (const [id, words] of [
+          [bulk, /bulk price list/],
+          [group, /some customers only/],
+          [byHand, /prices set by hand/],
+        ] as const) {
+          const res = await post(`price-lists/${id}/campaign`, { campaign: scope() });
+          expect(res.status).toBe(400);
+          expect(res.data.message).toMatch(words);
+          expect(await listPrices(id)).toEqual([1900]);
+        }
+      });
     });
   },
 });
