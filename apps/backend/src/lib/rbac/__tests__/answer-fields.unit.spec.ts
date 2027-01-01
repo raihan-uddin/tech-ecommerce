@@ -1,5 +1,5 @@
 import { GET } from "../../../api/ready/route";
-import { answerTypesReady, visibleFields } from "../answer-fields";
+import { answerTypesReady, maySelectBy, visibleFields } from "../answer-fields";
 
 // No modules are loaded here, so Medusa has no types: nothing may be shown, and it must be loud.
 describe("staff lists without Medusa's types", () => {
@@ -19,5 +19,32 @@ describe("staff lists without Medusa's types", () => {
 
   it("shows no field", () => {
     expect(visibleFields("/admin/products", "id,title,*variants", () => true)).toBe("id");
+  });
+});
+
+describe("sorting and filtering follow the same field rules as fields", () => {
+  const without = (key: string) => key !== "cost.view";
+  const all = () => true;
+  it("refuses an order by a cost field without cost.view", () => {
+    for (const order of ["cost_amount", "-margin_pct", "+variant_cost", " -margin"]) {
+      expect(maySelectBy("/admin/products", { order }, without)).toBe(false);
+      expect(maySelectBy("/admin/products", { order }, all)).toBe(true);
+    }
+    expect(maySelectBy("/admin/products", { order: "metadata.margin" }, without)).toBe(false);
+    expect(maySelectBy("/admin/products", { order: "-title" }, without)).toBe(true);
+  });
+  it("refuses an order or a filter by a whole metadata object without cost.view", () => {
+    for (const order of ["metadata", "-metadata", "product.metadata"]) {
+      expect(maySelectBy("/admin/price-lists", { order }, without)).toBe(false);
+      expect(maySelectBy("/admin/product-variants", { order }, without)).toBe(false);
+    }
+    expect(maySelectBy("/admin/price-lists", { metadata: { flash_deal: "true" } }, without)).toBe(
+      false,
+    );
+    expect(maySelectBy("/admin/price-lists", { order: "-metadata" }, all)).toBe(true);
+  });
+  it("refuses a filter by a cost field without cost.view", () => {
+    expect(maySelectBy("/admin/products", { margin_pct: { $lt: "5" } }, without)).toBe(false);
+    expect(maySelectBy("/admin/products", { margin_pct: { $lt: "5" } }, all)).toBe(true);
   });
 });

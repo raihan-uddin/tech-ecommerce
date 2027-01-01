@@ -275,6 +275,23 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("price lists are sorted by a whole metadata object only with cost.view", async () => {
+        for (const role of ROLES) {
+          if (!has(role, "prices.view")) continue;
+          const { headers } = await staffUser(getContainer(), role);
+          for (const order of ["metadata", "-metadata"]) {
+            const res = await call("get", `/admin/price-lists?order=${order}`, headers);
+            expect([role, order, res.status]).toEqual([
+              role,
+              order,
+              has(role, "cost.view") ? 200 : 403,
+            ]);
+          }
+          const plain = await call("get", "/admin/price-lists?order=-created_at", headers);
+          expect([role, plain.status]).toEqual([role, 200]);
+        }
+      });
+
       it("customers list is capped for roles without customers.export", async () => {
         const sales = await staffUser(getContainer(), "sales_showroom");
         const res = await call("get", "/admin/customers?limit=500", sales.headers);
