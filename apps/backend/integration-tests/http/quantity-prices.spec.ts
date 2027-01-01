@@ -552,6 +552,40 @@ medusaIntegrationTestRunner({
             });
           });
 
+          it.each(["before", "after"])(
+            "switched off while a customer group's list, made %s it, is on: still its own",
+            async (made) => {
+              const [group] = await getContainer()
+                .resolve(Modules.CUSTOMER)
+                .createCustomerGroups([{ name: "Dealers" }]);
+              const dealers = () =>
+                bulkList([tier(variantId, 5, null, 2000)], {
+                  title: "Dealer bulk",
+                  rules: { "customer.groups.id": [group!.id] },
+                });
+              let forGroup = made === "before" ? await dealers() : "";
+              const own = await bulkList([tier(variantId, 5, null, 2800)], {
+                status: "draft",
+                title: "Bulk pricing",
+              });
+              if (made === "after") forGroup = await dealers();
+              expect(await shown()).toEqual({
+                list: { ...plain, title: "Bulk pricing", state: "off" },
+                other_lists: [{ ...plain, title: "Dealer bulk", groups: ["Dealers"] }],
+              });
+
+              // The card shows and saves its own prices, not the group's.
+              const { headers } = await staffUser(getContainer(), "manager");
+              const before = (await rows()).filter((r) => r.list === forGroup);
+              const { tiers } = (await api.get(admin(), { headers })).data.quantity_prices;
+              expect(tiers).toEqual([{ min_quantity: 5, amount: 2800 }]);
+              expect((await post({ tiers: TIERS }, headers)).status).toBe(200);
+              const after = await rows();
+              expect(after.filter((r) => r.list === forGroup)).toEqual(before);
+              expect(after.filter((r) => r.list === own)).toHaveLength(TIERS.length);
+            },
+          );
+
           it("other lists that sell this variant: until when, from when, for whom", async () => {
             const container = getContainer();
             const [group] = await container
@@ -643,6 +677,15 @@ medusaIntegrationTestRunner({
           expect([busy.status, busy.data.message]).toEqual([409, PRICES_BUSY_MESSAGE]);
           await lock.release();
           expect(await rows()).toEqual(before);
+        });
+
+        it("a save waits for another save of the variant's prices too", async () => {
+          const { headers } = await staffUser(getContainer(), "manager");
+          const lock = await holdPriceLock(getContainer(), variantId);
+          const busy = await post({ tiers: TIERS }, headers);
+          expect([busy.status, busy.data.message]).toEqual([409, PRICES_BUSY_MESSAGE]);
+          await lock.release();
+          expect(await rows()).toEqual([]);
         });
 
         it("a failed save puts old rows back exactly: the same quantity twice, limits", async () => {

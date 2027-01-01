@@ -116,8 +116,10 @@ medusaIntegrationTestRunner({
         expect(batch.status).toBe(200);
         expect(await amounts(id)).toEqual([800, 850]);
 
+        const { version } = (await api.get(`/admin/price-lists/${id}`, { headers })).data;
         const fields = await onOneConnection(() =>
           post(`price-lists/${id}`, {
+            expected_version: version,
             title: "Renamed",
             rules: { "customer.groups.id": ["cusgroup_1"] },
           }),
@@ -195,7 +197,10 @@ medusaIntegrationTestRunner({
         expect(made.status).toBe(200);
         const change = (body: object) =>
           onOneConnection(() => post(`promotions/${made.data.promotion.id}`, body));
-        expect((await change({ application_method: { value: 5 } })).status).toBe(200);
+        const path = `/admin/promotions/${made.data.promotion.id}`;
+        const { version } = (await api.get(path, { headers })).data;
+        const five = { application_method: { value: 5 }, expected_version: version };
+        expect((await change(five)).status).toBe(200);
         const across = await change({
           limit: 20,
           application_method: { allocation: "across", target_type: "order" },

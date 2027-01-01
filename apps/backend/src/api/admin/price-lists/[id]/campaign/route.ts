@@ -2,7 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { recordAudit, recordAudits, type AuditActor } from "../../../../../lib/audit/record";
+import { auditRowsWithRetry, recordAudit } from "../../../../../lib/audit/record";
 import {
   hasRules,
   isFlash,
@@ -19,6 +19,7 @@ import {
   CampaignScope,
   planCampaign,
 } from "../../../../../lib/price-campaign";
+import { keepPriceListVersion, priceListChanged } from "../../../../../lib/record-version";
 import { BULK_KEY } from "../../../../../lib/quantity-prices";
 import { SINGLE_SALE_KEY } from "../../../../../lib/variant-sale";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
@@ -61,7 +62,9 @@ export async function POST(
   const { campaign, below_margin_reason: reason } = req.validatedBody;
   // A reason (products below the margin) is Owner only: rbac/route-table.ts refuses it otherwise.
   const pricing = req.scope.resolve(Modules.PRICING);
-  const { answer, flash } = await withListLock(req.scope, req.params.id!, async () => {
+  const filled = await withListLock(req.scope, req.params.id!, async () => {
+    // Not the list the caller read: answered (issue 2429).
+    if (await priceListChanged(req, res)) return null;
     const [list] = (await pricing.listPriceLists(
       { id: [req.params.id!] },
       { select: LIST_FIELDS, take: 1 },
@@ -122,8 +125,11 @@ export async function POST(
       await logFailedFill(req, list, input.was, keptBefore, err as Error);
       throw err;
     }
+    await keepPriceListVersion(req, res);
     return { answer, flash: isFlash(list) };
   });
+  if (!filled) return;
+  const { answer, flash } = filled;
   const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER);
   // A flash deal: the new prices may have put back a product past its quantity. The caps are
   // checked again, outside the lock the check takes itself. The fill is committed: a failure
@@ -204,10 +210,11 @@ const priceKey = (rows: PriceRow[]) =>
  * `price_list.campaign.failed`, checked, not assumed: the list's prices, campaign settings and
  * kept sold-out prices are read again and compared with those from before the fill. `differs` names
  * what is not as it was; `readable: false`: not all of it could be read, counted as changed. When
- * changed, the prices before and now per variant follow, as a fill logs them
- * (`price_list.campaign.prices`, `state: "after_failed_fill"`), in a write of their own, so the
- * first entry never depends on them. A failure here is logged only: the fill's own error is the
- * answer.
+ * changed, the prices before and now per variant follow (the kept ones only when they differ), as a
+ * fill logs them (`price_list.campaign.prices`, `state: "after_failed_fill"`), in a write of their
+ * own, so the first entry never depends on them. Written with the usual retries. Like other changes
+ * (lib/audit/core-writes.ts), only the first try is waited for: the retries run without the list's
+ * lock. The fill's own error is the answer.
  */
 async function logFailedFill(
   req: MedusaRequest,
@@ -216,7 +223,7 @@ async function logFailedFill(
   keptBefore: Record<string, StoredPrice[]>,
   error: Error,
 ) {
-  const actor: AuditActor = auditActor(req);
+  const actor = auditActor(req);
   let now: PriceRow[] | null = null;
   let fresh: FlashList | undefined;
   try {
@@ -253,17 +260,18 @@ async function logFailedFill(
       ? auditPrices(
           list.id,
           { was, now },
-          keptNow ? { was: keptBefore, now: keptNow } : { was: null, now: null },
+          differs.includes("kept") ? { was: keptBefore, now: keptNow } : { was: null, now: null },
           { state: "after_failed_fill" },
         )
       : [];
-  for (const entries of [[failed], prices]) {
-    try {
-      await recordAudits(req.scope, actor, entries);
-    } catch (auditErr) {
-      req.scope
-        .resolve(ContainerRegistrationKeys.LOGGER)
-        .error(`[price-campaign] failed-fill entry not written: ${(auditErr as Error).name}`);
-    }
-  }
+  await new Promise<void>((done) => {
+    const write = async () => {
+      for (const entries of [[failed], prices]) {
+        if (!entries.length) continue;
+        const rows = entries.map((e) => ({ ...e, actor }));
+        await auditRowsWithRetry(req.scope, rows, undefined, done);
+      }
+    };
+    void write().finally(done);
+  });
 }

@@ -87,7 +87,8 @@ smoke_admin() { # <version>
 admin_panel_on() { [[ ",${COMPOSE_PROFILES:-}," == *,admin,* ]]; }
 
 # panel.<domain>, the new admin (issue 2308), with the admin profile only. Public, no Access step
-# (owner decision, 31 Dec 2026): its sign-in page answers, and robots.txt disallows everything.
+# (owner decision, 31 Dec 2026): its sign-in page answers with no-store, and robots.txt disallows
+# everything.
 # Uses the caller's expect(), compose() and log().
 smoke_panel() { # <version>
   local v=$1 ok=0
@@ -98,6 +99,14 @@ smoke_panel() { # <version>
     log "  ✔ panel.$DOMAIN/robots.txt disallows everything"
   else
     log "  ✖ panel.$DOMAIN/robots.txt does not disallow everything"; ok=1
+  fi
+  # No page is kept by any cache: each carries its own script nonce (issue 2466, Caddyfile).
+  if compose "$v" exec -T caddy wget -S -q -O /dev/null --header "Host: panel.$DOMAIN" \
+    http://127.0.0.1:8080/login 2>&1 | tr -d '\r' \
+    | grep -Eiq '^[[:space:]]*cache-control:[[:space:]]*no-store[[:space:]]*$'; then
+    log "  ✔ panel.$DOMAIN/login is sent with Cache-Control: no-store"
+  else
+    log "  ✖ panel.$DOMAIN/login is not sent with Cache-Control: no-store"; ok=1
   fi
   return $ok
 }

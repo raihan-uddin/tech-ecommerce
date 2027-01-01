@@ -12,6 +12,7 @@ Source: issue 2308, epic 374 (Admin R1), `infra/compose.prod.yaml` (service `adm
   - the Cloudflare rate-limit rule below, at the edge (stock Caddy has no rate limiter);
   - Caddy (`panel.` block): request bodies of at most **1 MiB**, **9 MiB** on `/api/admin/uploads` (413 above); the visitor's own `CF-Connecting-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` are always replaced (`upstream`); `noindex` on every answer and a `robots.txt` that disallows everything;
   - headers: the app's own Content-Security-Policy (`frame-ancestors 'none'`; scripts run only with a per-request nonce made in `src/proxy.ts`, issue 2322, so no page may be cached at Cloudflare or anywhere else); Caddy adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and HSTS to every answer, and a deny-all policy to its own answers. The session cookie is host-only on `panel.<domain>`, `HttpOnly` and `Secure` (its exact name and `SameSite` are set by the app, issue 2320);
+  - nothing is cached: Caddy sends `Cache-Control: no-store` on every answer of `panel.` except `/_next/static/*` (build files named by their content, which keep Next's immutable caching), over the app's own value (issue 2466). Every page carries its own script nonce, so a kept copy must never be handed out again; `deploy.sh` checks the header on `/login`;
   - port 3100 is never published: the tunnel is the only way in.
 - The browser never calls the API: the app asks `medusa-server:9000` from its server with the staff member's token. `ADMIN_CORS` and `AUTH_CORS` do not list `panel.<domain>`, and a request from `panel.<domain>` straight to the API is refused (`apps/backend/integration-tests/http/admin-write-guard.spec.ts`).
 - It is **off by default**: the service is in the Compose profile `admin`, which only runs when `COMPOSE_PROFILES` in the env file names it. With it off, a deploy changes nothing for the shop.
@@ -37,7 +38,7 @@ Needs a release that has the `admin` service (this one or newer); `release.yml` 
 
 1. In `/srv/<project>/.env`, add `admin` to `COMPOSE_PROFILES`, e.g. `COMPOSE_PROFILES=storefront,cms,admin`. The tunnel hostname `panel` must exist first ("Before the first switch-on", step 1): the links appear with this deploy.
 2. Deploy the live version again (or the next one): `~/tech-ecommerce/infra/scripts/deploy.sh /srv/<project> <version>`. The deploy pulls `admin-<client>`, starts it and smoke-tests it; the log shows
-   `✔ panel.<domain>/login → 200` and `✔ panel.<domain>/robots.txt disallows everything`. If either fails, switch it off at once (see "Switch off"): `admin` is still in `COMPOSE_PROFILES`, so Medusa's admin would show links to a panel that does not work. Only a deploy of a **newer** version goes back to the previous release by itself, and even then `admin` stays in the env file.
+   `✔ panel.<domain>/login → 200`, `✔ panel.<domain>/robots.txt disallows everything` and `✔ panel.<domain>/login is sent with Cache-Control: no-store`. If any fails, switch it off at once (see "Switch off"): `admin` is still in `COMPOSE_PROFILES`, so Medusa's admin would show links to a panel that does not work. Only a deploy of a **newer** version goes back to the previous release by itself, and even then `admin` stays in the env file.
 3. From outside: `https://panel.<domain>/login` shows the sign-in page; sign in as a staff member; `https://admin.<domain>/app` and `/cms` work as before (still behind Access).
 4. Medusa's admin now shows "Open in the new admin" on a product and on Products overview, for every role that can open the new Catalogue. Accounts with two-factor do not see it until issue 2309: they cannot sign in there yet. No link at all while `admin` is not in `COMPOSE_PROFILES`.
 5. Start the trial (next section): the owner and one or two staff first.
@@ -46,7 +47,7 @@ Needs a release that has the `admin` service (this one or newer); `release.yml` 
 Owner, 31 Dec 2026: the owner and one or two staff use the new admin for about a week, then everyone moves. Everyone else keeps Medusa's admin meanwhile.
 
 **Before day 1 (lead)**
-1. The service is switched on and both smoke checks are green (above). The rate-limit rule includes `/api/session` ("Before the first switch-on", step 3).
+1. The service is switched on and all three smoke checks are green (above). The rate-limit rule includes `/api/session` ("Before the first switch-on", step 3).
 2. Choose the people with the owner. **Their names stay out of git and out of the public issue**: keep them in the lead's private notes, with who collects the problems.
 3. Each of them has a staff account of their own with the role they need, and a password used nowhere else. An account with two-factor switched on, by its role or by the person, cannot finish the sign-in here: it stays in Medusa's admin. Check this for each of them before day 1, the owner too.
 4. Give them the address and staff guide chapter 13 (`docs/staff-guide/13-new-admin.md`). Go through its "Your first day" together.
