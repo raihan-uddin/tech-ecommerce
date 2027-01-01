@@ -1,6 +1,14 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { checkBody, forward, refuse } from "../../../../lib/admin-api.ts";
+import {
+  allowedRoute,
+  checkBody,
+  forward,
+  forwardFile,
+  refuse,
+} from "../../../../lib/admin-api.ts";
+import { sessionEndedPath } from "../../../../lib/admin-fetch.ts";
+import { FILE_FAILED } from "../../../../lib/messages.ts";
 import { medusaOrigin } from "../../../../lib/medusa-auth.ts";
 import { clientIp, requestHttps } from "../../../../lib/request.ts";
 import { SESSION_COOKIE, sessionCookie } from "../../../../lib/session-cookie.ts";
@@ -27,6 +35,9 @@ async function pass(request: Request): Promise<Response> {
   const origin = medusaOrigin(process.env.MEDUSA_BACKEND_URL);
   if (!origin) return answer({ error: "unavailable" }, 503);
 
+  const file = allowedRoute(req.method, req.path)?.file;
+  if (file) return passFile(request, req, origin, token, file);
+
   const body =
     request.method === "GET" || request.method === "DELETE" ? null : await request.arrayBuffer();
   // Content-Length is what the limit was checked against; a body that differs is not forwarded.
@@ -43,6 +54,48 @@ async function pass(request: Request): Promise<Response> {
   );
   if (result.status === 401) return ended(request);
   return answer(result.body, result.status);
+}
+
+/**
+ * A file route (issue 2406), opened in its own tab: the file as it came, or one plain sentence.
+ * A session that ended goes to the sign-in page, as a page of this app would.
+ */
+async function passFile(
+  request: Request,
+  req: { path: string; search: string },
+  origin: string,
+  token: string,
+  type: string,
+): Promise<Response> {
+  const result = await forwardFile(fetch, origin, token, req, type, clientIp(request.headers));
+  if (result.status === 401) {
+    const response = NextResponse.redirect(
+      new URL(sessionEndedPath(`/orders`), request.url),
+      303,
+    );
+    response.cookies.set(SESSION_COOKIE, "", { ...sessionCookie(requestHttps(request)), maxAge: 0 });
+    return response;
+  }
+  if ("bytes" in result) {
+    return new Response(result.bytes, {
+      status: 200,
+      headers: {
+        "content-type": type,
+        "content-disposition": `inline; filename="${result.name}"`,
+        "cache-control": "private, no-store",
+      },
+    });
+  }
+  const text =
+    result.status === 403
+      ? FILE_FAILED.forbidden
+      : result.status === 404
+        ? FILE_FAILED.notFound
+        : FILE_FAILED.other;
+  return new Response(text, {
+    status: result.status,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+  });
 }
 
 function answer(body: unknown, status: number): Response {
