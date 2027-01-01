@@ -9,6 +9,7 @@ import {
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
+import { formatTakaExact } from "./money";
 
 /**
  * One SDK client for every admin extension (#278). The admin is served by the backend itself
@@ -127,7 +128,7 @@ const KNOWN_BN: Record<string, string> = {
   "Bulk prices need a normal price. Set the price first.":
     "পাইকারি দাম দিতে সাধারণ দাম লাগে। আগে সাধারণ দাম দিন।",
   "Each bulk price must start at a higher quantity.":
-    "প্রতিটি পাইকারি দাম আগেরটির চেয়ে বেশি পরিমাণ থেকে শুরু হতে হবে।",
+    "দুটি পাইকারি দাম একই পরিমাণ থেকে শুরু হতে পারে না। প্রতিটি সারিতে আলাদা পরিমাণ দিন।",
   // src/lib/spec-import.ts (issue 2142)
   "Could not be saved. Try this line again later.": "সেভ করা যায়নি। পরে এই লাইনটি আবার চেষ্টা করুন।",
   // src/lib/plain-path.ts (issue 2142)
@@ -136,7 +137,7 @@ const KNOWN_BN: Record<string, string> = {
   "The data has too many levels inside each other. Use at most 50 levels.":
     "তথ্যে একটির ভেতরে আরেকটি করে অনেক বেশি স্তর আছে। সর্বোচ্চ 50টি স্তর ব্যবহার করুন।",
   "The data has too many parts. Send fewer at a time.":
-    "তথ্যে অনেক বেশি অংশ আছে। একবারে কম করে পাঠান।",
+    "একবারে অনেক বেশি তথ্য পাঠানো হয়েছে। অল্প অল্প করে কয়েকবারে পাঠান।",
   // src/lib/product-import-template.ts (issue 1994)
   "The template cannot be made yet: your shop has no default currency or sales channel. Set them in Settings → Store.":
     "টেমপ্লেটটি এখনো তৈরি করা যাচ্ছে না: আপনার দোকানে ডিফল্ট মুদ্রা বা Sales channel ঠিক করা নেই। Settings → Store পেজে ঠিক করুন।",
@@ -497,7 +498,7 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     /^Each bulk price must be lower than the one before it \(([\d.]+)\); got ([\d.]+)\.$/,
     (before, got) =>
-      `প্রতিটি পাইকারি দাম আগের দামের চেয়ে কম হতে হবে। আগের দাম ৳${before}, আপনি দিয়েছেন ৳${got}।`,
+      `পরিমাণ যত বেশি, প্রতিটির দাম তত কম হতে হবে। প্রথম পাইকারি দামটি সাধারণ দামের চেয়ে কম হতে হবে। আপনি ${formatTakaExact(Number(got))} দিয়েছেন, কিন্তু এটি ${formatTakaExact(Number(before))}-এর চেয়ে কম হতে হবে।`,
   ],
   // assertCardFitsNewPrice in src/workflows/pricing/set-variant-shop-price.ts (issue 2350)
   [

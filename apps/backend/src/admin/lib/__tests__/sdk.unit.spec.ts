@@ -81,8 +81,11 @@ describe("errorText (server errors in the chosen language)", () => {
     expect(errorText(new FetchError(UNREADABLE_TEXT, "Bad Request", 400)).bn).toMatch(/^লেখায়/);
   });
 
-  it.each([TOO_MANY_LEVELS, TOO_MANY_PARTS])("translates the answer to too much data: %s", (en) => {
-    expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toMatch(/^তথ্যে/);
+  it.each([
+    [TOO_MANY_LEVELS, /^তথ্যে/],
+    [TOO_MANY_PARTS, /^একবারে অনেক বেশি তথ্য/],
+  ])("translates the answer to too much data: %s", (en, bn) => {
+    expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toMatch(bn);
   });
 
   it("translates why bulk prices are refused, as the server words it (issue 2415)", () => {
@@ -98,8 +101,10 @@ describe("errorText (server errors in the chosen language)", () => {
       return undefined;
     };
     expect(bn(null, [5, 2800])).toMatch(/^পাইকারি দাম দিতে সাধারণ দাম লাগে/);
-    expect(bn(3000, [5, 2800], [5, 2700])).toMatch(/^প্রতিটি পাইকারি দাম .*পরিমাণ/);
-    expect(bn(2400.5, [5, 2800])).toMatch(/^প্রতিটি পাইকারি দাম .*৳2400\.5, .*৳2800।$/);
+    expect(bn(3000, [5, 2800], [5, 2700])).toMatch(/^দুটি পাইকারি দাম একই পরিমাণ থেকে/);
+    expect(bn(2400.5, [5, 2800])).toMatch(
+      /আপনি ৳2,800 দিয়েছেন, কিন্তু এটি ৳2,400\.50?-এর চেয়ে কম হতে হবে।$/,
+    );
   });
 
   it("translates the sentence for a conflict (issue 2031)", () => {
