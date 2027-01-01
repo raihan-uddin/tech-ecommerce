@@ -405,7 +405,7 @@ medusaIntegrationTestRunner({
             expect(await photos()).toEqual(["Dome 2", A, C]);
             expect(await notices()).toEqual([
               expect.stringMatching(
-                /^The photos of 1 product.* if needed\.\n1টি পণ্যের .*\nDome 2$/,
+                /^The photos of 1 product.* was imported\. Check.* if needed\.\n1টি পণ্যের .*\nProducts \/ পণ্য: Dome 2$/,
               ),
             ]);
           });
@@ -517,7 +517,9 @@ medusaIntegrationTestRunner({
               [C, [C]],
             ]);
             expect(await notices()).toEqual([
-              expect.stringMatching(/^The photos of 1 product.*\n.*\nNew with$/),
+              expect.stringMatching(
+                /^The photos of 1 product.*imported\. If one of these products is new, it was made without photos\. Check.*\n.*হয়েছে। এর মধ্যে কোনো পণ্য নতুন হলে সেটি ছবি ছাড়া তৈরি হয়েছে। এই.*\nProducts \/ পণ্য: New with$/,
+              ),
             ]);
           });
 
@@ -550,7 +552,7 @@ medusaIntegrationTestRunner({
             expect(made.map((p) => p.images.map((i) => i.url))).toEqual([[], [kept.url]]);
             expect(made[0]!.thumbnail).toBeNull();
             expect(await notices()).toEqual([
-              expect.stringMatching(/^The photos of 1 product.*\n.*\nNew broken$/),
+              expect.stringMatching(/^The photos of 1 product.*\n.*\nProducts \/ পণ্য: New broken$/),
             ]);
           });
 

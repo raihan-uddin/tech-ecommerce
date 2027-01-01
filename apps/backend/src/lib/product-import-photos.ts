@@ -25,6 +25,9 @@ const samePhotos = ({ images, thumbnail }: FileProduct, photos: ProductPhotos) =
     JSON.stringify(images.map((i) => i.url)) === JSON.stringify(photos.images)) &&
   (thumbnail === undefined || (thumbnail || null) === photos.thumbnail);
 
+/** A product of the file whose photos were not saved. */
+type PhotosLeft = { name: string; isNew: boolean };
+
 const leavePhotos = (product: FileProduct) => {
   delete product.images;
   delete product.thumbnail;
@@ -43,7 +46,7 @@ export async function withImportPhotos(
   container: MedusaContainer,
   file: FileProducts,
   write: () => Promise<void>,
-): Promise<string[]> {
+): Promise<PhotosLeft[]> {
   const before = (p: FileProduct) => file.photos?.[p.id!];
   /** The library files that `p` gets and did not have (`newUploads`). */
   const filesOf = (p: FileProduct, had = before(p)) =>
@@ -61,10 +64,10 @@ export async function withImportPhotos(
   const files = new Map([...file.create, ...changed].flatMap((p) => [...filesOf(p)]));
   const busyFiles = new Set<string>();
   const busyProducts = new Set<string>();
-  const left: string[] = [];
+  const left: PhotosLeft[] = [];
   const leave = (p: FileProduct) => {
     leavePhotos(p);
-    left.push(p.title || p.handle || p.id!);
+    left.push({ name: p.title || p.handle || p.id!, isNew: !p.id });
   };
 
   const save = async () => {
@@ -123,10 +126,12 @@ export async function withImportPhotos(
 }
 
 /** Under the bell in the admin, next to Medusa's own notice. That one has no language either. */
-export async function notifyPhotosLeft(container: MedusaContainer, products: string[]) {
+export async function notifyPhotosLeft(container: MedusaContainer, products: PhotosLeft[]) {
   const n = products.length;
   if (!n) return;
-  const names = products.slice(0, MAX_NAMES).join(", ");
+  const named = products.slice(0, MAX_NAMES);
+  const names = named.map((p) => p.name).join(", ");
+  const made = named.some((p) => p.isNew);
   const more = n - MAX_NAMES;
   await container.resolve(Modules.NOTIFICATION).createNotifications({
     to: "",
@@ -135,10 +140,10 @@ export async function notifyPhotosLeft(container: MedusaContainer, products: str
     data: {
       title: "Product import: photos not changed / প্রোডাক্ট ইমপোর্ট: ছবি বদলানো হয়নি",
       description: [
-        `The photos of ${n} product(s) were not changed. Somebody changed or was saving these photos after the file was uploaded, or a photo in the file is no longer in the Media library. Everything else in the file was imported. Check the photos of these products, and correct them on the product's page if needed.`,
-        `${n}টি পণ্যের ছবি বদলানো হয়নি। ফাইলটি আপলোড করার পরে কেউ এই ছবিগুলো বদলেছেন বা সেভ করছিলেন, অথবা ফাইলের কোনো ছবি মিডিয়া লাইব্রেরিতে আর নেই। ফাইলের বাকি সব ইমপোর্ট হয়েছে। এই পণ্যগুলোর ছবি দেখে নিন, দরকার হলে পণ্যের পেজে ঠিক করুন।`,
+        `The photos of ${n} product(s) were not changed. Somebody changed or was saving these photos after the file was uploaded, or a photo in the file is no longer in the Media library. Everything else in the file was imported.${made ? " If one of these products is new, it was made without photos." : ""} Check the photos of these products, and correct them on the product's page if needed.`,
+        `${n}টি পণ্যের ছবি বদলানো হয়নি। ফাইলটি আপলোড করার পরে কেউ এই ছবিগুলো বদলেছেন বা সেভ করছিলেন, অথবা ফাইলের কোনো ছবি মিডিয়া লাইব্রেরিতে আর নেই। ফাইলের বাকি সব ইমপোর্ট হয়েছে।${made ? " এর মধ্যে কোনো পণ্য নতুন হলে সেটি ছবি ছাড়া তৈরি হয়েছে।" : ""} এই পণ্যগুলোর ছবি দেখে নিন, দরকার হলে পণ্যের পেজে ঠিক করুন।`,
         // Once, for both.
-        `${names}${more > 0 ? ` and ${more} more / এবং আরও ${more}টি` : ""}`,
+        `Products / পণ্য: ${names}${more > 0 ? ` and ${more} more / এবং আরও ${more}টি` : ""}`,
       ].join("\n"),
     },
   });

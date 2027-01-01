@@ -15,6 +15,13 @@ class PhotoError extends Error {
   readonly status = 409;
   readonly statusCode = 409;
   readonly expose = true;
+  /** For the new admin, which has its own words (`handleError` sends it). */
+  constructor(
+    message: string,
+    readonly code?: "photo_file_busy" | "photo_deleted",
+  ) {
+    super(message);
+  }
 }
 
 /**
@@ -52,7 +59,7 @@ export const withFileLock = <T>(
     container,
     keys.map((key) => `media-file:${key}`),
     job,
-    () => new PhotoError(message),
+    () => new PhotoError(message, "photo_file_busy"),
   );
 
 /**
@@ -133,7 +140,8 @@ export async function withNewPhotos<T>(
       if ([...now.keys()].some((key) => !before.has(key))) {
         throw new PhotoError(PHOTOS_BUSY_MESSAGE);
       }
-      if ((await deletedFiles(container, now)).size) throw new PhotoError(PHOTO_DELETED_MESSAGE);
+      if ((await deletedFiles(container, now)).size)
+        throw new PhotoError(PHOTO_DELETED_MESSAGE, "photo_deleted");
       return job();
     }),
   );

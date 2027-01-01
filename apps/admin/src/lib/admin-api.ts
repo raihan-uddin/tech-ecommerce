@@ -24,6 +24,7 @@ const ID: Record<string, RegExp> = {
   promotion: new RegExp(`^promo_${ULID}$`),
   campaign: new RegExp(`^procamp_${ULID}$`),
   brand: new RegExp(`^brand_${ULID}$`),
+  media: new RegExp(`^med_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
@@ -110,6 +111,7 @@ export const ALLOWED: readonly Route[] = [
   // Photos (R1-10). Only the upload takes a file.
   { methods: ["POST"], path: "/admin/uploads", multipart: true },
   { methods: ["GET"], path: "/admin/media" },
+  { methods: ["GET"], path: "/admin/media/:media" },
   { methods: ["POST"], path: "/admin/media/attach" },
   // Stock counts (R1-12).
   { methods: ["GET"], path: "/admin/stock-by-location" },

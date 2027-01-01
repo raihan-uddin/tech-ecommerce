@@ -31,9 +31,9 @@ export const PHOTOS_BUSY_MESSAGE =
 /** A photo of the save was deleted from the library meanwhile (lib/product-photo-lock.ts). */
 export const PHOTO_DELETED_MESSAGE =
   "Nothing was saved: one of these photos was deleted from the media library. Load the page again, then choose another photo.";
-/** A photo of the save is held by an import or a delete (lib/product-photo-lock.ts). */
+/** A photo of the save is held by another save, an import or a delete (lib/product-photo-lock.ts). */
 export const PHOTO_FILE_BUSY_MESSAGE =
-  "Nothing was saved: one of these photos is being used by an import or is being deleted right now. Keep this page open and try again in a few minutes.";
+  "Nothing was saved: one of these photos is being used in another save or an import, or is being deleted right now. Keep this page open and try again in a few minutes.";
 /** A file that somebody deletes while a product is saved with it (lib/media.ts). */
 export const FILE_BUSY_MESSAGE =
   "Nothing was deleted: a product is being saved with this file right now. Try again in a moment.";

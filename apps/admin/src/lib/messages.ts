@@ -684,6 +684,8 @@ export const PHOTOS = {
       forbidden: "Your role does not allow adding photos.",
       conflict:
         "This product was changed meanwhile. Press Retry: it loads the product again and adds the photo.",
+      busy: "This photo is being used in another save or an import, or is being deleted right now. Try again in a few minutes.",
+      deleted: "This photo was deleted from the library. Choose another one.",
       unavailable: "The shop's server does not answer. Try again in a moment.",
       error: "It could not be added. Try again; if it keeps happening, tell our support.",
       session: "Your session has ended.",
@@ -703,6 +705,14 @@ export const PHOTOS = {
     conflict:
       "Nothing was added. Load again reads the product as it is now; the photos you chose stay chosen.",
     reloaded: "Loaded again. The photos you chose are still chosen.",
+    notAdded: "Nothing was added",
+    // `n`: how many photos were chosen.
+    busy: (n: number) =>
+      `${n === 1 ? "This photo" : "One of these photos"} is being used in another save or an import, or is being deleted right now. Try again in a few minutes.`,
+    deleted: (n: number) =>
+      n === 1
+        ? "This photo was deleted from the library. Choose another one."
+        : "One of these photos was deleted from the library. Choose another one; the others stay chosen.",
     added: (n: number) =>
       n === 0
         ? "These photos were already on the product."

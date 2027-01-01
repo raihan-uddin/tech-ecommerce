@@ -824,7 +824,7 @@ medusaIntegrationTestRunner({
               const refused = await added;
               expect(deleted.status).toBe(200);
               expect(refused.status).toBeGreaterThanOrEqual(400);
-              expect(refused.data.message).toBe(message);
+              expect([refused.data.code, refused.data.message]).toEqual(["photo_deleted", message]);
               expect((await productImages(id)).urls).toEqual([A]);
             },
           );
@@ -849,7 +849,11 @@ medusaIntegrationTestRunner({
               .execute(key, async () => {
                 for (const add of [() => attach(b.id), () => savePhotos({}), batch, create]) {
                   const busy = await add();
-                  expect([busy.status, busy.data.message]).toEqual([409, PHOTO_FILE_BUSY_MESSAGE]);
+                  expect([busy.status, busy.data.code, busy.data.message]).toEqual([
+                    409,
+                    "photo_file_busy",
+                    PHOTO_FILE_BUSY_MESSAGE,
+                  ]);
                 }
                 expect((await productImages(id)).urls).toEqual([A]);
                 // The same file on a product that has it already: nobody can delete it.

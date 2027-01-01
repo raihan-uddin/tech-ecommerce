@@ -314,7 +314,10 @@ test("pick from the library: search, tick, add", async ({ page }) => {
   await dialog.getByRole("button", { name: "Add to this product" }).click();
   await expect(dialog).toBeHidden();
   await expect(photos(page).getByText("1 photo added.")).toBeVisible();
-  expect(await posted("/admin/media/attach")).toEqual({ product_id: id, media_ids: ["med_02"] });
+  expect(await posted("/admin/media/attach")).toEqual({
+    product_id: id,
+    media_ids: ["med_01JG3Z8Q4W5E6R7T8Y9W0V1A22"],
+  });
   await expect(tiles(page)).toHaveCount(3);
 
   // The screen read the product again: the next save of another card is not "changed meanwhile".
@@ -350,7 +353,7 @@ test("library: Load again reads the product, keeps the window and the choice, th
   const theirs = await fetch(`${fake}/admin/media/attach`, {
     method: "POST",
     headers: { authorization: `Bearer ${token({})}` },
-    body: JSON.stringify({ product_id: id, media_ids: ["med_02"] }),
+    body: JSON.stringify({ product_id: id, media_ids: ["med_01JG3Z8Q4W5E6R7T8Y9W0V1A22"] }),
   });
   expect(theirs.status).toBe(200);
   const add = dialog.getByRole("button", { name: "Add to this product" });
@@ -563,7 +566,7 @@ async function colleagueAdds() {
   const answer = await fetch(`${fake}/admin/media/attach`, {
     method: "POST",
     headers: { authorization: `Bearer ${token({})}` },
-    body: JSON.stringify({ product_id: id, media_ids: ["med_02"] }),
+    body: JSON.stringify({ product_id: id, media_ids: ["med_01JG3Z8Q4W5E6R7T8Y9W0V1A22"] }),
   });
   expect(answer.status).toBe(200);
 }
@@ -684,4 +687,112 @@ test("Retry waits until a new order is saved or undone (issue 2450)", async ({ p
   await expect(tiles(page)).toHaveCount(3);
   await expect(card.getByRole("button", { name: "Save" })).toHaveCount(0);
   expect(await stored()).toEqual([photo("photo-back"), photo("photo"), photo("upload-1")]);
+});
+
+// Issue 2489: the API says with a code that the photo's file is taken, or was deleted.
+const refuse = (route: string, code: string) =>
+  fakePost("/fake/answer", {
+    method: "POST",
+    path: route,
+    status: 409,
+    body: { type: "conflict", code, message: "internal words" },
+  });
+const ONE_BUSY =
+  "This photo is being used in another save or an import, or is being deleted right now. Try again in a few minutes.";
+const ONE_DELETED = "This photo was deleted from the library. Choose another one.";
+
+test("library: a busy photo has its own text, the choice stays, and Retry adds it (issue 2489)", async ({
+  page,
+}) => {
+  await open(page);
+  const basics = page.getByRole("region", { name: "Basics" });
+  await basics.getByLabel("Name").fill("My name");
+  await photos(page).getByRole("button", { name: "Pick from library" }).click();
+  const dialog = page.getByRole("dialog", { name: "Pick from library" });
+  await dialog.getByLabel("Search name, tag or product").fill("box");
+  await dialog.getByRole("checkbox", { name: "dome-box.png" }).check();
+  await refuse("/admin/media/attach", "photo_file_busy");
+  await dialog.getByRole("button", { name: "Add to this product" }).click();
+  await expect(dialog.getByText(ONE_BUSY)).toBeVisible();
+  await expect(dialog.getByText("Someone else changed this meanwhile")).toHaveCount(0);
+  await expect(dialog.getByText("1 chosen")).toBeVisible();
+  await expect(dialog.getByLabel("Search name, tag or product")).toHaveValue("box");
+  await shot(page, "photos-library-busy");
+  await dialog.getByRole("button", { name: "Retry" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(tiles(page)).toHaveCount(3);
+  await expect(basics.getByLabel("Name")).toHaveValue("My name");
+});
+
+test("library: a deleted photo is no longer chosen, the others are, and can be added (issue 2489)", async ({
+  page,
+}) => {
+  await open(page);
+  await photos(page).getByRole("button", { name: "Pick from library" }).click();
+  const dialog = page.getByRole("dialog", { name: "Pick from library" });
+  const add = dialog.getByRole("button", { name: "Add to this product" });
+  await dialog.getByRole("checkbox", { name: "dome-box.png" }).check();
+  await refuse("/admin/media/attach", "photo_deleted");
+  await add.click();
+  await expect(dialog.getByText(ONE_DELETED)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Retry" })).toHaveCount(0);
+
+  // Two chosen; the first was deleted before this try: the API does not find it.
+  await dialog.getByRole("checkbox", { name: "dome-side.png" }).check();
+  await expect(dialog.getByText("2 chosen")).toBeVisible();
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: "/admin/media/attach",
+    status: 404,
+    body: { type: "not_found", message: "internal words" },
+  });
+  const box = (await (
+    await fetch(`${fake}/admin/media?q=box`, { headers: { authorization: `Bearer ${token({})}` } })
+  ).json()) as { items: { id: string }[] };
+  await fakePost("/fake/answer", {
+    method: "GET",
+    path: `/admin/media/${box.items[0]!.id}`,
+    status: 404,
+    body: {},
+  });
+  await add.click();
+  await expect(
+    dialog.getByText(
+      "One of these photos was deleted from the library. Choose another one; the others stay chosen.",
+    ),
+  ).toBeVisible();
+  await expect(dialog.getByText("1 chosen")).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: "dome-side.png" })).toBeChecked();
+  await shot(page, "photos-library-deleted");
+  await add.click();
+  await expect(dialog).toBeHidden();
+  expect(await posted("/admin/media/attach")).toEqual({
+    product_id: id,
+    media_ids: ["med_01JG3Z8Q4W5E6R7T8Y9W0V1A22"],
+  });
+  await expect(tiles(page)).toHaveCount(3);
+});
+
+test("upload: a busy or a deleted photo has its own text (issue 2489)", async ({ page }) => {
+  await open(page);
+  const card = photos(page);
+  const choose = async (name: string) => {
+    const chooser = page.waitForEvent("filechooser");
+    await card.getByRole("button", { name: "+ Drop or choose photos" }).click();
+    await (await chooser).setFiles([png(name)]);
+  };
+  await refuse(path, "photo_file_busy");
+  await choose("busy.png");
+  await expect(card.getByText(ONE_BUSY)).toBeVisible();
+  await card.getByRole("button", { name: "Retry" }).click();
+  await expect(tiles(page)).toHaveCount(3);
+  // Stored once: Retry only added it to the product.
+  expect((await requests()).filter((l) => l === "POST /admin/uploads")).toHaveLength(1);
+
+  await refuse(path, "photo_deleted");
+  await choose("gone.png");
+  await expect(card.getByText(ONE_DELETED)).toBeVisible();
+  await expect(card.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Dismiss" }).click();
+  await expect(tiles(page)).toHaveCount(3);
 });
