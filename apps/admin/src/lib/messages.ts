@@ -41,6 +41,12 @@ export const SCREEN_STATES = {
 
 export type SignInError = keyof typeof SIGN_IN_ERRORS;
 
+/** The sign-in page (issue 2369). */
+export const LOGIN = {
+  title: "Sign in",
+  help: "Use the email your staff invite was sent to. Forgot your password? Ask the shop owner.",
+} as const;
+
 const KNOWN = new Set<string>(Object.values(SIGN_IN_ERRORS));
 
 export function signInError(code: string | undefined): string | null {
