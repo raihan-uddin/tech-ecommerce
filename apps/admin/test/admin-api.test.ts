@@ -115,6 +115,18 @@ describe("allowedRoute", () => {
     expect(allowedRoute("GET", `/admin/variants/${v}/cost`)).toBeNull();
   });
 
+  it("forwards the product's SEO save (issue 2362), POST only, product ids only", () => {
+    const p = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    expect(allowedRoute("POST", `/admin/products/${p}/seo`)).not.toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/seo`)?.multipart).toBeUndefined();
+    expect(allowedRoute("GET", `/admin/products/${p}/seo`)).toBeNull();
+    expect(
+      allowedRoute("POST", "/admin/products/variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C/seo"),
+    ).toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/seo/x`)).toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/SEO`)).toBeNull();
+  });
+
   it("forwards the Bangla version save (issue 2371), POST on a product id only", () => {
     const p = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
     expect(allowedRoute("POST", `/admin/products/${p}/content`)).not.toBeNull();
