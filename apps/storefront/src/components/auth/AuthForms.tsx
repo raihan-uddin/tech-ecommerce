@@ -151,9 +151,11 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
       ? t("denied")
       : f.state.status === "rate"
         ? t("rate", { minutes: String(f.state.minutes) })
-        : f.state.status === "error"
-          ? t("error")
-          : null;
+        : f.state.status === "unfinished"
+          ? t("unfinished")
+          : f.state.status === "error"
+            ? t("error")
+            : null;
   return (
     <form action={f.dispatch} onSubmit={f.onSubmit} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="next" value={next} />

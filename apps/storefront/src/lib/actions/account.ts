@@ -318,7 +318,8 @@ export type PasswordChangeState =
   | { status: "wrong" }
   | { status: "noPassword" }
   | { status: "rate"; minutes: number }
-  | { status: "done" }
+  /** `googleRemoved`: Google sign-in was removed, as its email is not the account's. */
+  | { status: "done"; googleRemoved: boolean }
   | { status: "error" };
 
 /** Changes the signed-in customer's password and rotates their session cookie (issue 789). */
@@ -330,13 +331,13 @@ export async function changePassword(
   const parsed = parsePasswordChange(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
   try {
-    const res = await post<{ ok: true; token?: string }>(
+    const res = await post<{ ok: true; token?: string; google_removed?: boolean }>(
       "/store/customers/me/password",
       parsed.value,
       await backendClientHeaders(),
     );
     if (res.token) await setSessionCookie(res.token);
-    return { status: "done" };
+    return { status: "done", googleRemoved: res.google_removed === true };
   } catch (err) {
     if (err instanceof BackendError) {
       if (err.status === 401 && err.code === "wrong_password") return { status: "wrong" };

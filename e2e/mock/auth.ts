@@ -213,6 +213,13 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     return (json(res, 200, { token: tok }), true);
   }
 
+  // Test hook: the customer also signs in with Google, under an email that is not the account's.
+  if (path === "/__mock/other-google") {
+    const c = [...customers.values()].find((x) => x.phone === url.searchParams.get("phone"));
+    if (c) c.google = true;
+    return (json(res, c ? 200 : 404, {}), true);
+  }
+
   // Test hook: create a Google-only customer with no password (issue 789).
   if (path === "/__mock/google-customer" && method === "POST") {
     return run((b) => {
@@ -395,7 +402,9 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       }
       c.password = String(b.new_password);
       c.tokenVersion += 1;
-      json(res, 200, { ok: true, token: tokenOf(c) });
+      const google_removed = !!c.google;
+      c.google = false;
+      json(res, 200, { ok: true, token: tokenOf(c), google_removed });
     });
   }
 

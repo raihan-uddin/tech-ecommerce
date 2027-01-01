@@ -216,7 +216,11 @@ export function ChangePasswordForm({
       {state.status === "done" ? (
         <Alert variant="success" live>
           {t("passwordChanged")}
-          {hasGoogle ? ` ${t("passwordChangedGoogle")}` : null}
+          {state.googleRemoved
+            ? ` ${t("passwordChangedGoogleRemoved")}`
+            : hasGoogle
+              ? ` ${t("passwordChangedGoogle")}`
+              : null}
         </Alert>
       ) : state.status === "noPassword" ? (
         <Alert variant="info" live>

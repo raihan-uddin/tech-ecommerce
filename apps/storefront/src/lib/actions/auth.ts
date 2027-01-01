@@ -45,6 +45,8 @@ export type LoginState =
   | { status: "invalid"; errors: Errors<LoginField> }
   /** Wrong phone/email or password: one generic message, never which one. */
   | { status: "denied" }
+  /** The password is right, but the last reset could not be finished: ask for a new link. */
+  | { status: "unfinished" }
   | Rate
   | { status: "error" };
 
@@ -86,6 +88,8 @@ const status = (err: unknown) => (err instanceof BackendError ? err.status : und
  */
 const emailTaken = (err: unknown) =>
   err instanceof BackendError && err.status === 409 && err.code === "email_in_use";
+/** The backend could not finish a password reset: 500 `reset_unfinished`. */
+const unfinished = (err: unknown) => err instanceof BackendError && err.code === "reset_unfinished";
 const bot = (err: unknown) =>
   err instanceof BackendError && isTurnstileFailure(err.status, err.type);
 const rate = (err: unknown): Rate => ({
@@ -113,6 +117,7 @@ export async function signIn(_prev: LoginState, form: FormData): Promise<LoginSt
     if (s === 401 || s === 400) return { status: "denied" };
     if (s === 429) return rate(err);
     console.error("sign in failed", err);
+    if (unfinished(err)) return { status: "unfinished" };
     return { status: "error" };
   }
   redirect(safeNext(form.get("next")));
@@ -213,9 +218,7 @@ export async function resetPassword(_prev: ResetState, form: FormData): Promise<
     if (s === 400 || s === 401 || s === 404) return { status: "expired" };
     if (s === 429) return rate(err);
     console.error("password update failed", err);
-    if (err instanceof BackendError && err.code === "reset_unfinished") {
-      return { status: "unfinished" };
-    }
+    if (unfinished(err)) return { status: "unfinished" };
     return { status: "error" };
   }
 }
