@@ -1139,7 +1139,7 @@ function pricesRoute(req, url, body, res) {
 // --- Product content (issue 2371): POST /admin/products/:id/content ---
 // Only the keys sent change; "" clears one. The warranty terms need `catalogue.edit`.
 const CONTENT_MAX = { title_bn: 200, description_bn: 10000, summary_bn: 600 };
-/** As content-rules.ts `fitsChars`: code units, or letters (graphemes) within 4 units each. */
+/** Approximately content-rules.ts `fitsChars`: code units, or graphemes within 4 units each (without its hasanta join). */
 const fitsChars = (text, max) =>
   text.length <= max ||
   (text.length <= max * 4 && [...new Intl.Segmenter().segment(text)].length <= max);

@@ -65,7 +65,7 @@ export function BanglaCard() {
 
   const canEdit = rights.text;
   const showCopy = canEdit && canCopyEnglish(form, product);
-  const count = (k: keyof Bangla) => PRODUCT.count(charCount(form[k]), BANGLA_MAX[k]);
+  const count = (k: keyof Bangla) => PRODUCT.count(charCount(form[k].trim()), BANGLA_MAX[k]);
   const tooLong = (k: keyof Bangla) => (errors[k] ? PRODUCT.tooLong(BANGLA_MAX[k]) : undefined);
 
   return (
