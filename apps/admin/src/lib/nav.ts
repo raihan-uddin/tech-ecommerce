@@ -27,7 +27,14 @@ export type RailItem = {
  */
 export const RAIL: readonly RailItem[] = [
   { id: "home", label: "Home", href: "/" },
-  { id: "orders", label: "Orders", href: "/orders", menu: "/orders", old: "/orders" },
+  // The old admin's daily order list (as on Home), hidden with it (issue 384 review).
+  {
+    id: "orders",
+    label: "Orders",
+    href: "/orders",
+    menu: "/order-queue",
+    old: "/order-queue",
+  },
   { id: "catalogue", label: "Catalogue", href: "/catalogue", menu: "/products" },
   {
     id: "prices",
@@ -54,7 +61,13 @@ export const RAIL: readonly RailItem[] = [
     old: "/customers",
   },
   { id: "insights", label: "Insights", href: "/insights" },
-  { id: "apps", label: "Apps", href: "/apps", old: "/settings/business" },
+  {
+    id: "apps",
+    label: "Apps",
+    href: "/apps",
+    menu: "/settings/business",
+    old: "/settings/business",
+  },
   {
     id: "settings",
     label: "Settings",

@@ -57,7 +57,7 @@ test("the rail opens places without a screen in the old admin, in a new tab, and
   const orders = rail(page).getByRole("link", {
     name: "Orders (opens the old admin in a new tab)",
   });
-  await expect(orders).toHaveAttribute("href", old("/orders"));
+  await expect(orders).toHaveAttribute("href", old("/order-queue"));
   await expect(orders).toHaveAttribute("target", "_blank");
   await expect(orders).toHaveAttribute("title", "Opens the old admin in a new tab");
   for (const [name, path] of [
@@ -84,15 +84,19 @@ test("the rail opens places without a screen in the old admin, in a new tab, and
   await shot(page, "fallback-rail-1440");
 
   const [tab] = await Promise.all([page.waitForEvent("popup"), orders.click()]);
-  await expect(tab).toHaveURL(old("/orders"));
+  await expect(tab).toHaveURL(old("/order-queue"));
   await expect(page).toHaveURL(`${app}/`);
 });
 
 test("a hidden menu still hides its place", async ({ page }) => {
-  await as(page, OWNER, ["/orders"]);
+  await as(page, OWNER, ["/order-queue"]);
   await page.goto("/");
   await expect(rail(page).getByRole("link", { name: /^Home/ })).toBeVisible();
   await expect(rail(page).getByRole("link", { name: /^Orders/ })).toHaveCount(0);
+  await as(page, OWNER, ["/settings/business"]);
+  await page.goto("/");
+  await expect(rail(page).getByRole("link", { name: /^Settings/ })).toBeVisible();
+  await expect(rail(page).getByRole("link", { name: /^Apps/ })).toHaveCount(0);
 });
 
 test("opened by its address, a place says where the job is done and links there", async ({
@@ -108,7 +112,7 @@ test("opened by its address, a place says where the job is done and links there"
   const open = main.getByRole("link", {
     name: "Open Orders in the old admin (opens in a new tab)",
   });
-  await expect(open).toHaveAttribute("href", old("/orders"));
+  await expect(open).toHaveAttribute("href", old("/order-queue"));
   await expect(open).toHaveAttribute("target", "_blank");
   await shot(page, "fallback-page-1440");
 
@@ -133,7 +137,7 @@ test("⌘K marks them as the old admin and opens them in a new tab", async ({ pa
   await expect(first).toContainText("Orders");
   await expect(first).toContainText("Old admin");
   const [tab] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("Enter")]);
-  await expect(tab).toHaveURL(old("/orders"));
+  await expect(tab).toHaveURL(old("/order-queue"));
 });
 
 test("on a phone: the More menu marks them, and the page fits 390", async ({ page }) => {

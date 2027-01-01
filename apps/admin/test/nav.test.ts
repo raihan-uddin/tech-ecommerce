@@ -10,11 +10,19 @@ import {
 
 describe("visibleRail", () => {
   it("hides a rail item whose menu path is blocked", () => {
-    const labels = visibleRail(["/orders", "/settings/store"]).map((item) => item.label);
+    const labels = visibleRail(["/order-queue", "/settings/store"]).map((item) => item.label);
     expect(labels).not.toContain("Orders");
     expect(labels).not.toContain("Settings");
     expect(labels).toContain("Home");
     expect(labels).toContain("Catalogue");
+  });
+
+  it("hides Apps and Orders with the old-admin page they open (issue 384 review)", () => {
+    const labels = (hidden: string[]) => visibleRail(hidden).map((item) => item.label);
+    expect(labels(["/settings/business"])).not.toContain("Apps");
+    expect(labels(["/settings/business"])).toContain("Settings");
+    expect(labels(["/order-queue"])).not.toContain("Orders");
+    expect(labels([])).toEqual(expect.arrayContaining(["Apps", "Orders"]));
   });
 
   it("keeps every item when nothing is hidden", () => {
@@ -71,7 +79,7 @@ describe("paletteEntries", () => {
     expect(viewer).not.toContain("out-of-stock");
     expect(ids([])).not.toContain("products");
     expect(ids(["catalogue.view"], ["/products"])).not.toContain("products");
-    expect(ids([], ["/orders"])).not.toContain("orders");
+    expect(ids([], ["/order-queue"])).not.toContain("orders");
   });
 });
 
@@ -88,7 +96,7 @@ describe("fallback links to the old admin (issue 384)", () => {
     const links = Object.fromEntries(items.map((i) => [i.id, i.oldAdmin ? i.href : null]));
     expect(links).toEqual({
       home: null,
-      orders: "https://admin.shop.example/app/orders",
+      orders: "https://admin.shop.example/app/order-queue",
       catalogue: null,
       prices: null,
       promotions: "https://admin.shop.example/app/promotions",
@@ -113,7 +121,7 @@ describe("fallback links to the old admin (issue 384)", () => {
   it("marks them in ⌘K as the old admin", () => {
     const entries = paletteEntries(withFallbacks(visibleRail([]), "shop.example"), []);
     expect(entries.find((e) => e.id === "orders")).toMatchObject({
-      href: "https://admin.shop.example/app/orders",
+      href: "https://admin.shop.example/app/order-queue",
       external: true,
       section: "Old admin",
     });
