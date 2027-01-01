@@ -24,6 +24,8 @@ export const AuditFilterSchema = z
   .strict();
 
 export const AuditQuerySchema = AuditFilterSchema.extend({
+  /** A product's own entries and those of its variants and stock items (issue 2437). */
+  product_id: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 }).strict();

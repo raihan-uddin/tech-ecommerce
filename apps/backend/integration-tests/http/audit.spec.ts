@@ -12,6 +12,10 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { waitForAuditEntries } from "../helpers/audit";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
@@ -680,6 +684,163 @@ medusaIntegrationTestRunner({
           "inventory-items.update",
           "stock.adjust",
         ]);
+      });
+
+      describe("product_id: a product's own entries and those of its variants and stock (#2437)", () => {
+        let itemId: string;
+        let locationId: string;
+        const entriesFor = async (headers: object, more = "") => {
+          const res = await api.get(`/admin/audit?product_id=${productId}${more}`, { headers });
+          expect(res.status).toBe(200);
+          return res.data as { entries: Entry[]; count: number };
+        };
+        const actionsOf = (d: { entries: Entry[] }) => d.entries.map((e) => e.action);
+        /** An entry as a workflow would write it. */
+        const entry = (input: Omit<Parameters<typeof recordAudit>[1], "actor">) =>
+          recordAudit(getContainer(), { actor: { user_id: null, role: null }, ...input });
+        /** Staff of a role that may see the log but not cost prices (the Owner can make one). */
+        const withoutCost = async () => {
+          const rbac = getContainer().resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+          const key = "custom_auditor";
+          const role = await rbac.createRoles({
+            key,
+            name: { en: key, bn: key },
+            description: { en: "", bn: "" },
+            base_role_key: "support_readonly",
+          });
+          for (const permission_key of ["catalogue.view", "prices.view", "audit.view"]) {
+            await rbac.createRolePermissions({ role_id: role.id, permission_key });
+          }
+          return (await staffUser(getContainer(), key)).headers;
+        };
+
+        beforeEach(async () => {
+          const container = getContainer();
+          const inventory = container.resolve(Modules.INVENTORY);
+          const [location] = await container.resolve(Modules.STOCK_LOCATION).listStockLocations({});
+          locationId = location!.id;
+          itemId = (await inventory.createInventoryItems({ sku: "ACT-1" })).id;
+          await inventory.createInventoryLevels({
+            inventory_item_id: itemId,
+            location_id: locationId,
+            stocked_quantity: 3,
+          });
+          await container.resolve(ContainerRegistrationKeys.LINK).create({
+            [Modules.PRODUCT]: { variant_id: variantId },
+            [Modules.INVENTORY]: { inventory_item_id: itemId },
+          });
+        });
+
+        it("price, sale and stock changes show, newest first; other products' do not", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const ok = async (path: string, body: object, action: string) => {
+            expect((await post(path, body, owner.headers)).status).toBe(200);
+            await waitForEntry(container, { action });
+          };
+          await ok(`/admin/products/${productId}`, { title: "Audit camera 2" }, "products.update");
+          await ok(`/admin/variants/${variantId}/shop-price`, { amount: 5200 }, "price.update");
+          const starts_at = new Date(Date.now() - 3_600_000).toISOString();
+          const ends_at = new Date(Date.now() + 86_400_000).toISOString();
+          const sale = { sale_amount: 5000, starts_at, ends_at };
+          await ok(`/admin/variants/${variantId}/sale`, sale, "price.sale.update");
+          await ok(
+            `/admin/inventory-items/${itemId}/location-levels/${locationId}`,
+            { stocked_quantity: 7 },
+            "stock.adjust",
+          );
+          // A count upload and a delivery are recorded under their own id, with the stock item inside.
+          const counted = { inventory_item_id: itemId, stocked_quantity: 9 };
+          await entry({
+            action: "stock.count",
+            entity_type: "stock_count",
+            entity_id: "batch_1",
+            before: { stocked_quantity: 7 },
+            after: counted,
+          });
+          // Nothing of this product: another item's count, and ids that only begin the same.
+          await entry({
+            action: "stock.count",
+            entity_type: "stock_count",
+            entity_id: "batch_1",
+            after: { ...counted, inventory_item_id: "iitem_other" },
+          });
+          await entry({
+            action: "price.update",
+            entity_type: "product_variant",
+            entity_id: `${variantId}X`,
+          });
+          await entry({
+            action: "stock.adjust",
+            entity_type: "inventory_level",
+            entity_id: `iitem_other:${locationId}`,
+          });
+
+          const all = await entriesFor(owner.headers);
+          expect(actionsOf(all)).toEqual([
+            "stock.count",
+            "stock.adjust",
+            "price.sale.update",
+            "price.update",
+            "products.update",
+          ]);
+          expect(all.count).toBe(5);
+          expect(all.entries[1]).toMatchObject({
+            entity_id: `${itemId}:${locationId}`,
+            before: { stocked_quantity: 3 },
+            after: { stocked_quantity: 7 },
+          });
+          // With the other filters, and a page at a time.
+          expect(actionsOf(await entriesFor(owner.headers, "&action=price."))).toEqual([
+            "price.sale.update",
+            "price.update",
+          ]);
+          const page = await entriesFor(owner.headers, "&limit=2&offset=2");
+          expect(actionsOf(page)).toEqual(["price.sale.update", "price.update"]);
+          expect(page.count).toBe(5);
+        });
+
+        it("a role without cost.view learns nothing about cost, margin or the Owner's reason", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const reader = await withoutCost();
+          await container
+            .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+            .createShopSettings({ key: "pricing", value: { min_margin_pct: 10 } });
+          expect(
+            (await post(`/admin/variants/${variantId}/cost`, { cost_amount: 4871 }, owner.headers))
+              .status,
+          ).toBe(200);
+          const low = { amount: 4000, below_margin_reason: "Cost us 4871, clearing" };
+          expect(
+            (await post(`/admin/variants/${variantId}/shop-price`, low, owner.headers)).status,
+          ).toBe(200);
+
+          const seen = await entriesFor(owner.headers);
+          expect(actionsOf(seen)).toEqual(["price.update", "cost.update"]);
+          expect(seen.entries[0]!.after).toHaveProperty("below_margin_reason");
+
+          const hidden = await entriesFor(reader);
+          expect(actionsOf(hidden)).toEqual(["price.update"]);
+          expect(hidden.count).toBe(1);
+          expect(JSON.stringify(hidden)).not.toMatch(/cost|margin|4871|clearing/i);
+          // Asking for the cost entries by name does not show that there are any.
+          expect((await entriesFor(reader, "&action=cost.")).count).toBe(0);
+        });
+
+        it("needs audit.view, and an unknown product has no entries", async () => {
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          const res = await api.get(`/admin/audit?product_id=${productId}`, {
+            headers: sales.headers,
+            validateStatus: () => true,
+          });
+          expect(res.status).toBe(403);
+          const owner = await staffUser(getContainer(), "owner");
+          const none = await api.get("/admin/audit?product_id=prod_none", {
+            headers: owner.headers,
+          });
+          expect(none.data).toMatchObject({ entries: [], count: 0 });
+        });
       });
     });
   },
