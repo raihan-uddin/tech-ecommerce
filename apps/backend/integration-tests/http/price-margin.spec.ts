@@ -1021,6 +1021,77 @@ medusaIntegrationTestRunner({
         return `${route}/${res.data.transaction_id}/confirm`;
       }
 
+      it.each(["/admin/products/batch", "/admin/products/import", "/admin/products/imports"])(
+        "%s: the reason is only on the products that are below (issue 2443)",
+        async (route) => {
+          const { result } = await createProductsWorkflow(getContainer()).run({
+            input: {
+              products: [
+                {
+                  title: "Cable",
+                  handle: "cable",
+                  options: [{ title: "Size", values: ["A"] }],
+                  variants: [
+                    {
+                      title: "A",
+                      sku: "CAB-A",
+                      options: { Size: "A" },
+                      manage_inventory: false,
+                      prices: [{ currency_code: "bdt", amount: 1500 }],
+                    },
+                  ],
+                },
+              ],
+            },
+          });
+          const cable = result[0]!;
+          const size = cable.variants[0]!.id;
+          await getContainer()
+            .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+            .createVariantCosts([{ variant_id: size, cost_amount: 800, source: "manual" }]);
+          const save = async (amount: number) => {
+            const reason = { below_margin_reason: REASON };
+            if (!route.endsWith("batch")) {
+              const rows = [
+                `${productId},dome,Dome camera,${camera},A,CAM-A,${amount}`,
+                `${productId},dome,Dome camera,${other},B,CAM-B,1500`,
+                `${cable.id},cable,Cable,${size},A,CAB-A,1400`,
+              ];
+              return post(await uploadCsv(route, rows, owner), reason, owner);
+            }
+            const prices = (price: number) => [{ currency_code: "bdt", amount: price }];
+            const update = [
+              {
+                id: productId,
+                variants: [{ id: camera, prices: prices(amount) }, { id: other }],
+              },
+              { id: cable.id, variants: [{ id: size, prices: prices(1400) }] },
+            ];
+            return post(route, { update, ...reason }, owner);
+          };
+          /** The reason on the last entry of each product. */
+          const reasons = async (many: number) => {
+            const last = async (id: string) => {
+              for (let i = 0; i < 100; i++) {
+                const { data } = await api.get(`/admin/audit?product_id=${id}`, {
+                  headers: owner,
+                });
+                if (data.count === many) return data.entries[0].after?.below_margin_reason ?? null;
+                await new Promise((r) => setTimeout(r, 50));
+              }
+              throw new Error(`no ${many} entries`);
+            };
+            return [await last(productId), await last(cable.id)];
+          };
+          expect((await save(900)).status).toBeLessThan(300);
+          expect(await reasons(1)).toEqual([REASON, null]);
+          if (!route.endsWith("batch")) return; // one import at a time
+          // A reason that was not needed is on none of them, as in a save of one product.
+          expect((await save(1200)).status).toBe(200);
+          expect(await reasons(2)).toEqual([null, null]);
+        },
+      );
+
       it.each(["/admin/products/import", "/admin/products/imports"])(
         "the confirm of %s",
         async (route) => {

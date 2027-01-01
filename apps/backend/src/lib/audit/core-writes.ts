@@ -550,23 +550,31 @@ export async function auditCoreWrites(
     }
     // The Owner's reason for a price below the minimum margin (lib/price-margin-routes.ts): first,
     // so that a long entry never cuts it off.
-    const { belowMarginReason: reason, importedProducts = [] } = res.locals as {
+    const {
+      belowMarginReason: reason,
+      belowMarginVariants = [],
+      importedProducts = [],
+    } = res.locals as {
       belowMarginReason?: string;
-      importedProducts?: string[];
+      belowMarginVariants?: string[];
+      importedProducts?: Iterable<[string, string[]]>;
     };
     const withReason = (after: unknown) =>
       reason ? { below_margin_reason: reason, ...(after as object | null) } : after;
+    // In a save of several products: only on those it was needed for.
+    const ifLow = (variants: string[], after: unknown) =>
+      variants.some((id) => belowMarginVariants.includes(id)) ? withReason(after) : after;
     const entries = parts.length
       ? parts.map(({ entity_id, before, state, request }) => ({
           ...input,
           entity_id,
           before,
-          after: withReason({ state, request: auditBody(path, request) }),
+          after: ifLow(Object.keys(before), { state, request: auditBody(path, request) }),
         }))
       : [{ ...input, after: withReason(input.after) }];
     // A file import: the products it changes, too. What it writes comes later, in the background.
-    for (const entity_id of importedProducts) {
-      entries.push({ ...input, entity_id, after: withReason(null) });
+    for (const [entity_id, variants] of importedProducts) {
+      entries.push({ ...input, entity_id, after: ifLow(variants, null) });
     }
     await auditRowsWithRetry(container, entries, undefined, onRetry);
   };

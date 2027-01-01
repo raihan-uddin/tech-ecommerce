@@ -45,7 +45,8 @@ const WITH_REASON = [
   "/admin/price-lists/:id",
   "/admin/price-lists/:id/prices/batch",
 ];
-type Locals = { belowMarginReason?: string };
+/** For the audit entry (lib/audit/core-writes.ts): the reason, and the variants it was needed for. */
+type Locals = { belowMarginReason?: string; belowMarginVariants?: string[] };
 
 /** `below_margin_reason` in the body of a core price route: Owner only. Goes before the audit. */
 export function takeMarginReason(
@@ -85,7 +86,8 @@ async function decide(
     changes,
     locals.belowMarginReason,
   );
-  if (!approved) delete locals.belowMarginReason;
+  if (approved) locals.belowMarginVariants = below;
+  else delete locals.belowMarginReason;
   if (refusal) {
     res.status(409).json({ ...refusal, ...(below.length ? await details?.(below) : {}) });
     return;
@@ -226,9 +228,12 @@ export async function importMarginGuard(
     if (!batches) return next();
     const read = batches.map((b) => productBatch(b));
     // For the audit entries of the products in the file (lib/audit/core-writes.ts).
-    (res.locals as { importedProducts?: string[] }).importedProducts = [
-      ...new Set(read.flatMap((b) => (b.products ?? []).map((p) => p.id as string))),
-    ];
+    const inFile = new Map<string, string[]>();
+    for (const p of read.flatMap((b) => b.products ?? [])) {
+      const variants = ((p.variants ?? []) as { id?: string }[]).flatMap((v) => v.id ?? []);
+      inFile.set(p.id as string, [...(inFile.get(p.id as string) ?? []), ...variants]);
+    }
+    (res.locals as { importedProducts?: Map<string, string[]> }).importedProducts = inFile;
     const sent = read.flatMap(priced);
     await decide(
       req,
