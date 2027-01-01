@@ -8,8 +8,11 @@ import type { Text } from "./i18n";
 // Medusa's import page shows only the text of an error, in a pop-up that goes away. This reads
 // the server's list of problems (`src/lib/product-import-problems.ts`) from the answer itself.
 
-/** What the dialog shows: the problems of the file, or that another import is running. */
-export type ImportNotice = { refusal: ImportRefusal } | { running: true };
+/**
+ * What the dialog shows: the problems of the file, that another import is running, or that this role
+ * cannot set the prices of the file, since it cannot see cost prices (issue 2435).
+ */
+export type ImportNotice = { refusal: ImportRefusal } | { running: true } | { noCosts: true };
 
 export const NOTHING_IMPORTED: Text = {
   en: "Nothing was imported.",
@@ -33,6 +36,7 @@ function isImportCall(input: RequestInfo | URL, init?: RequestInit): boolean {
 function noticeOf(body: unknown): ImportNotice | null {
   const { code, problems, more } = (body ?? {}) as Partial<ImportRefusal> & { code?: string };
   if (code === IMPORT_RUNNING) return { running: true };
+  if (code === "needs_cost_view") return { noCosts: true };
   if (!LISTED.includes(code!) || !Array.isArray(problems) || !problems.length) return null;
   return { refusal: { problems, more: Number(more) || 0 } };
 }

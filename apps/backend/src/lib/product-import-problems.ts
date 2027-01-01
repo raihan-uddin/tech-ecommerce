@@ -336,8 +336,8 @@ export function importProblemText(p: ImportProblem): Pair {
           };
     case "margin":
       return {
-        en: `${nameOf(p)}: the price in the file is below the cost price plus your minimum margin. Type a higher price. Only the Owner can set such a low price, in the box "Price" on the product's page.`,
-        bn: `${nameOf(p)}: ফাইলে দেওয়া দাম কেনা দাম ও ন্যূনতম মার্জিনের নিচে। আরও বেশি দাম লিখুন। এত কম দাম শুধু মালিক দিতে পারেন, পণ্যের পেজের "দাম" বক্সে।`,
+        en: `${nameOf(p)}: the price in the file is below cost plus your minimum margin. Type a higher price. Only the Owner can set such a low price, in the box "Price" on the product's page.`,
+        bn: `${nameOf(p)}: ফাইলের দামটি কেনা দাম ও ন্যূনতম মার্জিনের নিচে। দাম বাড়িয়ে লিখুন। এত কম দাম শুধু মালিক দিতে পারেন, পণ্যের পেজের "দাম" বক্সে।`,
       };
   }
 }
