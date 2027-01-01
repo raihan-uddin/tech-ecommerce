@@ -1878,8 +1878,32 @@ export const ORDERS = {
     oldAdminShort: "· old admin",
     openOld: "Open in the old admin",
     noOldAdmin: "The old admin's address is not set for this shop.",
+    // Writing a COD call or a staff note (issue 2405).
+    codForm: {
+      title: "COD confirmation call",
+      help: "Phone the customer before sending a Cash on Delivery order, then record what they said.",
+      result: "Call result",
+      choose: "Choose a result…",
+      note: "Call note (optional)",
+      noteHelp: "Only staff see this.",
+      save: "Save call",
+      saved: "Call saved.",
+    },
+    noteForm: {
+      label: "Add a note",
+      help: "Only staff see notes. A note cannot be changed or removed once added.",
+      save: "Add note",
+      saved: "Note added.",
+    },
+    saving: "Saving…",
+    tooLong: (max: string) => `Too long: at most ${max} characters.`,
+    writeFailed: {
+      forbidden: "Your role does not allow this.",
+      notFound: "This order no longer exists.",
+      other:
+        "Not saved. What you typed is kept: try again, and if it keeps happening, tell our support.",
+    },
     act: {
-      codCall: "Record a COD call",
       pack: "Pack",
       booking: "Book the courier",
       invoice: "Print the invoice",
