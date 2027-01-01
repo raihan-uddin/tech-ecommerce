@@ -5,6 +5,7 @@ import { listDealPrices, soldOutPrices, type FlashList } from "./flash-deal";
 import {
   checkMargin,
   MarginReason,
+  namesOf,
   variantNames,
   type PriceChange,
   type SellingPrice,
@@ -26,7 +27,7 @@ import {
 } from "./rbac/product-write";
 import { matches } from "./rbac/route-table";
 import { CURRENCY } from "./seed-store";
-import { losesSpecialPrice, SPECIAL_PRICE_STAYS } from "./special-prices";
+import { losesSpecialPrice, specialPriceMessage } from "./special-prices";
 import { untilAnswered } from "./stock-lock-middleware";
 import { withVariantPriceLock } from "./variant-price-lock";
 
@@ -44,7 +45,8 @@ const WITH_REASON = [
   "/admin/price-lists/:id",
   "/admin/price-lists/:id/prices/batch",
 ];
-type Locals = { belowMarginReason?: string };
+/** For the audit entry (lib/audit/core-writes.ts): the reason, and the variants it was needed for. */
+type Locals = { belowMarginReason?: string; belowMarginVariants?: string[] };
 
 /** `below_margin_reason` in the body of a core price route: Owner only. Goes before the audit. */
 export function takeMarginReason(
@@ -84,7 +86,8 @@ async function decide(
     changes,
     locals.belowMarginReason,
   );
-  if (!approved) delete locals.belowMarginReason;
+  if (approved) locals.belowMarginVariants = below;
+  else delete locals.belowMarginReason;
   if (refusal) {
     res.status(409).json({ ...refusal, ...(below.length ? await details?.(below) : {}) });
     return;
@@ -100,13 +103,13 @@ async function decideLocked(
   ids: string[],
   changes: () => Promise<PriceChange[]>,
   /** What else the changes are refused for, whatever the margin. */
-  refuse?: (changes: PriceChange[]) => object | null,
+  refuse?: (changes: PriceChange[]) => Promise<object | null>,
 ) {
   let entered = false;
   try {
     await withVariantPriceLock(req.scope, ids, async () => {
       const found = await changes();
-      const refusal = refuse?.(found);
+      const refusal = await refuse?.(found);
       if (refusal) {
         res.status(409).json(refusal);
         return;
@@ -178,11 +181,13 @@ async function variantChanges(
   });
 }
 
-/** Special prices stay, whoever saves (lib/special-prices.ts). */
-const keepSpecialPrices = (changes: PriceChange[]) =>
-  losesSpecialPrice(changes)
-    ? { type: "not_allowed", code: "special_price", message: SPECIAL_PRICE_STAYS }
-    : null;
+/** Special prices stay, whoever saves (lib/special-prices.ts). Says nothing about costs. */
+async function keepSpecialPrices(req: MedusaRequest, changes: PriceChange[]) {
+  const losing = changes.filter(losesSpecialPrice).map((c) => c.variant_id);
+  if (!losing.length) return null;
+  const message = specialPriceMessage(await namesOf(req.scope, losing));
+  return { type: "not_allowed", code: "special_price", message };
+}
 
 /** Product and variant saves that send prices. */
 const variantMarginGuard =
@@ -199,7 +204,7 @@ const variantMarginGuard =
       next,
       sent.map((v) => v.id),
       () => variantChanges(req, sent),
-      keepSpecialPrices,
+      (changes) => keepSpecialPrices(req, changes),
     );
   };
 export const productMarginGuard = variantMarginGuard((b, p) => productEdit(b, p.id!));
@@ -221,7 +226,15 @@ export async function importMarginGuard(
     const batches = await waitingImport(req);
     // Not there (any more): Medusa answers that.
     if (!batches) return next();
-    const sent = batches.flatMap((b) => priced(productBatch(b)));
+    const read = batches.map((b) => productBatch(b));
+    // For the audit entries of the products in the file (lib/audit/core-writes.ts).
+    const inFile = new Map<string, string[]>();
+    for (const p of read.flatMap((b) => b.products ?? [])) {
+      const variants = ((p.variants ?? []) as { id?: string }[]).flatMap((v) => v.id ?? []);
+      inFile.set(p.id as string, [...(inFile.get(p.id as string) ?? []), ...variants]);
+    }
+    (res.locals as { importedProducts?: Map<string, string[]> }).importedProducts = inFile;
+    const sent = read.flatMap(priced);
     await decide(
       req,
       res,

@@ -1,8 +1,7 @@
 import { losesSpecialPrice } from "../special-prices";
 
 const p = (amount: number, more: object = {}) => ({ amount, currency_code: "bdt", ...more });
-const loses = (before: object[], after: object[]) =>
-  losesSpecialPrice([{ variant_id: "v", before, after } as never]);
+const loses = (before: object[], after: object[]) => losesSpecialPrice({ before, after } as never);
 
 const region = { rules: { region_id: "reg_1" } };
 const group = { rules: { "customer.groups.id": "g" } };

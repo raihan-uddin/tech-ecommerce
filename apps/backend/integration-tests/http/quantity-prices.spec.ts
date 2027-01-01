@@ -8,6 +8,8 @@ import {
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { seedStore } from "../../src/lib/seed-store";
 import { RESTRICTED_PRICES } from "../../src/lib/price-margin-text";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
@@ -512,6 +514,101 @@ medusaIntegrationTestRunner({
           },
         );
 
+        describe("the card tells about the price lists (issue 2442)", () => {
+          const plain = { state: "on", starts_at: null, ends_at: null, groups: [], limited: false };
+          const DAY = 86_400_000;
+          const on = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+          const shown = async (role = "manager") => {
+            const { headers } = await staffUser(getContainer(), role);
+            const { list, other_lists } = (await api.get(admin(), { headers })).data
+              .quantity_prices;
+            return { list, other_lists };
+          };
+
+          it("no list yet, and its own list switched off or ended", async () => {
+            expect(await shown()).toEqual({ list: null, other_lists: [] });
+            const prices = [tier(variantId, 5, null, 2800)];
+            const ended = { ends_at: on(-1), starts_at: on(-3) };
+            await bulkList(prices, { ...ended, title: "Old bulk" });
+            expect(await shown()).toEqual({
+              list: { ...plain, title: "Old bulk", state: "ended", ends_at: ended.ends_at },
+              other_lists: [],
+            });
+            expect((await cartWith(5)).items[0].unit_price).toBe(2850);
+          });
+
+          it("switched off and ended: both are said", async () => {
+            const ends_at = on(-1);
+            await bulkList([], { status: "draft", starts_at: on(-3), ends_at });
+            const { list } = await shown();
+            expect(list).toMatchObject({ state: "off_ended", ends_at });
+          });
+
+          it("switched off: said also when it has no price for this variant", async () => {
+            await bulkList([], { status: "draft", title: "Bulk pricing" });
+            expect(await shown()).toEqual({
+              list: { ...plain, title: "Bulk pricing", state: "off" },
+              other_lists: [],
+            });
+          });
+
+          it("other lists that sell this variant: until when, from when, for whom", async () => {
+            const container = getContainer();
+            const [group] = await container
+              .resolve(Modules.CUSTOMER)
+              .createCustomerGroups([{ name: "Dealers" }]);
+            const other = await otherVariant();
+            const prices = [tier(variantId, 5, null, 2700)];
+            const ends_at = on(3);
+            const starts_at = on(2);
+            await bulkList([tier(variantId, 5, null, 2800)], { title: "Bulk pricing" });
+            await bulkList(prices, { title: "Winter", ends_at });
+            await bulkList(prices, { title: "Spring", starts_at });
+            await bulkList(prices, {
+              title: "Dealer bulk",
+              rules: { "customer.groups.id": [group!.id] },
+            });
+            await bulkList([{ ...prices[0]!, rules: { region_id: seed.regionId } }] as never, {
+              title: "One region",
+              ends_at,
+            });
+            // These do not sell this variant: another product's, switched off, ended.
+            await bulkList([tier(other.id, 5, null, 2700)], { title: "Other product", ends_at });
+            await bulkList(prices, { title: "Off", status: "draft" });
+            await bulkList(prices, { title: "Ended", ends_at: on(-1), starts_at: on(-2) });
+
+            const byTitle = (l: { title: string }[]) =>
+              [...l].sort((a, b) => a.title.localeCompare(b.title));
+            const seen = await shown();
+            expect(seen.list).toEqual({ ...plain, title: "Bulk pricing" });
+            expect(byTitle(seen.other_lists)).toEqual([
+              { ...plain, title: "Dealer bulk", groups: ["Dealers"] },
+              { ...plain, title: "One region", ends_at, limited: true },
+              { ...plain, title: "Spring", starts_at },
+              { ...plain, title: "Winter", ends_at },
+            ]);
+            // A role that may not read customer groups: for some customers only, no name.
+            const keys = ["catalogue.view", "prices.view"];
+            const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+            const role = await rbac.createRoles({
+              key: "custom_prices",
+              name: { en: "Prices", bn: "Prices" },
+              description: { en: "", bn: "" },
+              base_role_key: "support_readonly",
+            });
+            for (const permission_key of keys) {
+              await rbac.createRolePermissions({ role_id: role.id, permission_key });
+            }
+            const less = await shown("custom_prices");
+            expect(JSON.stringify(less)).not.toContain("Dealers");
+            expect(byTitle(less.other_lists)[0]).toEqual({
+              ...plain,
+              title: "Dealer bulk",
+              limited: true,
+            });
+          });
+        });
+
         it("a save waits for another save of the list, and reads the rows again then", async () => {
           const list = await bulkList([tier(variantId, 5, null, 2800)]);
           const { headers } = await staffUser(getContainer(), "manager");
@@ -618,6 +715,15 @@ medusaIntegrationTestRunner({
           amount: 2850,
           tiers: TIERS,
           restricted: false,
+          list: {
+            title: "Bulk pricing",
+            state: "on",
+            starts_at: null,
+            ends_at: null,
+            groups: [],
+            limited: false,
+          },
+          other_lists: [],
         });
 
         // The variant's own price is untouched, and the pricing card still reads it.

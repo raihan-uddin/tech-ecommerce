@@ -71,4 +71,4 @@ Only one flash deal is shown at a time.
 
 Open the price list. Press **Edit** in the menu of the first box, set **Status** to **Draft** and press **Save**. The normal prices are back.
 
-**Do not touch the price list "Bulk pricing".** It holds the bulk prices of the shop. Remove a price there only when the card **Bulk prices** tells you to.
+**Do not touch the price list "Bulk pricing".** It holds the bulk prices of the shop. Change or remove something there only when the card **Bulk prices** tells you to.

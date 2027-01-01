@@ -1,12 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
-import {
-  auditEntryFor,
-  AuditQuerySchema,
-  buildAuditFilters,
-  visibleEntries,
-} from "../../../lib/audit/export";
-import { productEntriesFilter } from "../../../lib/audit/product-entries";
+import { auditEntryFor, AuditQuerySchema, visibleEntries } from "../../../lib/audit/export";
+import { auditFilters } from "../../../lib/audit/product-entries";
 import { staffAccess } from "../../../lib/rbac/guard";
 import { AUDIT_LOG_MODULE } from "../../../modules/audit-log";
 import type AuditLogModuleService from "../../../modules/audit-log/service";
@@ -28,12 +23,12 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   }
   const q = parsed.data;
   const access = staffAccess(req);
-  const filters = buildAuditFilters(q);
-  if (q.product_id) filters.$and = [await productEntriesFilter(req.scope, q.product_id)];
+  const filters = await auditFilters(req.scope, q);
   const [entries, count] = await req.scope
     .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
     .listAndCountAuditEntries(visibleEntries(access, filters), {
-      order: { created_at: "DESC" },
+      // A batch's entries have one time: `id` keeps the pages from repeating or skipping any.
+      order: { created_at: "DESC", id: "DESC" },
       take: q.limit,
       skip: q.offset,
     });
