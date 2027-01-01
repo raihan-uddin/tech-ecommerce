@@ -1,3 +1,4 @@
+import { discountLines, type DiscountLine, type DiscountSource } from "./discount-lines.ts";
 import { withoutPaymentFee } from "./payment-fee.ts";
 import { returnedItems, type ReturnedLine } from "./returned-items.ts";
 
@@ -28,6 +29,7 @@ export type AmountsOrder<T extends AmountsLine> = {
   shipping_total?: unknown;
   shipping_methods?: readonly ({ tax_lines?: readonly TaxLine[] | null } | null)[] | null;
   credit_line_total?: unknown;
+  promotions?: DiscountSource["promotions"];
   total: unknown;
 };
 
@@ -37,6 +39,8 @@ export type OrderAmounts<T> = {
   subtotal: number;
   /** What the promotions took off the items; a delivery discount is already in `delivery`. */
   discount: number;
+  /** `discount` as the lines to show, in whole taka (issue 2045). */
+  discounts: DiscountLine[];
   /** What the returned items took off the order; 0 without a return. */
   returned: number;
   delivery: number;
@@ -69,15 +73,25 @@ export function orderAmounts<T extends AmountsLine>(order: AmountsOrder<T>): Ord
   const back = returnedItems(items.map((line) => ({ ...line, subtotal: line.original_total })));
   const total = n(order.total);
   const delivery = n(order.shipping_total);
-  const discount = n(order.item_discount_total);
+  const discountNow = n(order.item_discount_total);
+  const discount = discountNow + back.discount;
+  const subtotal = n(order.item_total ?? total - delivery) - fee + discountNow + back.subtotal;
+  const adjustment = 0 - n(order.credit_line_total);
   return {
     items: back.items.map((i, at) => ({ ...i, line: items[at]! })),
-    subtotal: n(order.item_total ?? total - delivery) - fee + discount + back.subtotal,
-    discount: discount + back.discount,
+    subtotal,
+    discount,
+    discounts: discountLines({
+      lines: items,
+      promotions: order.promotions,
+      discount,
+      others: [subtotal, -back.total, delivery, fee, adjustment],
+      total,
+    }),
     returned: back.total,
     delivery,
     fee: fee > 0 ? { amount: fee, percent } : null,
-    adjustment: 0 - n(order.credit_line_total),
+    adjustment,
     vat: vatByRate([...lines, ...(order.shipping_methods ?? [])]),
     total,
   };
