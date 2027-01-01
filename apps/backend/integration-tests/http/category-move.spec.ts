@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
@@ -12,6 +13,7 @@ jest.setTimeout(240 * 1000);
 // Issue 391: two people at the category screen (lib/category-write.ts, categories/:id/move).
 const ok = { validateStatus: () => true };
 const [client] = loadAllClients();
+const TOP = ["cameras", "network", "storage"];
 type Answer = { status: number; data: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 medusaIntegrationTestRunner({
@@ -191,6 +193,116 @@ medusaIntegrationTestRunner({
         // Without a version (the old admin) a write works as before.
         const before = await post(path, { name: "Dome" });
         expect([before.status, before.data.version]).toEqual([200, undefined]);
+      });
+
+      it.each([
+        ["equal ranks", [0, 0, 0, 0]],
+        ["gaps", [0, 5, 9, 12]],
+      ])("with %s every move among four ends where it was put", async (_name, ranks) => {
+        const made = await post("product-categories", {
+          name: "extra",
+          handle: "extra",
+          parent_category_id: id.cameras,
+        });
+        id.extra = made.data.product_category.id;
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const four = ["dome", "bullet", "ptz", "extra"].sort((a, b) => (id[a]! < id[b]! ? -1 : 1));
+        for (let from = 0; from < 4; from++) {
+          for (let position = 0; position < 4; position++) {
+            for (const [i, name] of four.entries()) {
+              await pg.raw(`update product_category set rank = ? where id = ?`, [
+                ranks[i]!,
+                id[name]!,
+              ]);
+            }
+            const name = four[from]!;
+            const want = four.filter((n) => n !== name);
+            want.splice(position, 0, name);
+            const { status, data } = await move(
+              name,
+              { parent: "cameras", position },
+              { parent: "cameras", siblings: four },
+            );
+            expect([status, names(data.siblings)]).toEqual([200, want]);
+          }
+        }
+        // To another parent: the last place there, and no gap behind it.
+        await pg.raw(`update product_category set rank = 7 where id = ?`, [id.network!]);
+        const before = await under("cameras");
+        const away = await move(
+          before[1]!,
+          { parent: undefined, position: 1 },
+          { parent: "cameras", siblings: ["cameras", "storage", "network"] },
+        );
+        expect(names(away.data.siblings)).toEqual(["cameras", before[1], "storage", "network"]);
+        expect(await under("cameras")).toEqual(before.filter((_, i) => i !== 1));
+      });
+
+      it("writes no log entry for a move that changes nothing", async () => {
+        const siblings = ["dome", "bullet", "ptz"];
+        const saw = { parent: "cameras", siblings };
+        expect((await move("dome", { parent: "cameras", position: 0 }, saw)).status).toBe(200);
+        const { data } = await get(`audit?entity_type=product_category&entity_id=${id.dome}`);
+        expect(data.entries.filter((e: any) => e.action === "category.move")).toEqual([]); // eslint-disable-line @typescript-eslint/no-explicit-any
+      });
+
+      it("keeps the addresses of the shop's pages and of products free", async () => {
+        const product = await post("products", {
+          title: "Acme",
+          handle: "acme-dome-4mp",
+          options: [{ title: "Default", values: ["Default"] }],
+        });
+        expect(product.status).toBe(200);
+        for (const handle of ["cart", "search", "brand", "bn", "acme-dome-4mp"]) {
+          const made = await post("product-categories", { name: "x", handle });
+          expect([handle, made.status]).toEqual([handle, 400]);
+          expect((await post(`product-categories/${id.storage}`, { handle })).status).toBe(400);
+        }
+        expect((await post("product-categories", { name: "Contact" })).status).toBe(400);
+        const taken = await post("products", {
+          title: "Cart",
+          options: [{ title: "Default", values: ["Default"] }],
+        });
+        expect(taken.status).toBe(400);
+        expect(
+          (await post(`products/${product.data.product.id}`, { handle: "checkout" })).status,
+        ).toBe(400);
+
+        // Below a main category it is free; then it cannot come to the top, by either route.
+        const sub = await post(`product-categories/${id.dome}`, { handle: "search" });
+        expect(sub.status).toBe(200);
+        const up = await move("dome", {}, { parent: "cameras", siblings: TOP });
+        expect([up.status, up.data.message]).toEqual([400, expect.stringMatching(/page of the/)]);
+        expect(
+          (await post(`product-categories/${id.dome}`, { parent_category_id: null })).status,
+        ).toBe(400);
+
+        // One that has such an address from before stays editable, and its rename leaves no redirect.
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        await pg.raw(`update product_category set handle = 'cart' where id = ?`, [id.storage!]);
+        const edit = { name: "Storage", handle: "cart" };
+        expect((await post(`product-categories/${id.storage}`, edit)).status).toBe(200);
+        expect((await post(`product-categories/${id.storage}`, { handle: "disks" })).status).toBe(
+          200,
+        );
+        const { data } = await get("redirects");
+        expect(data.redirects.map((r: { from_path: string }) => r.from_path)).not.toContain(
+          "/cart",
+        );
+      });
+
+      it("refuses a loop on Medusa's own update as well", async () => {
+        for (const parent of ["cameras", "dome"]) {
+          const loop = await post(`product-categories/${id.cameras}`, {
+            parent_category_id: id[parent],
+          });
+          expect(loop.status).toBe(400);
+        }
+        expect(await under("")).toEqual(TOP);
+        const fine = await post(`product-categories/${id.dome}`, {
+          parent_category_id: id.network,
+        });
+        expect(fine.status).toBe(200);
       });
 
       it("keeps both texts when two people save different ones at the same moment", async () => {

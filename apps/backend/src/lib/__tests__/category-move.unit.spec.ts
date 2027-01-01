@@ -1,4 +1,4 @@
-import { inNewPlace, placesUnder, type Place } from "../category-move";
+import { inNewPlace, isInside, placesUnder, ranksToSet, type Place } from "../category-move";
 
 // Issue 391: a, b, c on top; a1, a2 under a.
 const at = (id: string, parent: string | null, rank: number): Place => ({
@@ -63,5 +63,23 @@ describe("the place of a moved category", () => {
     expect(move("a", "a", 0, ["a1", "a2"]).kind).toBe("inside_itself");
     expect(move("a", "a1", 0, []).kind).toBe("inside_itself");
     expect(move("nope", null, 0, top).kind).toBe("missing");
+  });
+
+  it("knows what is below a category, and stops at a loop already there", () => {
+    expect(isInside(TREE, "a", "a1")).toBe(true);
+    expect(isInside(TREE, "a", "a")).toBe(true);
+    expect(isInside(TREE, "a1", "a")).toBe(false);
+    expect(isInside(TREE, "a", null)).toBe(false);
+    expect(isInside([at("x", "y", 0), at("y", "x", 0)], "z", "x")).toBe(false);
+  });
+
+  it("names the ranks that are not the order staff see", () => {
+    expect(ranksToSet(TREE, [null, "a", null])).toEqual([]);
+    const gaps = [at("a", null, 0), at("b", null, 5), at("c", null, 5), at("d", "a", 3)];
+    expect(ranksToSet(gaps, [null])).toEqual([
+      ["b", 1],
+      ["c", 2],
+    ]);
+    expect(ranksToSet(gaps, ["a"])).toEqual([["d", 0]]);
   });
 });

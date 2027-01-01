@@ -1,9 +1,12 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { categoryTree, INSIDE_ITSELF_MESSAGE, isInside } from "./category-move";
 import { answerVersion, expectedOf, hash, refuse, versionOnRead } from "./record-version";
 import { withLocks } from "./stock-lock";
 import { untilAnswered } from "./stock-lock-middleware";
+import { categoryPublicPaths } from "./redirects";
+import { revalidateStorefront } from "./settings/revalidate";
 import { revalidateCategory } from "./storefront-revalidate";
 
 // Two people at the category screen (issue 391), on the rules of lib/record-version.ts: reading a
@@ -76,6 +79,11 @@ export async function categoryWrite(
         }
         answerVersion(res, () => categoryVersion(req.scope, id));
       }
+      // Medusa takes any parent: one from its own sub-categories would make a loop.
+      const parent = (req.body as { parent_category_id?: unknown } | null)?.parent_category_id;
+      if (id && typeof parent === "string" && isInside(await categoryTree(req.scope), id, parent)) {
+        throw new MedusaError(MedusaError.Types.INVALID_DATA, INSIDE_ITSELF_MESSAGE);
+      }
       entered = true;
       return untilAnswered(res, next);
     });
@@ -84,19 +92,37 @@ export async function categoryWrite(
   }
 }
 
-/** Medusa's own category update: the shop's menus and the category's page follow it at once. */
-export function refreshShopAfterCategory(
+/** Medusa's own category create, update and delete: the shop follows at once. */
+export async function refreshShopAfterCategory(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
   const json = res.json.bind(res);
+  if (req.method === "DELETE") {
+    const id = req.params.id!;
+    // Its address, while it is still there. Not read: the menus and lists are still refreshed.
+    const tree = await categoryTree(req.scope).catch(() => []);
+    const handle = tree.find((c) => c.id === id)?.handle;
+    const path = categoryPublicPaths(tree).get(id);
+    res.json = ((body: unknown) => {
+      if (res.statusCode < 400) {
+        void revalidateStorefront(
+          {
+            tags: ["listing", ...(handle ? [`category:${handle}`] : [])],
+            paths: path ? [path] : [],
+          },
+          req.scope.resolve(ContainerRegistrationKeys.LOGGER),
+        );
+      }
+      return json(body);
+    }) as typeof res.json;
+    return next();
+  }
   res.json = ((body: { product_category?: { id: string; handle: string } }) => {
     const category = body?.product_category;
     if (res.statusCode < 400 && category?.handle) {
-      void revalidateCategory(req.scope, { id: req.params.id!, handle: category.handle }, [
-        "listing",
-      ]);
+      void revalidateCategory(req.scope, category, ["listing"]);
     }
     return json(body);
   }) as typeof res.json;

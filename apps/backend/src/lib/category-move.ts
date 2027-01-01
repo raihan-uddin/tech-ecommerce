@@ -1,3 +1,6 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+
 export type Place = {
   id: string;
   name: string;
@@ -6,6 +9,27 @@ export type Place = {
   rank: number | null;
 };
 
+/** Every category, as it is now. */
+export async function categoryTree(container: MedusaContainer): Promise<Place[]> {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product_category",
+    fields: ["id", "name", "handle", "parent_category_id", "rank"],
+    pagination: { take: null as never },
+  });
+  return data as Place[];
+}
+
+/** Whether `parent` is the category itself or below it. */
+export function isInside(tree: readonly Place[], id: string, parent: string | null): boolean {
+  const byId = new Map(tree.map((c) => [c.id, c]));
+  const seen = new Set<string>();
+  for (let at = parent; at && !seen.has(at); at = byId.get(at)?.parent_category_id ?? null) {
+    if (at === id) return true;
+    seen.add(at);
+  }
+  return false;
+}
+
 /** The categories under one parent (null: the top level), in the order staff see. */
 export function placesUnder(tree: readonly Place[], parent: string | null) {
   const places = tree
@@ -13,6 +37,9 @@ export function placesUnder(tree: readonly Place[], parent: string | null) {
     .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0) || (a.id < b.id ? -1 : 1));
   return { places, siblings: places.map((c) => c.id) };
 }
+
+export const INSIDE_ITSELF_MESSAGE =
+  "A category cannot be placed under itself or one of its own sub-categories.";
 
 type Move = {
   parent_category_id: string | null;
@@ -46,11 +73,7 @@ export function inNewPlace(tree: readonly Place[], id: string, move: Move): NewP
   ) {
     return { kind: "changed" };
   }
-  const seen = new Set<string>();
-  for (let at = parent; at && !seen.has(at); at = byId.get(at)?.parent_category_id ?? null) {
-    if (at === id) return { kind: "inside_itself" };
-    seen.add(at);
-  }
+  if (isInside(tree, id, parent)) return { kind: "inside_itself" };
   const last = siblings.length - (from === parent ? 1 : 0);
   const rank = Math.min(move.position ?? last, last);
   if (from === parent) {
@@ -61,4 +84,34 @@ export function inNewPlace(tree: readonly Place[], id: string, move: Move): NewP
     };
   }
   return { kind: "ok", handle: category.handle, update: { parent_category_id: parent, rank } };
+}
+
+type Pg = { raw: (sql: string, bindings: readonly unknown[]) => Promise<unknown> };
+
+/** The ranks that differ from the order staff see: [id, place]. */
+export const ranksToSet = (tree: readonly Place[], parents: (string | null)[]) =>
+  [...new Set(parents)].flatMap((parent) =>
+    placesUnder(tree, parent).places.flatMap((c, i): [string, number][] =>
+      c.rank === i ? [] : [[c.id, i]],
+    ),
+  );
+
+/**
+ * Medusa moves a category by its rank, right only while the ranks are 0, 1, 2 …: an import or an
+ * older save can leave equal ones or gaps. Writes them in the order staff see. Call it in the lock.
+ */
+export async function straightenRanks(
+  container: MedusaContainer,
+  tree: readonly Place[],
+  parents: (string | null)[],
+) {
+  const ranks = ranksToSet(tree, parents);
+  if (!ranks.length) return;
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+  await pg.raw(
+    `update product_category as c set rank = v.rank
+     from (values ${ranks.map(() => "(?::text, ?::int)").join(", ")}) as v (id, rank)
+     where c.id = v.id`,
+    ranks.flat(),
+  );
 }

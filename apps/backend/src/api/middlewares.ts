@@ -84,7 +84,7 @@ import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment
 import { NotArrivedBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/not-arrived/route";
 import { ParcelEventBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/events/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
-import { categoryHandleGuard } from "../lib/category-handle";
+import { categoryHandleGuard, productHandleGuard } from "../lib/category-handle";
 import {
   categoryVersionOnRead,
   categoryWrite,
@@ -1518,7 +1518,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadata, guardProductText],
+      middlewares: [productHandleGuard, guardSuccessorMetadata, guardProductText],
     },
     {
       matcher: "/admin/products/batch",
@@ -1531,6 +1531,7 @@ export default defineMiddlewares({
       // checkProductStaleWrite last: it claims the product's updated_at (issue 2325); an unknown
       // brand is refused before the claim (issue 2336).
       middlewares: [
+        productHandleGuard,
         staffOwnsNoindex,
         guardSuccessorMetadata,
         guardProductText,
@@ -1570,7 +1571,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/product-categories",
       methods: ["POST"],
-      middlewares: [categoryWrite, categoryHandleGuard],
+      middlewares: [categoryWrite, categoryHandleGuard, refreshShopAfterCategory],
     },
     {
       matcher: "/admin/product-categories/:id",
@@ -1586,7 +1587,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/product-categories/:id",
       methods: ["DELETE"],
-      middlewares: [categoryWrite],
+      middlewares: [categoryWrite, refreshShopAfterCategory],
     },
     { matcher: "/admin/categories/:id/content", methods: ["POST"], middlewares: [categoryWrite] },
     {

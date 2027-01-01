@@ -2,6 +2,8 @@
 // the admin; the storefront proxy reads them from GET /store/redirects and answers 301. Pure
 // rules here; the storefront keeps its own copy of the lookup (apps/storefront/src/lib/redirects.ts).
 
+import { isShopPage } from "./shop-addresses";
+
 export const MAX_REDIRECT_PATH = 500;
 /** Paths the storefront never redirects (its own machinery) or must never lose (the home page). */
 const RESERVED = /^\/(?:api|_next|sitemaps|sitemap\.xml|robots\.txt)(?:\/|$)/;
@@ -193,6 +195,8 @@ export function categoryRedirectMoves(
     const f = normalizeRedirectPath(from);
     const t = normalizeRedirectPath(to);
     if (!f || !t || f === t) return;
+    // A category at the address of the shop's own pages, or above one (/brand/…): they stay.
+    if (isShopPage(f.split("/")[1]!)) return;
     const key = `${f}->${t}`;
     if (seenMoves.has(key)) return;
     seenMoves.add(key);
@@ -248,6 +252,7 @@ export function categoryRedirectMoves(
  *    A move's destination is not live on its own. Callers pass only paths that have a public page
  *    (a published product, or a category that is active and visible), so a draft keeps the redirect.
  * 2. One hop only: if `A → B` exists and `B → C` is added, `A` is updated to `A → C` (no chains).
+ *    Nor does a page of the shop itself (/cart) ever get one: staff can still add it by hand.
  * 3. No loops / self-redirects: never creates `X → X`, and breaks any cycle that would appear.
  */
 export function planRedirectSync(
@@ -274,6 +279,7 @@ export function planRedirectSync(
     const from = normalizeRedirectPath(m.from_path);
     const to = normalizeRedirectPath(m.to_path);
     if (!from || !to || from === to || !canRedirectFrom(from) || live.has(from)) continue;
+    if (isShopPage(from.slice(1))) continue;
 
     const target = followRedirectTarget(state, to, from);
     if (target === from) continue;
