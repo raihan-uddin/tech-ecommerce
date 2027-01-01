@@ -42,12 +42,15 @@ async function graphOne(c: MedusaContainer, entity: string, fields: string[], id
   return data[0] ?? null;
 }
 
-/** Prices of these variants, keyed by variant id. */
-async function variantPrices(c: MedusaContainer, ids: string[]) {
+/** Whether a variant's stock is counted, and by which stock items (issue 2317). */
+const COUNTING = ["manage_inventory", "inventory_items.inventory_item_id"];
+
+/** Prices of these variants (and the fields in `more`), keyed by variant id. */
+async function variantPrices(c: MedusaContainer, ids: string[], more: string[] = []) {
   if (!ids.length) return {};
   const { data } = await query(c).graph({
     entity: "product_variant",
-    fields: ["id", "sku", "prices.amount", "prices.currency_code"],
+    fields: ["id", "sku", "prices.amount", "prices.currency_code", ...more],
     filters: { id: ids },
   });
   return Object.fromEntries((data as { id: string }[]).map((v) => [v.id, v]));
@@ -172,7 +175,7 @@ export const SNAPSHOTS: Snapshot[] = [
         ? b.delete.filter((x): x is string => typeof x === "string")
         : [];
       const updated = arr(b.update).flatMap((v) => (str(v.id) ? [v.id as string] : []));
-      return variantPrices(c, [...updated, ...deleted]);
+      return variantPrices(c, [...updated, ...deleted], COUNTING);
     },
     withRequest: true,
   },
@@ -183,7 +186,7 @@ export const SNAPSHOTS: Snapshot[] = [
       body && typeof body === "object" && "prices" in body ? "price.update" : "variant.update",
     entityId: ({ params }) => params.variant_id!,
     read: async (c, { params }) =>
-      (await variantPrices(c, [params.variant_id!]))[params.variant_id!] ?? null,
+      (await variantPrices(c, [params.variant_id!], COUNTING))[params.variant_id!] ?? null,
   },
   priceListSnapshot("/admin/price-lists/:id/prices/batch"),
   priceListSnapshot("/admin/price-lists/:id/products"),
@@ -260,6 +263,7 @@ export const SELF_AUDITED = [
   "/admin/draft-orders/:id/convert-to-order", // the choice and the amount, in the route
   "/admin/orders/:id/advance", // payment.advance_received in recordAdvance (issue 1921)
   "/admin/orders/:id/late-cash", // payment.late_cash_received in recordLateCash (issue 1965)
+  "/admin/orders/:id/joined-account", // order.left_account in moveBackToGuest (issue 2112)
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
   "/admin/orders/:id/stock-short/solved", // order.stock_short_solved in its workflow (issue 2169)
   "/admin/orders/:id/use-reserved-pieces", // order.use_reserved_pieces in the same workflow
@@ -311,6 +315,7 @@ export const SELF_AUDITED = [
   "/admin/variants/:id/shop-price", // price.update in set-variant-shop-price (issue 2311)
   "/admin/variants/:id/sale-unit", // variant.sale_unit.update in its workflow (issue 840)
   "/admin/variants/:id/quantity-prices", // price.bulk.update in its workflow
+  "/admin/variants/:id/sale", // price.sale.update / price.sale.end in their workflows (#2390)
   "/admin/promotions/:id/activate", // promotions.activate in its workflow (issue 352)
   "/admin/price-lists/:id/flash-deal", // price_list.flash_deal.update in its workflow
   "/admin/stock-count/preview", // reads only

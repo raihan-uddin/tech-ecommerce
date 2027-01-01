@@ -81,7 +81,8 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   });
   const order = (data as unknown as OrderRow[])[0];
   const cart = (carts as unknown as CartRow[])[0];
-  const from = order ?? cart;
+  // The cart stays with the guest when the order joins their account (issue 2112).
+  const from = cart ?? order;
   const since = order ? order.created_at : cart?.completed_at;
   const own = from?.customer?.has_account
     ? !!actor && from.customer_id === actor

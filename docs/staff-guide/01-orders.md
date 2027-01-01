@@ -243,6 +243,21 @@ The stock goes back on sale and the customer gets an email. For orders already s
 2. Call the customer.
 3. Tell the Owner. The Owner refunds the payment first and then cancels the order.
 
+## An order that was added to an account
+
+A customer who once ordered without signing in can find that order in their account later. The shop adds it by itself when the confirmed email **and** the mobile number of the account are the same as on the order. The order page then says that the order was placed without signing in, and on which day it was added.
+
+**The customer says that the order is not theirs?** Owner, Manager, Order manager or Sales / Showroom:
+
+1. Open the order and press **Move back to guest**.
+2. Read the question and press **Move back to guest** again.
+
+The customer no longer sees the order in their account. It is not added to an account by itself again. **Settings → Activity log** keeps who moved it and when.
+
+- **It is refused** while the order has an open change, or while a return that the customer asked for from the account is still going on. Finish that first. For a return with received products, press **Mark our work as finished** when everything is done. A declined or cancelled return does not stop you.
+- **A review stays.** If the customer wrote a review while the order was in the account, it stays after the move.
+- **Erasing the account no longer erases this order.** It belongs to the guest record again. If its data must go too, the Owner opens the customer of the order and erases that record as well ([chapter 8](08-customers-privacy.md)).
+
 ## Refunds and returns
 
 There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on the public Returns and warranty page. Do not approve a claim that page refuses.

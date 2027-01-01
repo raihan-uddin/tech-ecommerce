@@ -3,7 +3,9 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { listChecks, type CheckView, type Twin } from "./product-check-store";
 import { findDuplicateGroups, twinsOf } from "./product-checks";
 import { needsPhoto } from "./search/documents";
-import { loadPaidPrices } from "./shop-price";
+import { loadShopPrices, type ShopPriceRead } from "./shop-price";
+import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
+import type PricingExtrasModuleService from "../modules/pricing-extras/service";
 import {
   loadVariantStock,
   productStockByLocation,
@@ -92,13 +94,30 @@ export type OverviewProduct = {
  * that are not call for price, and whether they differ. `call_for_price` when every variant is.
  */
 export type CashPrice = { price: number | null; price_varies: boolean; call_for_price: boolean };
-/** A variant's price on the row (issue 2329): what customers pay, never the cost. */
+/**
+ * A variant's prices on the row (issues 2329, 2385), as GET /admin/variants/:id/pricing reads
+ * them: what customers pay (`paid`), "Price BDT" (`shop_amount`), "Price Bangladesh"
+ * (`region_amount`), the card price and the time of the last card price or call for price change.
+ * Never the cost in the cached rows: `withVariantCosts` adds it per page for `cost.view`.
+ */
 export type VariantPaid = {
   id: string;
   title: string | null;
   sku: string | null;
   paid: number | null;
   call_for_price: boolean;
+  shop_amount: number | null;
+  region_amount: number | null;
+  card_amount: number | null;
+  price_updated_at: Date | null;
+};
+/** A variant's price info row (#301), as the overview reads it. */
+export type VariantInfo = { card_amount: number | null; price_updated_at: Date | null };
+/** The cost fields a `cost.view` role gets per variant (issue 2385), as on GET …/pricing. */
+export type VariantCost = {
+  cost_amount: number | null;
+  margin_pct: number | null;
+  min_margin_pct: number;
 };
 /** The row fields only roles with `prices.view` receive. */
 export const PRICE_FIELDS = ["price", "price_varies", "call_for_price", "variants"] as const;
@@ -111,11 +130,16 @@ export function noPrice(variants: readonly VariantPaid[]): boolean {
   return !variants.length || variants.some((v) => v.paid === null && !v.call_for_price);
 }
 
-/** Each variant's paid price; null for a call for price variant (the shop shows no price). */
+/**
+ * Each variant's prices; `paid` is null for a call for price variant (the shop shows no price),
+ * while `shop_amount` and `region_amount` are the stored prices, as on GET …/pricing.
+ */
 export function variantsPaid(
   variants: OverviewProduct["variants"],
   paid: ReadonlyMap<string, number>,
   callForPrice: ReadonlySet<string>,
+  prices: ReadonlyMap<string, ShopPriceRead> = new Map(),
+  infos: ReadonlyMap<string, VariantInfo> = new Map(),
 ): VariantPaid[] {
   return (variants ?? []).flatMap((v) =>
     v.id
@@ -126,9 +150,52 @@ export function variantsPaid(
             sku: v.sku ?? null,
             paid: callForPrice.has(v.id) ? null : (paid.get(v.id) ?? null),
             call_for_price: callForPrice.has(v.id),
+            shop_amount: prices.get(v.id)?.shop ?? null,
+            region_amount: prices.get(v.id)?.region ?? null,
+            card_amount: infos.get(v.id)?.card_amount ?? null,
+            price_updated_at: infos.get(v.id)?.price_updated_at ?? null,
           },
         ]
       : [],
+  );
+}
+
+/**
+ * The page's rows with each variant's cost, margin and the shop's minimum margin (issue 2385),
+ * read per page and never kept in the cached rows. Only for `cost.view`: the route's response
+ * filter strips `cost_amount` and `margin_pct` for every other role anyway. The margin is worked
+ * out as GET /admin/variants/:id/pricing does, on what customers pay.
+ */
+export async function withVariantCosts(
+  container: MedusaContainer,
+  rows: OverviewRow[],
+): Promise<OverviewRow[]> {
+  const ids = rows.flatMap((r) => (r.variants ?? []).map((v) => v.id));
+  if (!ids.length) return rows;
+  const [costs, guard] = await Promise.all([
+    container
+      .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+      .listVariantCosts({ variant_id: ids }, { select: ["variant_id", "cost_amount"], take: null }),
+    container
+      .resolve<{ getSetting(key: string): Promise<unknown> }>("shop_settings")
+      .getSetting("pricing") as Promise<{ min_margin_pct?: number } | null>,
+  ]);
+  const costOf = new Map(costs.map((c) => [c.variant_id, Number(c.cost_amount)]));
+  const min_margin_pct = guard?.min_margin_pct ?? 0;
+  return rows.map((r) =>
+    r.variants
+      ? {
+          ...r,
+          variants: r.variants.map((v): VariantPaid & VariantCost => {
+            const cost_amount = costOf.get(v.id) ?? null;
+            const margin_pct =
+              cost_amount !== null && v.paid
+                ? Math.round(((v.paid - cost_amount) / v.paid) * 1000) / 10
+                : null;
+            return { ...v, cost_amount, margin_pct, min_margin_pct };
+          }),
+        }
+      : r,
   );
 }
 
@@ -394,14 +461,31 @@ async function loadGaps(
   );
 }
 
-/** The variants switched to call for price (#301). */
-async function loadCallForPrice(container: MedusaContainer): Promise<Set<string>> {
-  const { rows } = (await container
-    .resolve(ContainerRegistrationKeys.PG_CONNECTION)
-    .raw(
-      `select variant_id from variant_price_info where call_for_price and deleted_at is null`,
-    )) as { rows: { variant_id: string }[] };
-  return new Set(rows.map((r) => r.variant_id));
+/** The variants' price info rows (#301): call for price, card price, last change (issue 2385). */
+async function loadPriceInfos(container: MedusaContainer) {
+  const { rows } = (await container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(
+    `select variant_id, call_for_price, card_amount, price_updated_at
+         from variant_price_info where deleted_at is null`,
+  )) as {
+    rows: {
+      variant_id: string;
+      call_for_price: boolean;
+      card_amount: string | number | null;
+      price_updated_at: Date | null;
+    }[];
+  };
+  return {
+    callForPrice: new Set(rows.filter((r) => r.call_for_price).map((r) => r.variant_id)),
+    infos: new Map<string, VariantInfo>(
+      rows.map((r) => [
+        r.variant_id,
+        {
+          card_amount: r.card_amount === null ? null : Number(r.card_amount),
+          price_updated_at: r.price_updated_at,
+        },
+      ]),
+    ),
+  };
 }
 
 /**
@@ -480,12 +564,15 @@ export async function loadOverview(
     ],
   });
   const products = data as OverviewProduct[];
-  const [checks, gaps, paidPrices, callForPrice] = await Promise.all([
+  const [checks, gaps, shopPrices, { callForPrice, infos }] = await Promise.all([
     listChecks(container),
     loadGaps(container),
-    loadPaidPrices(container),
-    loadCallForPrice(container),
+    loadShopPrices(container),
+    loadPriceInfos(container),
   ]);
+  const paidPrices = new Map(
+    [...shopPrices].flatMap(([id, p]) => (p.paid === null ? [] : [[id, p.paid] as const])),
+  );
   const byId = new Map(products.map((p) => [p.id, p]));
   const twins = new Map<string, Twin[]>(
     [...twinsOf(findDuplicateGroups(products))].map(([id, others]) => [
@@ -509,6 +596,8 @@ export async function loadOverview(
         ),
         paidPrices,
         callForPrice,
+        shopPrices,
+        infos,
       );
       return overviewRow(p, stock[p.id], {
         check: checkOf.get(p.id),

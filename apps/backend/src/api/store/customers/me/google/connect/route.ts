@@ -7,6 +7,7 @@ import {
   GoogleCustomerError,
   shopperActor,
 } from "../../../../../../lib/google-customer";
+import { joinInBackground } from "../../../../../../lib/order-join";
 import { GOOGLE } from "../../../../../../modules/auth-google/service";
 
 export const ConnectBody = z.object({
@@ -43,6 +44,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       shopperActor(),
     );
     if (!before) await notifyLoginAdded(req.scope, customerId);
+    joinInBackground(res, req.scope, customerId, "google_changed");
     res.json(out);
   } catch (err) {
     if (!(err instanceof GoogleCustomerError)) throw err;

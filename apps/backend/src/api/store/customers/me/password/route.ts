@@ -8,15 +8,16 @@ import {
 /**
  * POST /store/customers/me/password {current_password, new_password} (issue 789):
  * Changes the signed-in customer's password after checking the current password, revokes all
- * earlier sessions via `password_updated_at`, and returns a fresh JWT for the current session.
+ * earlier sessions via `password_updated_at`, and returns a fresh JWT for the current session and
+ * whether Google sign-in was removed (`google_removed`).
  */
 export async function POST(
   req: AuthenticatedMedusaRequest<ChangePasswordBody>,
   res: MedusaResponse,
 ) {
   try {
-    const { token } = await changeCustomerPassword(req.scope, req.auth_context, req.validatedBody);
-    res.json({ ok: true, token });
+    const changed = await changeCustomerPassword(req.scope, req.auth_context, req.validatedBody);
+    res.json({ ok: true, ...changed });
   } catch (err) {
     if (!(err instanceof CustomerCredentialsError)) throw err;
     res.status(err.status).json({ type: "not_allowed", code: err.code, message: err.message });

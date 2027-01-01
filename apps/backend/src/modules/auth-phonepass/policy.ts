@@ -4,6 +4,12 @@ export const PHONEPASS = "phonepass";
 /** Error code when a mobile number already has a login (409). */
 export const PHONE_TAKEN = "phone_taken";
 
+/**
+ * On the login (`provider_metadata`) from the moment a reset writes the new password until the
+ * work that belongs to it is done (lib/customer-credentials.ts `endOtherSignIns`).
+ */
+export const RESET_UNFINISHED = "reset_unfinished";
+
 /** The one message for every failed login, so it never tells which part was wrong. */
 export const WRONG_CREDENTIALS = "Wrong phone/email or password";
 

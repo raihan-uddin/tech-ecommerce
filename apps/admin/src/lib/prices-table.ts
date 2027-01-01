@@ -5,6 +5,7 @@ import {
   cardLimits,
   cardNeeded,
   parseTaka,
+  priceBase,
   pricingChanged,
   pricingPath,
   shopPricePath,
@@ -207,6 +208,7 @@ export async function inPool<T, R>(
 export function saveRequest(
   variantId: string,
   change: Change,
+  base?: Pricing,
 ): { path: `/admin/${string}`; body: Record<string, unknown> } {
   if (change.callForPrice === true) {
     return { path: pricingPath(variantId), body: { card_amount: null, call_for_price: true } };
@@ -218,6 +220,7 @@ export function saveRequest(
       remove_region: true,
       ...(change.callForPrice === false ? { call_for_price: false } : {}),
       ...(change.card === undefined ? {} : { card_amount: change.card }),
+      ...(base ? { expected: priceBase(base) } : {}),
     },
   };
 }
@@ -267,7 +270,7 @@ export async function saveRow(
     return { ok: false, reason: failureOf(error), pricing: null };
   }
   if (pricingChanged(row.pricing, now)) return { ok: false, reason: "conflict", pricing: now };
-  const req = saveRequest(row.variantId, change);
+  const req = saveRequest(row.variantId, change, row.pricing);
   try {
     return { ok: true, pricing: await api.post(req.path, req.body) };
   } catch (error) {

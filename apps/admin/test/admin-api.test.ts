@@ -115,6 +115,28 @@ describe("allowedRoute", () => {
     expect(allowedRoute("GET", `/admin/variants/${v}/cost`)).toBeNull();
   });
 
+  it("forwards the product's SEO save (issue 2362), POST only, product ids only", () => {
+    const p = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    expect(allowedRoute("POST", `/admin/products/${p}/seo`)).not.toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/seo`)?.multipart).toBeUndefined();
+    expect(allowedRoute("GET", `/admin/products/${p}/seo`)).toBeNull();
+    expect(
+      allowedRoute("POST", "/admin/products/variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C/seo"),
+    ).toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/seo/x`)).toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/SEO`)).toBeNull();
+  });
+
+  it("forwards the canonical check (issue 2363), GET only, nothing below it", () => {
+    expect(allowedRoute("GET", "/admin/seo/canonical-check")).not.toBeNull();
+    expect(allowedRoute("POST", "/admin/seo/canonical-check")).toBeNull();
+    expect(allowedRoute("GET", "/admin/seo/canonical-check/x")).toBeNull();
+    for (const path of ["/admin/seo", "/admin/seo/indexnow", "/admin/seo/overrides"]) {
+      expect(allowedRoute("GET", path), path).toBeNull();
+      expect(allowedRoute("POST", path), path).toBeNull();
+    }
+  });
+
   it("forwards the Bangla version save (issue 2371), POST on a product id only", () => {
     const p = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
     expect(allowedRoute("POST", `/admin/products/${p}/content`)).not.toBeNull();
@@ -125,6 +147,20 @@ describe("allowedRoute", () => {
     expect(allowedRoute("POST", `/admin/products/${p}/content/x`)).toBeNull();
     expect(
       allowedRoute("POST", "/admin/categories/pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C01/content"),
+    ).toBeNull();
+  });
+
+  it("forwards the data check routes (issue 2365) with their own methods only", () => {
+    const p = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    expect(allowedRoute("GET", "/admin/product-checks")).not.toBeNull();
+    expect(allowedRoute("POST", "/admin/product-checks")).toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/check`)).not.toBeNull();
+    expect(allowedRoute("GET", `/admin/products/${p}/check`)).toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/check/resolve`)).not.toBeNull();
+    expect(allowedRoute("POST", `/admin/products/${p}/check/other`)).toBeNull();
+    expect(allowedRoute("POST", "/admin/products/batch/check")).toBeNull();
+    expect(
+      refuse({ ...base, path: "/admin/product-checks", search: `?product_id=${p}` }),
     ).toBeNull();
   });
 

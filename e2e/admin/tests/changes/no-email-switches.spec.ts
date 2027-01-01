@@ -8,7 +8,7 @@ import {
   staffApi,
   storeApi,
 } from "../../api.ts";
-import { loaded, staffState } from "../../staff.ts";
+import { createFulfillment, loaded, staffState } from "../../staff.ts";
 
 // Medusa's own order pages (issue 2089, patches/@medusajs__dashboard): packing, a return, receiving
 // it, a claim and an exchange send no email, so they show no "Send notification" and say so to the
@@ -58,7 +58,7 @@ test("pack, return, receive, claim and exchange: no switch, no notification; the
       waitUntil: "domcontentloaded",
     });
     await savesWithoutEmail(page, /\/admin\/orders\/\w+\/fulfillments$/, () =>
-      press(page, "Create Fulfillment"),
+      createFulfillment(page),
     );
     type Order = { items: { id: string }[]; fulfillments: { id: string }[] };
     const { order } = await ok<{ order: Order }>(

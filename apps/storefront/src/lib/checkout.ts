@@ -69,33 +69,48 @@ export function gatewayPayment(cart: {
 }
 
 /**
- * The gateway payment of a cart (there is one at most): its id, and whether the gateway gave no
- * answer when the backend asked about it last (its `no_answer`, issue 2270).
+ * The gateway payment of a cart (there is one at most): its id, whether the gateway gave no answer
+ * when the backend asked about it last (its `no_answer`, issue 2270), and whether money came for it
+ * that the shop has to check (its `needs_check`, issue 2267).
  */
 export function gatewaySession(cart: {
   payment_collection?: {
     payment_sessions?:
       { id: string; provider_id: string; data?: Record<string, unknown> | null }[] | null;
   } | null;
-}): { id: string; noAnswer: boolean } | undefined {
+}): { id: string; noAnswer: boolean; needsCheck: boolean } | undefined {
   const s = cart.payment_collection?.payment_sessions?.find((s) =>
     onlinePaymentCode(s.provider_id),
   );
-  return s && { id: s.id, noAnswer: s.data?.no_answer === true };
+  return (
+    s && {
+      id: s.id,
+      noAnswer: s.data?.no_answer === true,
+      needsCheck: s.data?.needs_check === true,
+    }
+  );
 }
 
 /**
- * The method and amount of the payment that failed, for a cart whose `gatewayPayment` is "failed".
- * The backend keeps one state for declined, cancelled and expired, so these are not told apart.
+ * The method and amount of the payment that failed, for a cart whose `gatewayPayment` is "failed",
+ * and whether the shopper cancelled it or it did not go through. No `reason` when the gateway did
+ * not tell the backend (bKash answers the same after both, issue 2267).
  */
 export function failedPayment(cart: {
   payment_collection?: {
-    payment_sessions?: { provider_id: string; amount: number }[] | null;
+    payment_sessions?:
+      { provider_id: string; amount: number; data?: Record<string, unknown> | null }[] | null;
   } | null;
-}): { code: OnlinePaymentCode; amount: number } | undefined {
+}): { code: OnlinePaymentCode; amount: number; reason?: "cancelled" | "failed" } | undefined {
   for (const s of cart.payment_collection?.payment_sessions ?? []) {
     const code = onlinePaymentCode(s.provider_id);
-    if (code) return { code, amount: s.amount };
+    if (!code) continue;
+    const reason = s.data?.failed_reason;
+    return {
+      code,
+      amount: s.amount,
+      ...(reason === "cancelled" || reason === "failed" ? { reason } : {}),
+    };
   }
   return undefined;
 }

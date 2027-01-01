@@ -190,6 +190,7 @@ export type DetailsKey = keyof DetailsForm;
 
 export const DETAILS_LIMITS = {
   model: CONTENT_LIMITS.model,
+  mpn: CONTENT_LIMITS.mpn,
   warranty: CONTENT_LIMITS.warranty_months,
   features: CONTENT_LIMITS.list_items,
   line: CONTENT_LIMITS.list_item,
@@ -272,6 +273,7 @@ export type DetailsError =
   | { kind: "line_too_long"; line: string; max: number }
   | { kind: "spec_name"; name: string }
   | { kind: "spec_value"; name: string }
+  | { kind: "mpn" }
   | { kind: "check" };
 
 /** Errors per form field, checked with the schema the server uses on save. */
@@ -313,7 +315,10 @@ function errorOf(
     const line = (patch.features as string[])[Number(sub)] ?? "";
     return { kind: "line_too_long", line, max: DETAILS_LIMITS.line };
   }
-  if (issue.code === "too_big") return { kind: "too_long", max: DETAILS_LIMITS.model };
+  if (issue.code === "too_big") {
+    return { kind: "too_long", max: field === "mpn" ? DETAILS_LIMITS.mpn : DETAILS_LIMITS.model };
+  }
+  if (field === "mpn") return { kind: "mpn" };
   return { kind: "check" };
 }
 

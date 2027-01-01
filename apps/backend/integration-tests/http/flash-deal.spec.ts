@@ -311,6 +311,25 @@ medusaIntegrationTestRunner({
           return (deal.products as { id: string }[]).find((p) => p.id === id);
         };
 
+        it("a second live deal, not the one shown, is capped too (issue 2390)", async () => {
+          // The shown deal ends first and holds only the recorder; the camera's deal ends later.
+          const shown = await createList({
+            ends_at: iso(HOUR / 2),
+            prices: [{ variant_id: recorder.variantId, currency_code: "bdt", amount: 8000 }],
+          });
+          await mark(shown, { flash_deal: true });
+          const later = await createList({
+            prices: [{ variant_id: camera.variantId, currency_code: "bdt", amount: 4000 }],
+          });
+          await mark(later, { flash_deal: true, quantities: { [camera.id]: 2 } });
+          expect((await storeDeal()).id).toBe(shown);
+          expect(await cameraPrice()).toEqual({ amount: 4000, list: later });
+
+          await order(2);
+          await until(5000);
+          expect(await logged(later, "price_list.flash_deal.sold_out")).toHaveLength(1);
+        });
+
         it("a real order that reaches the quantity stops the deal price; audited; twice is once", async () => {
           const id = await createList();
           await mark(id, { flash_deal: true, quantities: { [camera.id]: 3 } });

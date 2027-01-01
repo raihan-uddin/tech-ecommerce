@@ -380,6 +380,7 @@ medusaIntegrationTestRunner({
             email: EMAIL,
             confirmed_at: expect.any(String),
             source: "link",
+            holder_email: null,
             token_email: null,
             token_expires_at: null,
           },

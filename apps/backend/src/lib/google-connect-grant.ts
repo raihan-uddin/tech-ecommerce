@@ -7,6 +7,7 @@ import { sendBrevoEmail, type BrevoConfig } from "./email/brevo";
 import { storeInfo } from "./email/order-emails";
 import { renderLoginAddedNotice, renderLoginRemovedNotice } from "./email/templates";
 import { credentialsTime, isRevoked } from "./session-revocation";
+import { failureOf } from "./db-failure";
 
 /**
  * Connecting Google needs the current password (issue 1557). A stolen session alone could
@@ -97,7 +98,7 @@ export async function checkConnectGrant(
 export const notifyLoginAdded = (scope: MedusaContainer, customerId: string) =>
   loginNotice(scope, customerId, renderLoginAddedNotice, "customer-login-added");
 
-/** Tells the account's email that a password reset removed Google sign-in; never fails it. */
+/** Tells the account's email that a new password removed Google sign-in; never fails. */
 export const notifyLoginRemoved = (scope: MedusaContainer, customerId: string) =>
   loginNotice(scope, customerId, renderLoginRemovedNotice, "customer-login-removed");
 
@@ -126,6 +127,6 @@ async function loginNotice(
       tags: [tag],
     });
   } catch (err) {
-    logger.warn(`${tag} notice failed: ${(err as Error).message}`);
+    logger.warn(`${tag} notice failed: ${failureOf(err)}`);
   }
 }

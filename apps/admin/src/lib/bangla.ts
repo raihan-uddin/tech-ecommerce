@@ -49,7 +49,10 @@ export type BanglaErrors = Partial<Record<keyof Bangla, "too_long">>;
 export function banglaErrors(form: Bangla): BanglaErrors {
   const errors: BanglaErrors = {};
   for (const k of BANGLA_KEYS) {
-    if (lengthCheck(form[k], { max: BANGLA_MAX[k] }).tone === "error") errors[k] = "too_long";
+    // Checked as saved: the API trims first.
+    if (lengthCheck(form[k].trim(), { max: BANGLA_MAX[k] }).tone === "error") {
+      errors[k] = "too_long";
+    }
   }
   return errors;
 }
