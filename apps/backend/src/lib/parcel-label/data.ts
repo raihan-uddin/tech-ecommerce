@@ -7,6 +7,7 @@ import {
   parcelCod,
   parcelOf,
   parcelReference,
+  withCashAnswers,
   type OrderRow,
 } from "../courier-api/booking";
 import { courierName, isOwnDelivery } from "../couriers";
@@ -185,7 +186,8 @@ export async function buildLabels(
   const business = (await container
     .resolve<{ getSetting(key: string): Promise<unknown> }>("shop_settings")
     .getSetting("business")) as BusinessSetting | null;
-  const byId = new Map((data as unknown as LabelOrder[]).map((o) => [o.id, o]));
+  const orders = await withCashAnswers(container, data as unknown as LabelOrder[]);
+  const byId = new Map(orders.map((o) => [o.id, o]));
   const unsettled = await unsettledOf([...byId.keys()]);
   const labels: ParcelLabel[] = [];
   const unpacked: number[] = [];

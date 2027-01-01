@@ -402,6 +402,26 @@ export const recordDueChanged = (
   });
 
 /**
+ * `openExactly` failed: the alert, and the amount of `before` in the log. Both payments may be open now,
+ * and the next entry would start from their sum.
+ */
+export async function recordNotOpened(
+  container: MedusaContainer,
+  orderId: string,
+  before: Cash,
+  actor: AuditActor,
+) {
+  // log-alerts.sh emails this line: the record id only.
+  container
+    .resolve(ContainerRegistrationKeys.LOGGER)
+    .error(`${JOB_ALERT} cash payment not opened after an order change: ids=${orderId}`);
+  const left = await readCash(container, orderId).catch(() => null);
+  if (left && !same(left.openTotal, before.openTotal)) {
+    await recordDueChanged(container, orderId, before, left, actor, { failed: true });
+  }
+}
+
+/**
  * After a change of the order: its open payment is what is still owed, or the cash a parcel already
  * left to collect when that is more (issue 1845). `before` = `readCash` before the change. Never
  * throws: Medusa's change is saved and cannot be undone from here. When it fails the owner gets an
@@ -435,14 +455,8 @@ export async function keepCashOpen(
     } catch (err) {
       if (tried < TRIES) continue;
       const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
-      // log-alerts.sh emails the first line: the record id only.
-      logger.error(`${JOB_ALERT} cash payment not opened after an order change: ids=${orderId}`);
+      await recordNotOpened(container, orderId, before, actor);
       logger.error(`[cash payment] ${orderId}: ${(err as Error).message}`);
-      // Both payments may be open now: the next entry would start from their sum, not from this amount.
-      const left = await readCash(container, orderId).catch(() => null);
-      if (left && !same(left.openTotal, before.openTotal)) {
-        await recordDueChanged(container, orderId, before, left, actor, { failed: true });
-      }
       return;
     }
   }

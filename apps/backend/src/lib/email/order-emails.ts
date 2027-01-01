@@ -21,6 +21,7 @@ import {
   PARCEL_COD_FIELDS,
   parcelCod,
   parcelOf,
+  withCashAnswers,
   type OrderRow as BookingOrder,
   type PackLine,
 } from "../courier-api/booking";
@@ -603,7 +604,7 @@ async function parcelData(container: MedusaContainer, orderId: string, fulfillme
     fields: [...PARCEL_COD_FIELDS, "display_id"],
     filters: { id: orderId },
   });
-  const order = data[0] as unknown as BookingOrder;
+  const [order] = await withCashAnswers(container, data as unknown as BookingOrder[]);
   const { n, count } = parcelOf(order, { id: fulfillmentId });
   const cod_amount = (await hasExchange(container, orderId))
     ? null

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { createProduct, ok, placeOrder, staffApi, storeApi } from "../../api.ts";
 import { staffState } from "../../staff.ts";
 
@@ -62,7 +62,19 @@ async function changedOnItsWay(quantity: number, to: number) {
         await owner.get(`${path}?fields=payment_status`),
       )
     ).order.payment_status;
-  return { id, before, after: (await read()).total, status };
+  /** The piece that was added later leaves in a parcel of its own. */
+  const sendRest = async () => {
+    const one = { items: [{ id: item, quantity: 1 }] };
+    const known = (await read()).fulfillments.map((f) => f.id);
+    await post(`${path}/fulfillments`, one);
+    const second = (await read()).fulfillments.find((f) => !known.includes(f.id))!;
+    await post(`${path}/fulfillments/${second.id}/shipments`, {
+      ...one,
+      labels: [{ tracking_number: "E2ECASH2", tracking_url: "", label_url: "" }],
+      additional_data: { courier: "Pathao" },
+    });
+  };
+  return { id, before, after: (await read()).total, status, sendRest };
 }
 const taka = (n: number) => n.toLocaleString("en-IN");
 
@@ -87,6 +99,46 @@ test("total up: records what was to be collected, and the rest only as an advanc
   await page.getByRole("alertdialog").getByRole("button", { name: "Record an advance" }).click();
   await expect(page.getByText("Cash on Delivery money")).toHaveCount(0);
   expect(await status()).toBe("captured");
+});
+
+test("a parcel is coming back and nothing is owed: the page says what to press", async ({
+  page: owner,
+  browser,
+}) => {
+  const { id, sendRest } = await changedOnItsWay(1, 2);
+  await sendRest();
+  // Only a courier says "returning": the server's answer for it is played in the browser.
+  const open = async (page: Page) => {
+    await page.route("**/cash-collected", (route) =>
+      route.fulfill({
+        json: {
+          cash: {
+            open: 5000,
+            owed: 0,
+            record: { kind: "ahead", amount: 0 },
+            waiting: false,
+            on_its_way: false,
+            give_up: null,
+          },
+        },
+      }),
+    );
+    await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("cash-ahead")).toContainText("Nothing is to be collected.");
+    await expect(page.getByRole("button", { name: /^Cash received/ })).toHaveCount(0);
+  };
+  const noButton = "Don't have the button? Ask the Manager.";
+  await open(owner);
+  await expect(
+    owner.getByRole("button", { name: /^The parcel came back or is lost/ }).first(),
+  ).toBeVisible();
+  await expect(owner.getByTestId("cash-ahead")).not.toContainText(noButton);
+  // Accounts sees the order, but not that button.
+  const accounts = await browser.newContext({ storageState: staffState("accounts") });
+  const page = await accounts.newPage();
+  await open(page);
+  await expect(page.getByTestId("cash-ahead")).toContainText(noButton);
+  await accounts.close();
 });
 
 test("total down: staff say that the customer paid only the new amount", async ({ page }) => {

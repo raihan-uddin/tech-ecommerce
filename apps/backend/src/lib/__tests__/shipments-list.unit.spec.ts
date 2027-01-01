@@ -232,6 +232,36 @@ describe("shipment rows (#492)", () => {
     expect(byHand({ delivered_at: LATER }, recorded).cod_amount).toBe(0);
   });
 
+  it("booked, cancelled and booked again without an answer: the courier may have it", () => {
+    const cancelled = {
+      cod_amount: 5000,
+      courier_booking: {
+        courier: "pathao",
+        consignment_id: "C1",
+        tracking_number: "T1",
+        raw_status: "Cancelled",
+        status: "cancelled",
+      },
+    };
+    const pending = { courier: "pathao", reference: "7", at: AT };
+    const again = { ...cancelled, courier_booking_pending: pending };
+    expect(parcel({ metadata: again })).toMatchObject({
+      group: "waiting",
+      status: null,
+      raw_status: null,
+      tracking_number: null,
+      booking_unclear: true,
+      bookable: true,
+    });
+    // Without a new booking it waits in the shop, as never booked.
+    expect(parcel({ metadata: cancelled })).toMatchObject({
+      group: "waiting",
+      booking_unclear: false,
+      bookable: true,
+      cod_amount: 5000,
+    });
+  });
+
   it("a booking with no clear answer still waits and says so", () => {
     const pending = { courier: "pathao", reference: "7", at: AT };
     expect(parcel({ metadata: { courier_booking_pending: pending } })).toMatchObject({
