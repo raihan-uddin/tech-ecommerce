@@ -95,3 +95,12 @@ describe("securityHeaders", () => {
     ]);
   });
 });
+
+describe("Permissions-Policy (issue 2400)", () => {
+  it("turns off device features and names no feature the browser does not know", () => {
+    const policy = securityHeaders(["shop.test"]).find(
+      (h) => h.key === "Permissions-Policy",
+    )?.value;
+    expect(policy).toBe("camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  });
+});

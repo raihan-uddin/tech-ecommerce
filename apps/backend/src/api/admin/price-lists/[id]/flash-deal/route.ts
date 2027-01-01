@@ -12,6 +12,7 @@ import {
   type FlashList,
 } from "../../../../../lib/flash-deal";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
+import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
 import { syncFlashDealSoldOutWorkflow } from "../../../../../workflows/pricing/sync-flash-deal-sold-out";
 import { updateFlashDealWorkflow } from "../../../../../workflows/pricing/update-flash-deal";
 import { failureOf } from "../../../../../lib/db-failure";
@@ -65,16 +66,19 @@ export const SetFlashDealBody = z
  * sale price list as the shop's flash deal and saves the deal quantity per product (whole units;
  * null removes one). Only the keys sent change. Marking needs a start and an end date on the
  * list. Audited as `price_list.flash_deal.update`; the storefront's listings are refreshed.
- * Answers like GET.
+ * One save of a list at a time (409 when another is still running). Answers like GET.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof SetFlashDealBody>>,
   res: MedusaResponse,
 ) {
   const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER);
-  await updateFlashDealWorkflow(req.scope).run({
-    input: { price_list_id: req.params.id!, ...req.validatedBody, actor: auditActor(req) },
-  });
+  // One save of a price list at a time. The check below takes the same lock itself.
+  await withVariantPriceLock(req.scope, req.params.id!, () =>
+    updateFlashDealWorkflow(req.scope).run({
+      input: { price_list_id: req.params.id!, ...req.validatedBody, actor: auditActor(req) },
+    }),
+  );
   // The quantity is a cap: a product at or over its new quantity loses the deal price, one that
   // is under it again gets it back (same audit trail, this staff member as the actor). The save
   // above is committed: a failure here is reported beside it, not instead of it.

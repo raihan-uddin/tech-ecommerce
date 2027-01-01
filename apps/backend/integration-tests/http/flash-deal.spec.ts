@@ -7,8 +7,10 @@ import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-stor
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { syncFlashDealSoldOutWorkflow } from "../../src/workflows/pricing/sync-flash-deal-sold-out";
+import { PRICES_BUSY_MESSAGE } from "../../src/lib/variant-price-lock";
 import { placeOrder } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { holdPriceLock } from "../helpers/price-lock";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -141,6 +143,23 @@ medusaIntegrationTestRunner({
           before: { flash_deal: false, quantities: {} },
           after: { flash_deal: true, quantities: { [camera.id]: 10 } },
         });
+      });
+
+      it("marking waits for another save of the same price list; too long is refused", async () => {
+        const id = await createList();
+        let lock = await holdPriceLock(getContainer(), id);
+        const marking = mark(id, { flash_deal: true });
+        await new Promise((r) => setTimeout(r, 500));
+        expect(await storeDeal()).toBeNull();
+        await lock.release();
+        expect((await marking).status).toBe(200);
+        expect((await storeDeal()).id).toBe(id);
+
+        lock = await holdPriceLock(getContainer(), id);
+        const busy = await mark(id, { flash_deal: false });
+        expect([busy.status, busy.data.message]).toEqual([409, PRICES_BUSY_MESSAGE]);
+        await lock.release();
+        expect((await storeDeal()).id).toBe(id);
       });
 
       it("the deal price is the price the Store API and the cart charge", async () => {
@@ -404,6 +423,17 @@ medusaIntegrationTestRunner({
               .resolve(Modules.PRICING)
               .listPrices({ price_list_id: [id] }, { select: ["id", "amount"], take: null })
           ).length;
+
+        it("the sold-out check waits for a save of the same price list", async () => {
+          const list = await createList();
+          const lock = await holdPriceLock(getContainer(), list);
+          let done = false;
+          const checking = sync(list).then(() => (done = true));
+          await new Promise((r) => setTimeout(r, 500));
+          expect(done).toBe(false);
+          await lock.release();
+          await checking;
+        });
 
         it("a failed write half way loses nothing, and the next run finishes the job", async () => {
           const id = await createList();

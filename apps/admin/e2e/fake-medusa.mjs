@@ -854,7 +854,8 @@ function homeRoute(req, url) {
   // screens' lists and histories answer for themselves.
   const q = url.searchParams;
   if (url.pathname === "/admin/order-queue" && q.get("limit") !== "1") return undefined;
-  if (url.pathname === "/admin/audit" && q.has("entity_id")) return undefined;
+  if (url.pathname === "/admin/audit" && (q.has("entity_id") || q.has("product_id")))
+    return undefined;
   if (!me.permissions.includes(right)) return [403, { message: "Your role does not allow this." }];
   const answers = {
     "/admin/order-queue": {
@@ -1313,10 +1314,16 @@ const server = createServer(async (req, res) => {
     return send(res, ...contentRoute(body));
   }
   if (checksRoute(req, url, body, res)) return; // Data check banner (issue 2365)
-  // The activity card (issue 2364): the audit log, filtered to one record.
+  // The activity card (issue 2364): the audit log of one product, with its variants and stock
+  // (issue 2437). Without cost.view the API leaves the cost changes out and strips the Owner's reason.
   if (req.method === "GET" && url.pathname === "/admin/audit") {
     if (!can("audit.view")) return send(res, 403, { type: "not_allowed", message: "Not allowed" });
-    const entries = url.searchParams.get("entity_id") === PRODUCT_ID ? AUDIT : [];
+    const all = url.searchParams.get("product_id") === PRODUCT_ID ? AUDIT : [];
+    const entries = can("cost.view")
+      ? all
+      : all
+          .filter((e) => !e.action.startsWith("cost."))
+          .map((e) => ({ ...e, after: e.after && { ...e.after, below_margin_reason: undefined } }));
     return send(res, 200, { entries, count: entries.length, limit: 20, offset: 0 });
   }
   const other = url.pathname.match(/^\/admin\/products\/([\w-]+)$/);
@@ -1650,12 +1657,13 @@ async function seoRoute(req, url, body, res) {
 // --- Quantity prices of the product screen (issue 2366) ---
 // GET/POST /admin/variants/:id/quantity-prices as the real route (issue 905): `enabled` is the
 // shop's flag, tiers are checked as assertSaneTiers against the variant's own shop price.
-// `/fake/quantity-prices {enabled?, variant?, tiers?}` sets them (someone else changes them).
+// `/fake/quantity-prices {enabled?, restricted?, variant?, tiers?}` sets them (someone else changes them).
 let quantity = freshQuantity();
 function freshQuantity() {
   return {
     enabled: true,
     delayMs: 0,
+    restricted: false,
     tiers: new Map([[VARIANT_ID, [{ min_quantity: 5, amount: 18000 }]]]),
   };
 }
@@ -1666,6 +1674,7 @@ function quantityView(id) {
       enabled: quantity.enabled,
       amount: v.shop,
       tiers: quantity.tiers.get(id) ?? [],
+      restricted: quantity.restricted,
     },
   };
 }
@@ -1692,6 +1701,7 @@ function saneTiers(tiers, base) {
 function quantityPricesRoute(req, url, body, res) {
   if (req.method === "POST" && url.pathname === "/fake/quantity-prices") {
     if (typeof body.enabled === "boolean") quantity.enabled = body.enabled;
+    if (typeof body.restricted === "boolean") quantity.restricted = body.restricted;
     if (typeof body.delayMs === "number") quantity.delayMs = body.delayMs;
     if (body.tiers) quantity.tiers.set(body.variant ?? VARIANT_ID, body.tiers);
     send(res, 204);
@@ -1708,6 +1718,11 @@ function quantityPricesRoute(req, url, body, res) {
   }
   if (req.method === "POST") {
     if (!can("prices.edit")) return (refused(res, ["prices.edit"]), true);
+    if (quantity.restricted) {
+      const message = "Nothing was saved. At least one bulk price is for one group only.";
+      send(res, 409, { type: "not_allowed", code: "restricted_prices", message });
+      return true;
+    }
     if (!quantity.enabled) {
       return (send(res, 400, { type: "not_allowed", message: "Bulk prices are off." }), true);
     }
@@ -1947,7 +1962,7 @@ function checksRoute(req, url, body, res) {
   return true;
 }
 // --- Activity (issue 2364): the fixed product's audit entries, newest first ---
-const audit = (n, action, actor, at, before, after) => ({
+const audit = (n, action, actor, at, before, after, about = PRODUCT_ID) => ({
   id: `audit_01JG3Z8Q4W5E6R7T8Y9W0V1E0${n}`,
   actor_user_id: actor ? `user_${n}` : null,
   actor_email: actor?.email ?? null,
@@ -1955,7 +1970,7 @@ const audit = (n, action, actor, at, before, after) => ({
   breakglass: false,
   action,
   entity_type: action.startsWith("products.") ? "products" : "product",
-  entity_id: PRODUCT_ID,
+  entity_id: about,
   before,
   after,
   created_at: at,
@@ -1984,6 +1999,46 @@ const AUDIT = [
     "2026-12-30T10:00:00.000Z",
     { title: "Dome Cam 4MP", metadata: { warranty: 6 } },
     { title: "Dome Camera 4MP", metadata: { warranty: 12 } },
+  ),
+  audit(
+    8,
+    "price.sale.update",
+    { email: "owner@example.com", role: "owner" },
+    "2026-12-29T12:00:00.000Z",
+    null,
+    {
+      amount: 17000,
+      ends_at: "2027-01-20T12:00:00.000Z",
+      below_margin_reason: "Clearing old stock",
+    },
+    VARIANT_ID,
+  ),
+  audit(
+    7,
+    "price.update",
+    { email: "manager@example.com", role: "manager" },
+    "2026-12-29T11:00:00.000Z",
+    { prices: [{ amount: 19000, currency_code: "bdt" }] },
+    { prices: [{ amount: 18500, currency_code: "bdt" }] },
+    VARIANT_ID,
+  ),
+  audit(
+    6,
+    "cost.update",
+    { email: "owner@example.com", role: "owner" },
+    "2026-12-29T10:00:00.000Z",
+    { cost_amount: 15500 },
+    { cost_amount: 16000 },
+    VARIANT_ID,
+  ),
+  audit(
+    5,
+    "stock.adjust",
+    { email: "warehouse@example.com", role: "warehouse_stock" },
+    "2026-12-29T09:00:00.000Z",
+    { stocked_quantity: 3 },
+    { stocked_quantity: 7 },
+    `${ITEM_ID}:${LOCATIONS[0].id}`,
   ),
   audit(1, "products.create", null, "2026-12-29T08:00:00.000Z", null, null),
 ];
@@ -2461,7 +2516,25 @@ function customerFields(c, fields) {
   return out;
 }
 
+// POST /admin/customers/:id/email-recovery (issue 2000), as the real route: Owner only, an account
+// without an email, an address no other customer has. "limit@example.com" answers as a used-up limit.
+function emailRecoveryRoute(req, url, res) {
+  const m = url.pathname.match(/^\/admin\/customers\/(cus_\w+)\/email-recovery$/);
+  if (req.method !== "POST" || !m) return false;
+  if (me.role !== "owner") return (refused(res, ["owner"]), true);
+  const c = customers.find((x) => x.id === m[1] && x.has_account);
+  const email = String(bodies.get(url.pathname)?.new_email ?? "").toLowerCase();
+  const no = (code) => send(res, 409, { type: "not_allowed", code, message: "internal words" });
+  if (!c) send(res, 404, { type: "not_found", message: "internal words" });
+  else if (c.email) no("has_email");
+  else if (customers.some((x) => x.email === email)) no("email_in_use");
+  else if (email === "limit@example.com") send(res, 429, { type: "too_many_requests" });
+  else send(res, 200, { ok: true });
+  return true;
+}
+
 function customersRoute(req, url, res) {
+  if (emailRecoveryRoute(req, url, res)) return true;
   if (req.method !== "GET") return false;
   const q = url.searchParams;
   if (url.pathname === "/admin/customers") {

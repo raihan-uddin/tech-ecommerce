@@ -67,6 +67,8 @@ export type VariantStock = {
   kind: VariantKind;
   /** The stock item, for `item` only. */
   itemId: string | null;
+  /** All its stock items: a kit's parts, and the one of a variant that is not counted now. */
+  itemIds: string[];
   /** Several stock items, or several units of one (also when not counted). */
   kit: boolean;
   /**
@@ -128,6 +130,7 @@ export function variantStock(
       backorder: !!v.allow_backorder,
       kind,
       itemId: kind === "item" ? (v.inventory_items![0]!.inventory_item_id ?? null) : null,
+      itemIds: (v.inventory_items ?? []).map((i) => i.inventory_item_id),
       kit: isKit(v),
       canCountOn: kind === "untracked" && !isKit(v),
       levels,
@@ -189,6 +192,16 @@ export async function readStock(productId: string): Promise<ProductStock> {
   if (unread(views).length) throw new StockUnreadError("a counted variant has no stock row");
   return { views, locations, state: product_status };
 }
+
+/** The read the Stock card and the Activity card share. */
+export const stockQuery = (productId: string) => ({
+  queryKey: ["stock", productId],
+  queryFn: () => readStock(productId),
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+  // Offline, a read fails like any other instead of waiting with the old numbers on the screen.
+  networkMode: "always" as const,
+});
 
 /** The number on hand of a stock item at a location; undefined when it has none there. */
 export const onHandAt = (stock: ProductStock | undefined, itemId: string, locationId: string) =>

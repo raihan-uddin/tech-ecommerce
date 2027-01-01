@@ -27,6 +27,7 @@ import {
   usageTitle,
   type MediaItem,
 } from "../../lib/media";
+import { useReachablePage } from "../../lib/paging";
 import { usePermissions } from "../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
 
@@ -84,6 +85,8 @@ const MediaPage = () => {
       }),
     enabled: can("media.view"),
   });
+  // Its last row gone (deleted, moved): back to the last page that has rows (issue 2085).
+  useReachablePage(offset, list.data?.count, PAGE, setOffset);
   const refresh = () => qc.invalidateQueries({ queryKey: ["media"] });
 
   async function sendFiles(files: File[]) {
@@ -288,7 +291,7 @@ const MediaPage = () => {
             {t({ en: "Loading…", bn: "লোড হচ্ছে…" })}
           </Text>
         </div>
-      ) : !items.length ? (
+      ) : !count ? (
         <div className="px-6 py-6">
           <Text size="small" className="text-ui-fg-subtle">
             {t({ en: "No files match.", bn: "কোনো ফাইল মেলেনি।" })}

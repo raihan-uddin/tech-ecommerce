@@ -49,6 +49,19 @@ describe("the import page's calls (issue 1964)", () => {
     expect(shown[1]).toEqual({ running: true });
   });
 
+  it("shows the products below the minimum margin, or that the role cannot see costs (issue 2439)", async () => {
+    watchImports(show("short"));
+    const confirm = `${UPLOAD}/tx1/confirm`;
+    const low = [{ kind: "margin", product: "Dome", sku: "CAM-1" }];
+    answer = () => json({ code: "below_margin", message: "server", problems: low, more: 0 }, 409);
+    expect((await (await win.fetch(confirm, post)).json()).message).toBe("short");
+    expect(shown).toEqual([{ refusal: { problems: low, more: 0 } }]);
+
+    answer = () => json({ code: "needs_cost_view", message: "server" }, 409);
+    expect((await (await win.fetch(confirm, post)).json()).message).toBe("short");
+    expect(shown[1]).toEqual({ noCosts: true });
+  });
+
   it("keeps the server's text when the dialog did not open or our code fails", async () => {
     const stop = watchImports(show(null));
     expect(await (await win.fetch(UPLOAD, post)).json()).toEqual(refused);

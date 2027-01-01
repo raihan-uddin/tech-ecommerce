@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { ScrollTable } from "../../components/scroll-table";
 import { shortDate } from "../../lib/dates";
 import { useLang } from "../../lib/i18n";
+import { useReachablePage } from "../../lib/paging";
 import { apiGet, errorText } from "../../lib/sdk";
 
 // Open requests to delete an account (issue 223), the oldest first. The Owner checks the open
@@ -33,6 +34,8 @@ export function DeletionRequestsTable({ owner }: { owner: boolean }) {
       }),
   });
   const count = q.data?.count ?? 0;
+  // Its last row gone (deleted, moved): back to the last page that has rows (issue 2085).
+  useReachablePage(offset, q.data?.count, PAGE, setOffset);
   return (
     <>
       <Text size="small" className="text-ui-fg-subtle px-6 py-3">

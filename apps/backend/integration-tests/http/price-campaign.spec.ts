@@ -500,7 +500,25 @@ medusaIntegrationTestRunner({
         expect(sold.status).toBe(400);
         expect(sold.data.message).toMatch(/one product's own sale/);
         expect(await listPrices(single)).toEqual([]);
+        // A campaign's list with a price for one region only, added in the old admin.
+        const oneRegion = await made("Winter campaign", {
+          metadata: { price_campaign: { type: "percentage", value: 10 } },
+        });
+        const [price] = await pricing.listPrices({ price_list_id: [oneRegion] }, { take: 1 });
+        await pricing.updatePriceListPrices([
+          {
+            price_list_id: oneRegion,
+            prices: [
+              {
+                id: price!.id,
+                price_set_id: price!.price_set_id,
+                rules: { region_id: "reg_other" },
+              },
+            ],
+          } as never,
+        ]);
         for (const [id, words] of [
+          [oneRegion, /one customer group or one region/],
           [bulk, /bulk price list/],
           [group, /some customers only/],
           [byHand, /prices set by hand/],

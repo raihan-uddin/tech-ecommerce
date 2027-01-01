@@ -208,6 +208,20 @@ test("a failed Load again keeps the typing and the conflict notice", async ({ pa
   expect(await writes()).toEqual([]);
 });
 
+test("a price for one group or region only: shown, not changed here, also when it came meanwhile", async ({
+  page,
+}) => {
+  await open(page, owner);
+  await amount(page, 1).fill("17,900");
+  await fakePost("/fake/quantity-prices", { restricted: true });
+  await save(page).click();
+  await card(page).getByRole("button", { name: "Load again" }).click();
+  await expect(card(page).getByText(/for one customer group or one region only/)).toBeVisible();
+  await expect(card(page).getByText("৳18,000")).toBeVisible();
+  await expect(card(page).getByRole("textbox")).toHaveCount(0);
+  await expect(card(page).getByRole("button")).toHaveCount(0);
+});
+
 test("removing a row moves focus to the row above, or to Add", async ({ page }) => {
   await open(page, owner);
   await card(page).getByRole("button", { name: "Add a quantity price" }).click();
@@ -253,15 +267,33 @@ test("below the minimum margin: the row warns, a manager is refused, the Owner g
   const reason = card(page).getByLabel(/^Reason/);
   await reason.fill("Clearing old stock");
   // The server does not answer: the reason is still there when the save is tried again.
-  await fakePost("/fake/answer", { method: "POST", path, status: 503, body: { message: "down" } });
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path,
+    status: 503,
+    body: { message: "down" },
+    delayMs: 1500,
+  });
+  // Presses in the same moment send one save; one more while it runs sends none.
+  const sent = async () => {
+    const log = (await (await fetch(`${fake}/log`)).json()) as string[];
+    return log.filter((l) => l === `POST ${path}`).length;
+  };
+  const before = await sent();
+  await reason.evaluate((field) => {
+    const enter = { key: "Enter", bubbles: true, cancelable: true };
+    for (let i = 0; i < 3; i++) field.dispatchEvent(new KeyboardEvent("keydown", enter));
+  });
   await reason.press("Enter");
-  await expect(reason).toHaveCount(0);
-  await save(page).click();
+  // A price typed while it runs goes with the next try, not the one sent before.
+  await amount(page, 1).fill("16900");
+  await expect(card(page).getByRole("alert")).toBeVisible();
+  expect(await sent()).toBe(before + 1);
   await expect(reason).toHaveValue("Clearing old stock");
   await card(page).getByRole("button", { name: "Save with this reason" }).click();
   await expect(card(page).getByText("Saved", { exact: true })).toBeVisible();
   expect(await posted()).toEqual({
-    tiers: [{ min_quantity: 5, amount: 17000 }],
+    tiers: [{ min_quantity: 5, amount: 16900 }],
     below_margin_reason: "Clearing old stock",
   });
 });
@@ -348,4 +380,20 @@ test("fits a phone: 390 wide, no sideways scroll", async ({ page }) => {
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(390);
   await shot(page, "quantity-prices-390");
+});
+
+test("offline a save fails at once, and is not sent by itself once the connection is back", async ({
+  page,
+}) => {
+  await open(page, owner);
+  await amount(page, 1).fill("17900");
+  await page.context().setOffline(true);
+  await save(page).click();
+  await expect(card(page).getByRole("alert")).toBeVisible();
+  await page.context().setOffline(false);
+  await page.waitForTimeout(300);
+  expect(await writes()).toEqual([]);
+  await expect(amount(page, 1)).toHaveValue("17900");
+  await card(page).getByRole("button", { name: "Retry" }).click();
+  await expect(card(page).getByText("Saved", { exact: true })).toBeVisible();
 });

@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, QueryContext } from "@medusajs/framework/utils";
 import { isRedirectedToSuccessor } from "../discontinued";
+import { COUNTRY, CURRENCY } from "../seed-store";
 import { quantityRule, saleUnit, type SaleUnit } from "../sale-unit";
 import { withExpectedDates } from "../expected-restock";
 import { banglaWords } from "./bangla";
@@ -269,13 +270,21 @@ export function hasOptions(variants: unknown[] | null | undefined): boolean {
 }
 
 /**
- * The pricing context of the storefront's Store API calls (`region_id` of the shop's region):
- * the store's default region and its currency; without a default region, the store's default
- * currency. Null when the store has neither: nothing can be priced.
+ * The pricing context of the storefront's Store API calls: the shop's region (issue 2440: the one
+ * the storefront sells in, Bangladesh in BDT) and its currency; without it the store's default
+ * region, then its default currency. Null when the store has none: nothing can be priced.
  */
 export async function pricingContext(
   container: MedusaContainer,
 ): Promise<{ currency_code: string; region_id?: string } | null> {
+  // The storefront's region (apps/storefront/src/lib/data/regions.ts). A country is in one region
+  // at most, so there is one. Without it, the store's default region.
+  const shop = (
+    await container
+      .resolve(Modules.REGION)
+      .listRegions({ currency_code: CURRENCY }, { relations: ["countries"], take: null })
+  ).find((r) => r.countries.some((c) => c.iso_2 === COUNTRY));
+  if (shop) return { region_id: shop.id, currency_code: shop.currency_code };
   const [store] = await container
     .resolve(Modules.STORE)
     .listStores({}, { relations: ["supported_currencies"], take: 1 });

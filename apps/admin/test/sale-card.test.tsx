@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "./dom-setup.ts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductContext, type Rights } from "../src/components/product/context.ts";
@@ -209,5 +209,56 @@ describe("Sale card (review of PR 2412)", () => {
     expect(await screen.findByText(/Normal price ৳5,000/)).toBeInTheDocument();
     expect(screen.getByText(/Eid sale/)).toBeInTheDocument();
     expect(screen.queryByText(/Customers pay ৳5,000/)).toBeNull();
+  });
+
+  // Issue 2437: the status line names what customers pay, also when a campaign is cheaper.
+  const withCampaign = async (amount: number, over: object = {}, paid = 5000) => {
+    const answer = sale(4500, "t1", paid).sale;
+    const own = { ...answer.sales[0], ...over };
+    const eid = { ...answer.sales[0], price_list_id: "plist_2", title: "Eid sale", amount };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(200, { sale: { ...answer, sales: [own], other_sales: [eid] } })),
+    );
+    mount();
+    await screen.findByText(/Also in “Eid sale”/);
+  };
+
+  it("a cheaper campaign: the status line names its price, and the sale's own", async () => {
+    await withCampaign(4200);
+    expect(
+      screen.getByText(
+        /^৳4,200 now, was ৳5,000 until .* A campaign is cheaper than this sale \(৳4,500\)\.$/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/৳4,500 now/)).toBeNull();
+  });
+
+  it("a campaign that is not cheaper changes nothing", async () => {
+    await withCampaign(4700);
+    expect(screen.getByText(/^৳4,500 now, was ৳5,000 until /)).toBeInTheDocument();
+    expect(screen.queryByText(/A campaign is cheaper/)).toBeNull();
+  });
+
+  it("the sale itself is sold out or too high: customers pay the campaign's price", async () => {
+    await withCampaign(4200, { flash: { quantity: 3, sold_out: true } });
+    expect(screen.getByText(/is sold out: customers pay ৳4,200\./)).toBeInTheDocument();
+  });
+
+  it("the sale is not below the price now: the campaign's price is named", async () => {
+    await withCampaign(4200, {}, 4400);
+    expect(
+      screen.getByText(/not below the price now \(৳4,400\)\. A campaign gives ৳4,200\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/so customers pay/)).toBeNull();
+  });
+
+  it("no Flash deal badge beside the campaign's price, only beside the sale's own", async () => {
+    const flash = { quantity: 3, sold_out: false };
+    await withCampaign(4200, { flash });
+    expect(screen.queryByText(/^Flash deal/)).toBeNull();
+    cleanup();
+    await withCampaign(4700, { flash });
+    expect(screen.getByText(/^Flash deal/)).toBeInTheDocument();
   });
 });
