@@ -385,6 +385,14 @@ http://panel.{$DOMAIN}:8080 {
 		X-Robots-Tag "noindex, nofollow"
 		defer
 	}
+	# No answer of the panel is ever stored by a browser or a cache (issue 2466): each page carries
+	# its own script nonce (issue 2322), and a kept copy would hand that nonce out again. Only
+	# Next's build files (/_next/static, named by their content) keep Next's immutable caching.
+	@not_static not path /_next/static/*
+	header @not_static {
+		Cache-Control no-store
+		defer
+	}
 	# Request bodies: 9 MiB for photo uploads, 1 MiB for everything else (sign-in, saves). A stated
 	# length over the limit is refused before anything reaches the app; a body without one is cut
 	# at the limit.
