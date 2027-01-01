@@ -178,8 +178,8 @@ test("on a phone the rail is a bottom bar and search opens full screen", async (
   await nav.getByRole("button", { name: "More" }).click();
   const menu = page.getByRole("dialog", { name: "Menu" });
   await expect(menu.getByRole("link", { name: "Settings" })).toBeVisible();
-  // Customers is still in the old admin (issue 384): a new tab, this one stays.
-  await expect(menu.getByRole("link", { name: /^Customers/ })).toHaveAttribute("target", "_blank");
+  // Promotions is still in the old admin (issue 384): a new tab, this one stays.
+  await expect(menu.getByRole("link", { name: /^Promotions/ })).toHaveAttribute("target", "_blank");
   await menu.getByRole("link", { name: "Automations" }).click();
   await expect(page).toHaveURL(/\/automations$/);
 
