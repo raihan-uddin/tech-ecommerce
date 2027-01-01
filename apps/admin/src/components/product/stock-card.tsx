@@ -12,228 +12,370 @@ import {
   StockBadge,
 } from "@technova/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT, SCREEN_STATES, STOCK as T } from "../../lib/messages.ts";
-import { productPath } from "../../lib/product.ts";
 import {
   BADGE,
-  loadStock,
+  isUnsaved,
+  onHandAt,
+  openDraft,
   parseQuantity,
-  STOCK_PRODUCT_FIELDS,
+  readStock,
   stockSummary,
-  unread,
-  variantStock,
+  StockUnreadError,
+  type Draft,
+  type ProductStock,
   type StockLocation,
-  type StockVariant,
   type VariantStock,
 } from "../../lib/stock.ts";
 import { useProduct } from "./context.ts";
+import { useLeaveWarning } from "./use-leave-warning.ts";
 
 const CARD =
   "flex flex-col gap-4 rounded-tile border border-line-default bg-surface-card p-6 shadow-card";
+
+/** The draft of a stock item's first count, next to its drafts per location. */
+const FIRST = "first";
+
+/** What the number boxes share. It lives on the card: closing the panel loses nothing typed. */
+type Editing = {
+  draft: (itemId: string, place: string) => Draft | undefined;
+  setDraft: (itemId: string, place: string, draft: Draft | undefined) => void;
+  /** Saved, and not typed in since. */
+  saved: (itemId: string, place: string) => boolean;
+  save: (itemId: string, place: string, quantity: number, draft: Draft) => Promise<void>;
+  start: (itemId: string, place: StockLocation, quantity: number, draft: Draft) => Promise<void>;
+  /** The last read failed: the numbers on hand are old, and nothing can be saved. */
+  stale: boolean;
+};
+
 /**
  * Stock (issue 2317, B06 "Stock" tile and A10 Stock by location): units that can be sold, and per
- * location on hand and reserved. Without `stock.view` (read on the server) it is not drawn. Where a number can be
- * changed comes from the API (`editable`); switching counting on also needs the product-edit right.
+ * location on hand and reserved. Without `stock.view` (read on the server) it is not drawn. Where a
+ * number can be changed comes from the API (`editable`); switching counting on also needs the
+ * product-edit right.
  */
 export function StockCard() {
+  return useProduct().rights.stockView ? <Card /> : null;
+}
+
+function Card() {
   const { product, rights } = useProduct();
-  const canView = rights.stockView;
-  const variants = useQuery({
-    queryKey: ["stock-variants", product.id],
-    queryFn: () =>
-      adminFetch<{ product: { variants?: StockVariant[] | null } }>(
-        productPath(product.id, STOCK_PRODUCT_FIELDS),
-      ),
-    enabled: canView,
-    refetchOnWindowFocus: false,
-  });
+  const qc = useQueryClient();
+  const key = ["stock", product.id];
   const stock = useQuery({
-    queryKey: ["stock", product.id],
-    queryFn: () => loadStock(product.id, product.title),
-    enabled: canView,
+    queryKey: key,
+    queryFn: () => readStock(product.id),
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    // Offline, a read fails like any other instead of waiting with the old numbers on the screen.
+    networkMode: "always",
   });
+  const [open, setOpen] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, Draft | undefined>>({});
+  const [notice, setNotice] = useState("");
   const titleId = useId();
-  if (!canView) return null;
-  // The variant route's rights for `manage_inventory`: catalogue.edit and stock.edit.
-  const canSwitch = rights.edit && rights.stockEdit;
-  const failed = variants.error ?? stock.error;
+  const unsaved = Object.values(drafts).some(isUnsaved);
+  useLeaveWarning(unsaved);
+
+  // After "Count stock" its button is gone: the focus goes on to the tile.
+  const tile = useRef<HTMLButtonElement>(null);
+  const [toTile, setToTile] = useState(false);
+  useEffect(() => {
+    if (!toTile || !tile.current) return;
+    tile.current.focus();
+    setToTile(false);
+  });
+
+  /** Reads the stock again, to the end; undefined when that failed. */
+  async function reread(): Promise<ProductStock | undefined> {
+    await qc.invalidateQueries({ queryKey: key });
+    // Another save may have started a newer read in the place of this one.
+    while (qc.getQueryState(key)?.fetchStatus === "fetching") {
+      await qc.refetchQueries({ queryKey: key }, { cancelRefetch: false });
+    }
+    const now = qc.getQueryState<ProductStock>(key);
+    return now?.status === "success" ? now.data : undefined;
+  }
+
+  const at = (itemId: string, place: string) => `${itemId}:${place}`;
+  const change = (id: string, to: (draft: Draft | undefined) => Draft | undefined) =>
+    setDrafts((all) => ({ ...all, [id]: to(all[id]) }));
+  const readAt = () => qc.getQueryState(key)?.dataUpdatedAt ?? 0;
+
+  /** One location's number, with the number that was seen; the typed one stays until it is saved. */
+  async function save(itemId: string, place: string, quantity: number, sent: Draft) {
+    const id = at(itemId, place);
+    change(id, () => ({ ...sent, savedAt: undefined, problem: undefined, saving: true }));
+    try {
+      await adminFetch(`/admin/inventory-items/${itemId}/location-levels/${place}`, {
+        method: "POST",
+        body: { stocked_quantity: quantity, expected_quantity: sent.seen },
+      });
+    } catch (error) {
+      const state = error instanceof ApiError ? error.state : "error";
+      let next: Partial<Draft> = { problem: state };
+      if (state === "conflict") {
+        // The API says 409 for a changed number and for the stock lock: the new number tells.
+        const now = onHandAt(await reread(), itemId, place);
+        if (now === undefined) next = { problem: "unclear" };
+        else if (now === sent.seen) next = { problem: "busy" };
+        else next = { now, seen: now, started: false };
+      }
+      change(id, (d) => d && { ...d, ...next, saving: false });
+      return;
+    }
+    const savedAt = readAt();
+    // What was typed during the save is a new number, on top of the one just saved.
+    change(id, (d) =>
+      d?.text === sent.text
+        ? { text: d.text, seen: quantity, savedAt, saving: true }
+        : d && { text: d.text, seen: quantity, saving: true },
+    );
+    await reread();
+    change(id, (d) => d && { ...d, saving: false });
+  }
+
+  /**
+   * The first count: links the product to a location. The API refuses one that has a number
+   * already (someone started meanwhile): that number is shown, and the typed one waits beside it.
+   */
+  async function start(itemId: string, place: StockLocation, quantity: number, sent: Draft) {
+    const id = at(itemId, FIRST);
+    change(id, () => ({ ...sent, problem: undefined, saving: true }));
+    try {
+      await adminFetch(`/admin/inventory-items/${itemId}/location-levels`, {
+        method: "POST",
+        body: { location_id: place.id, stocked_quantity: quantity },
+      });
+    } catch (error) {
+      const state = error instanceof ApiError ? error.state : "error";
+      const now = onHandAt(await reread(), itemId, place.id);
+      if (now !== undefined) {
+        change(at(itemId, place.id), () => ({ text: sent.text, seen: now, now, started: true }));
+        change(id, () => undefined);
+        return;
+      }
+      change(
+        id,
+        (d) => d && { ...d, problem: state === "conflict" ? "busy" : state, saving: false },
+      );
+      return;
+    }
+    change(id, (d) => d && { ...d, savedAt: readAt() });
+    await reread();
+    change(id, (d) => d && { ...d, saving: false });
+    setNotice(T.startDone(quantity, place.name));
+  }
+
+  const { data, error } = stock;
+  const views = data?.views ?? [];
+  const counted = views.filter((v) => v.kind !== "untracked");
+  const summary = data ? stockSummary(data.views, data.locations) : null;
+  const editing: Editing = {
+    draft: (itemId, place) => openDraft(drafts[at(itemId, place)], stock.dataUpdatedAt),
+    setDraft: (itemId, place, draft) => change(at(itemId, place), () => draft),
+    saved: (itemId, place) => {
+      const draft = drafts[at(itemId, place)];
+      return !!draft && !isUnsaved(draft) && !draft.saving;
+    },
+    save,
+    start,
+    stale: !!error,
+  };
+  // The error stays until a read succeeds, also while Retry runs.
+  const failed = (old: boolean) =>
+    error ? (
+      <ReadError
+        error={error}
+        old={old}
+        retrying={stock.isFetching}
+        onRetry={() => void stock.refetch()}
+      />
+    ) : null;
+  const said = (
+    <p role="status" className="text-body-sm text-status-success-text">
+      {notice}
+    </p>
+  );
 
   return (
     <section aria-labelledby={titleId} className={CARD}>
-      <h2 id={titleId} className="text-h3 text-fg-primary">
-        {T.title}
-      </h2>
-      {failed && !variants.isFetching && !stock.isFetching ? (
-        <ReadError
-          error={failed}
-          onRetry={() => {
-            void variants.refetch();
-            void stock.refetch();
-          }}
-        />
-      ) : !variants.data || !stock.data ? (
+      <div>
+        <h2 id={titleId} className="text-h3 text-fg-primary">
+          {T.title}
+        </h2>
+        {open ? null : said}
+      </div>
+      {failed(false)}
+      {stock.isPending ? (
         <div role="status" className="flex flex-col gap-2">
           <span className="sr-only">{SCREEN_STATES.loading}</span>
           <Skeleton className="h-16 w-full" />
         </div>
-      ) : (
-        <Loaded
-          views={variantStock(variants.data.product.variants ?? [], stock.data.rows)}
-          locations={stock.data.locations}
-          canSwitch={canSwitch}
-          onRetry={() => void stock.refetch()}
-        />
-      )}
+      ) : null}
+      {error
+        ? null
+        : views
+            .filter((v) => v.kind === "untracked")
+            .map((v) => (
+              <NotCounted
+                key={v.id}
+                view={v}
+                several={views.length > 1}
+                // The variant route's rights for `manage_inventory`: catalogue.edit and stock.edit.
+                canSwitch={rights.edit && rights.stockEdit}
+                reread={reread}
+                onCounted={() => {
+                  setNotice(T.countOnDone);
+                  setToTile(true);
+                }}
+              />
+            ))}
+      {summary && data ? (
+        <button
+          ref={tile}
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setNotice("");
+            setOpen(true);
+          }}
+          className="flex flex-col items-start gap-1 rounded-tile border border-line-default bg-surface-page p-4 text-left hover:border-brand-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
+        >
+          {/* After a failed read the old number is not shown as today's. */}
+          {error ? null : (
+            <>
+              <span className="text-caption text-fg-secondary">{T.canBeSold}</span>
+              <span className="text-body font-semibold text-fg-primary">
+                {summary.atNoLocation ? T.noLocation : T.total(summary.units, summary.places)}
+              </span>
+              <StockBadge state={BADGE[data.state]} variant="chip">
+                {T.state[data.state]}
+              </StockBadge>
+            </>
+          )}
+          <span className="text-body-sm font-semibold text-brand-primary-text">{T.open}</span>
+        </button>
+      ) : null}
+      {unsaved && !open ? <Alert variant="warning">{T.unsaved}</Alert> : null}
+      <Drawer
+        open={open}
+        onClose={() => {
+          setNotice("");
+          // What is saved is settled; the rest waits for the panel to open again.
+          setDrafts((all) =>
+            Object.fromEntries(
+              Object.entries(all).filter(([, d]) => d && (isUnsaved(d) || d.saving || error)),
+            ),
+          );
+          setOpen(false);
+        }}
+        title={T.panelTitle}
+        closeLabel={PRODUCT.close}
+      >
+        {said}
+        <div className="flex flex-col gap-8">
+          {failed(true)}
+          {counted.map((v) => (
+            <VariantPanel
+              key={v.id}
+              view={v}
+              locations={data!.locations}
+              several={views.length > 1}
+              editing={editing}
+            />
+          ))}
+        </div>
+      </Drawer>
     </section>
   );
 }
 
-function ReadError({ error, onRetry }: { error: Error; onRetry: () => void }) {
+/** Why the stock could not be read. `old`: the last numbers stay below, and it says so. */
+function ReadError({
+  error,
+  old,
+  retrying,
+  onRetry,
+}: {
+  error: Error;
+  old: boolean;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
   const state = error instanceof ApiError ? error.state : "error";
-  const text = SCREEN_STATES[state];
+  const text = error instanceof StockUnreadError ? T.unread : SCREEN_STATES[state];
   return (
     <Alert
       variant="error"
       live
       title={text.title}
       action={
-        "action" in text && state !== "conflict" ? (
-          <Button variant="secondary" onClick={onRetry}>
-            {text.action}
+        state === "forbidden" || state === "session" ? null : (
+          <Button variant="secondary" loading={retrying} onClick={onRetry}>
+            {SCREEN_STATES.error.action}
           </Button>
-        ) : null
+        )
       }
     >
+      {text.body}
+      {old ? ` ${T.oldNumbers}` : null}
+    </Alert>
+  );
+}
+
+/** Why a number was not saved. Nothing for an ended session: the page is leaving. */
+function SaveProblem({ problem }: { problem: Draft["problem"] }) {
+  if (!problem || problem === "session") return null;
+  const text =
+    problem === "busy"
+      ? T.busy
+      : problem === "unclear"
+        ? T.unclear
+        : problem === "error"
+          ? T.notSaved
+          : SCREEN_STATES[problem];
+  return (
+    <Alert variant={problem === "busy" ? "warning" : "error"} live title={text.title}>
       {text.body}
     </Alert>
   );
 }
 
-/** What a failed write says: "changed meanwhile" for a 409 (also the stock lock), else the shared state. */
-function WriteError({ error }: { error: Error | null }) {
-  if (!error) return null;
-  const state = error instanceof ApiError ? error.state : "error";
-  if (state === "session") return null;
-  if (state === "conflict") {
-    return (
-      <Alert variant="warning" live title={T.changed.title}>
-        {T.changed.body}
-      </Alert>
-    );
-  }
-  return (
-    <Alert variant="error" live title={SCREEN_STATES[state].title}>
-      {SCREEN_STATES[state].body}
-    </Alert>
-  );
-}
-
-function Loaded({
-  views,
-  locations,
-  canSwitch,
-  onRetry,
-}: {
-  views: VariantStock[];
-  locations: StockLocation[];
-  canSwitch: boolean;
-  onRetry: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  // Never "not counted" or 0 for a stock that was not read.
-  if (unread(views).length) {
-    return (
-      <Alert
-        variant="error"
-        live
-        title={T.unread.title}
-        action={
-          <Button variant="secondary" onClick={onRetry}>
-            {SCREEN_STATES.error.action}
-          </Button>
-        }
-      >
-        {T.unread.body}
-      </Alert>
-    );
-  }
-  const summary = stockSummary(views, locations);
-  const several = views.length > 1;
-  return (
-    <>
-      {views
-        .filter((v) => v.kind === "untracked")
-        .map((v) => (
-          <NotCounted key={v.id} view={v} several={several} canSwitch={canSwitch} />
-        ))}
-      {summary ? (
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          onClick={() => setOpen(true)}
-          className="flex flex-col items-start gap-1 rounded-tile border border-line-default bg-surface-page p-4 text-left hover:border-brand-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
-        >
-          <span className="text-caption text-fg-secondary">{T.canBeSold}</span>
-          <span className="text-body font-semibold text-fg-primary">
-            {summary.atNoLocation ? T.noLocation : T.total(summary.units, summary.places)}
-          </span>
-          <StockBadge state={BADGE[summary.state]} variant="chip">
-            {T.state[summary.state]}
-          </StockBadge>
-          <span className="text-body-sm font-semibold text-brand-primary-text">{T.open}</span>
-        </button>
-      ) : null}
-      <Drawer
-        open={open}
-        onClose={() => setOpen(false)}
-        title={T.panelTitle}
-        closeLabel={PRODUCT.close}
-      >
-        <div className="flex flex-col gap-8">
-          {views
-            .filter((v) => v.kind !== "untracked")
-            .map((v) => (
-              <VariantPanel key={v.id} view={v} locations={locations} several={several} />
-            ))}
-        </div>
-      </Drawer>
-    </>
-  );
-}
+const nameOf = (view: VariantStock) => T.variant(view.title, view.sku);
 
 /** The red note, and for roles allowed to edit the product the switch with a confirmation. */
 function NotCounted({
   view,
   several,
   canSwitch,
+  reread,
+  onCounted,
 }: {
   view: VariantStock;
   several: boolean;
   canSwitch: boolean;
+  reread: () => Promise<unknown>;
+  onCounted: () => void;
 }) {
-  const { product } = useProduct();
-  const qc = useQueryClient();
-  const name = several ? T.variant(view.sku) : null;
+  const { product, send, reload } = useProduct();
+  const name = several ? nameOf(view) : null;
   const [asking, setAsking] = useState(false);
   const mutation = useMutation({
     mutationFn: async () => {
-      await adminFetch(`/admin/products/${product.id}/variants/${view.id}`, {
-        method: "POST",
-        body: { manage_inventory: true },
-      });
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["stock-variants", product.id] }),
-        qc.invalidateQueries({ queryKey: ["stock", product.id] }),
-      ]);
+      // In the screen's save queue: it changes the product, like every card's save.
+      await send(`/admin/products/${product.id}/variants/${view.id}`, { manage_inventory: true });
+      if (await reread()) onCounted();
     },
   });
+  const problem =
+    mutation.error instanceof ApiError ? mutation.error.state : mutation.error ? "error" : null;
   return (
     <div className="flex flex-col gap-3">
-      <Alert variant="error">{several ? T.notCountedFor(T.variant(view.sku)) : T.notCounted}</Alert>
+      <Alert variant="error">{name ? T.notCountedFor(name) : T.notCounted}</Alert>
       {view.kit ? <Alert variant="info">{T.kit}</Alert> : null}
       {canSwitch && view.canCountOn ? (
         <div>
@@ -242,7 +384,26 @@ function NotCounted({
           </Button>
         </div>
       ) : null}
-      <WriteError error={mutation.error} />
+      {problem === "conflict" ? (
+        <Alert
+          variant="warning"
+          live
+          title={SCREEN_STATES.conflict.title}
+          action={
+            <Button variant="secondary" onClick={() => void reload()}>
+              {SCREEN_STATES.conflict.action}
+            </Button>
+          }
+        >
+          {SCREEN_STATES.conflict.body}
+        </Alert>
+      ) : problem === "error" ? (
+        <Alert variant="error" live title={T.countOnFailed.title}>
+          {T.countOnFailed.body}
+        </Alert>
+      ) : (
+        <SaveProblem problem={problem ?? undefined} />
+      )}
       <Modal
         open={asking}
         onClose={() => setAsking(false)}
@@ -265,7 +426,7 @@ function NotCounted({
         }
       >
         <div className="flex flex-col gap-2 text-body text-fg-primary">
-          {T.countOnBody(name).map((line) => (
+          {T.countOnBody(name, view.backorder).map((line) => (
             <p key={line}>{line}</p>
           ))}
         </div>
@@ -278,10 +439,12 @@ function VariantPanel({
   view,
   locations,
   several,
+  editing,
 }: {
   view: VariantStock;
   locations: StockLocation[];
   several: boolean;
+  editing: Editing;
 }) {
   const headingId = useId();
   const stocked = Object.keys(view.levels).length > 0;
@@ -289,7 +452,7 @@ function VariantPanel({
     <section aria-labelledby={several ? headingId : undefined} className="flex flex-col gap-4">
       {several ? (
         <h3 id={headingId} className="text-body font-semibold text-fg-primary">
-          {T.variant(view.sku)}
+          {nameOf(view)}
         </h3>
       ) : null}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-body-sm text-fg-secondary">
@@ -308,37 +471,41 @@ function VariantPanel({
       ) : view.kind === "no_item" ? (
         <Alert variant="info">{T.noItem}</Alert>
       ) : null}
-      {!stocked && view.kind !== "kit" ? (
-        <>
-          <p className="text-body text-fg-primary">{T.noLocation}</p>
-          {view.kind === "item" ? <StartCounting view={view} locations={locations} /> : null}
-        </>
-      ) : (
+      {stocked ? (
         <ul className="flex flex-col divide-y divide-line-default">
           {locations.map((place) => (
-            <LocationRow key={place.id} view={view} place={place} />
+            <LocationRow key={place.id} view={view} place={place} editing={editing} />
           ))}
         </ul>
-      )}
+      ) : view.kind === "item" ? (
+        <StartCounting itemId={view.itemId!} locations={locations} editing={editing} />
+      ) : view.kind === "no_item" ? (
+        <p className="text-body text-fg-primary">{T.noLocation}</p>
+      ) : null}
     </section>
   );
 }
 
-function LocationRow({ view, place }: { view: VariantStock; place: StockLocation }) {
+function LocationRow({
+  view,
+  place,
+  editing,
+}: {
+  view: VariantStock;
+  place: StockLocation;
+  editing: Editing;
+}) {
   const level = view.levels[place.id];
   const editable = place.editable && view.kind === "item" && !!level;
   return (
     <li className="flex flex-col gap-2 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-body font-semibold text-fg-primary">{place.name}</span>
-        {place.sells ? null : (
-          <Badge variant="accent" title={T.notSoldHelp}>
-            {T.notSold}
-          </Badge>
-        )}
+        {place.sells ? null : <Badge variant="accent">{T.notSold}</Badge>}
       </div>
+      {place.sells ? null : <p className="text-caption text-fg-secondary">{T.notSoldHelp}</p>}
       {editable ? (
-        <LevelForm itemId={view.itemId!} place={place} stocked={level.stocked} />
+        <LevelForm itemId={view.itemId!} place={place} stocked={level.stocked} editing={editing} />
       ) : (
         <p className="text-body-sm text-fg-secondary">
           {T.onHand}:{" "}
@@ -356,50 +523,29 @@ function LocationRow({ view, place }: { view: VariantStock; place: StockLocation
   );
 }
 
-/**
- * One location's number. The save carries the number that was shown (`expected_quantity`): when
- * the stock changed since, the API writes nothing and answers 409; the new number is read and the
- * typed one stays for a second save.
- */
+/** One location's number, and how its last save went. */
 function LevelForm({
   itemId,
   place,
   stocked,
+  editing,
 }: {
   itemId: string;
   place: StockLocation;
   stocked: number;
+  editing: Editing;
 }) {
-  const { product } = useProduct();
-  const qc = useQueryClient();
-  const [typed, setTyped] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   const errorId = useId();
-  const mutation = useMutation({
-    mutationFn: async (quantity: number) => {
-      try {
-        await adminFetch(`/admin/inventory-items/${itemId}/location-levels/${place.id}`, {
-          method: "POST",
-          body: { stocked_quantity: quantity, expected_quantity: stocked },
-        });
-      } catch (error) {
-        if (error instanceof ApiError && error.state === "conflict") {
-          await qc.invalidateQueries({ queryKey: ["stock", product.id] });
-        }
-        throw error;
-      }
-      await qc.invalidateQueries({ queryKey: ["stock", product.id] });
-      setTyped(null);
-    },
-  });
-  const value = typed ?? String(stocked);
+  const draft = editing.draft(itemId, place.id) ?? { text: String(stocked), seen: stocked };
+  const saving = !!draft.saving;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const quantity = parseQuantity(value);
+    const quantity = parseQuantity(draft.text);
     setInvalid(quantity === null);
-    if (quantity === null || mutation.isPending) return;
-    mutation.mutate(quantity);
+    if (quantity === null || saving || editing.stale) return;
+    void editing.save(itemId, place.id, quantity, draft);
   }
 
   return (
@@ -413,17 +559,23 @@ function LevelForm({
           hideLabel
           inputMode="numeric"
           className="w-28"
-          value={value}
+          value={draft.text}
           onChange={(e) => {
-            setTyped(e.target.value);
+            const text = e.target.value;
             setInvalid(false);
-            if (mutation.isSuccess) mutation.reset();
+            // Back at the number on hand: nothing left to save.
+            const settled = text === String(stocked) && !saving && !editing.stale;
+            editing.setDraft(
+              itemId,
+              place.id,
+              settled ? undefined : { ...draft, text, savedAt: undefined },
+            );
           }}
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? errorId : undefined}
         />
-        <Button type="submit" variant="secondary" loading={mutation.isPending}>
-          {mutation.isPending ? PRODUCT.saving : PRODUCT.save}
+        <Button type="submit" variant="secondary" loading={saving} disabled={editing.stale}>
+          {saving ? PRODUCT.saving : PRODUCT.save}
         </Button>
       </div>
       {invalid ? (
@@ -432,50 +584,69 @@ function LevelForm({
         </p>
       ) : null}
       <p role="status" className="text-body-sm text-status-success-text">
-        {mutation.isSuccess ? PRODUCT.saved : ""}
+        {editing.saved(itemId, place.id) ? PRODUCT.saved : ""}
       </p>
-      <WriteError error={mutation.error} />
+      {draft.now === undefined ? null : (
+        <Alert variant="warning" live title={(draft.started ? T.started : T.changed).title}>
+          {(draft.started ? T.started : T.changed).body(draft.now)}
+        </Alert>
+      )}
+      <SaveProblem problem={draft.problem} />
     </form>
   );
 }
 
-/** The first stock of a product: link it to a location the staff member may change, with a number. */
-function StartCounting({ view, locations }: { view: VariantStock; locations: StockLocation[] }) {
-  const { product } = useProduct();
-  const qc = useQueryClient();
+/** The first stock of a product: a location the staff member may change, and a number. */
+function StartCounting({
+  itemId,
+  locations,
+  editing,
+}: {
+  itemId: string;
+  locations: StockLocation[];
+  editing: Editing;
+}) {
   const places = locations.filter((l) => l.editable);
-  const [place, setPlace] = useState("");
-  const [quantity, setQuantity] = useState("0");
   const [errors, setErrors] = useState<{ place?: boolean; quantity?: boolean }>({});
-  const mutation = useMutation({
-    mutationFn: async (body: { location_id: string; stocked_quantity: number }) => {
-      await adminFetch(`/admin/inventory-items/${view.itemId}/location-levels`, {
-        method: "POST",
-        body,
-      });
-      await qc.invalidateQueries({ queryKey: ["stock", product.id] });
-    },
-  });
-  if (!places.length) return <p className="text-body-sm text-fg-secondary">{T.noRightToStart}</p>;
+  const draft = editing.draft(itemId, FIRST) ?? { text: "0", seen: 0 };
+  const saving = !!draft.saving;
+  // Saved, but the stock could not be read again.
+  if (draft.savedAt !== undefined && !saving) {
+    return (
+      <p role="status" className="text-body-sm text-status-success-text">
+        {PRODUCT.saved}
+      </p>
+    );
+  }
+  if (!places.length) {
+    return (
+      <>
+        <p className="text-body text-fg-primary">{T.noLocation}</p>
+        <p className="text-body-sm text-fg-secondary">{T.noRightToStart}</p>
+      </>
+    );
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const n = parseQuantity(quantity);
-    const next = { place: !place, quantity: n === null };
-    setErrors(next);
-    if (next.place || n === null || mutation.isPending) return;
-    mutation.mutate({ location_id: place, stocked_quantity: n });
+    const quantity = parseQuantity(draft.text);
+    const place = places.find((l) => l.id === draft.place);
+    setErrors({ place: !place, quantity: quantity === null });
+    if (!place || quantity === null || saving || editing.stale) return;
+    void editing.start(itemId, place, quantity, draft);
   }
 
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+      <p className="text-body text-fg-primary">{T.noLocation}</p>
       <Select
         label={T.startAt}
         placeholder={T.chooseLocation}
         options={places.map((l) => ({ value: l.id, label: l.name }))}
-        value={place}
+        value={draft.place ?? ""}
+        disabled={saving}
         onChange={(e) => {
-          setPlace(e.target.value);
+          editing.setDraft(itemId, FIRST, { ...draft, place: e.target.value });
           setErrors((now) => ({ ...now, place: false }));
         }}
         error={errors.place ? T.chooseLocation : undefined}
@@ -484,19 +655,20 @@ function StartCounting({ view, locations }: { view: VariantStock; locations: Sto
         label={T.startQuantity}
         inputMode="numeric"
         className="w-40"
-        value={quantity}
+        value={draft.text}
+        readOnly={saving}
         onChange={(e) => {
-          setQuantity(e.target.value);
+          editing.setDraft(itemId, FIRST, { ...draft, text: e.target.value });
           setErrors((now) => ({ ...now, quantity: false }));
         }}
         error={errors.quantity ? T.quantityError : undefined}
       />
       <div>
-        <Button type="submit" loading={mutation.isPending}>
+        <Button type="submit" loading={saving} disabled={editing.stale}>
           {T.start}
         </Button>
       </div>
-      <WriteError error={mutation.error} />
+      <SaveProblem problem={draft.problem} />
     </form>
   );
 }

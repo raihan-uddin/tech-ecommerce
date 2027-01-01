@@ -140,7 +140,6 @@ export const STOCK = {
   panelTitle: "Stock per location",
   state: { in: "In stock", low: "Low", out: "Out" },
   stateLabel: "In the shop",
-  location: "Location",
   onHand: "On hand",
   reserved: "Reserved",
   reservedHelp: "for orders not packed yet",
@@ -151,32 +150,60 @@ export const STOCK = {
   quantityError: "Enter a whole number from 0 to 1,000,000.",
   changed: {
     title: "The stock changed meanwhile",
-    body: "Someone packed or changed it just now. The new number is shown; check yours and save again.",
+    body: (now: number) => `It is now ${now}. Check your number and save again.`,
+  },
+  started: {
+    title: "Someone else counted here first",
+    body: (now: number) => `It is now ${now}. Check your number and save again.`,
+  },
+  unclear: {
+    title: "The stock changed meanwhile",
+    body: "The new number could not be read. Your number is not saved.",
+  },
+  busy: {
+    title: "Not saved: the stock is being changed",
+    body: "Someone else is changing this stock right now. Try again in a moment.",
+  },
+  notSaved: {
+    title: "Not saved",
+    body: "What you typed is still here. Try again; if it keeps happening, tell our support.",
   },
   unread: {
     title: "The stock of this product could not be loaded",
-    body: "The stock list did not find it by its name. Try again, or check it in the old admin.",
+    body: "Try again, or check it in the old admin.",
   },
+  oldNumbers:
+    "The numbers below may be old, so saving is off until they are read again. What you typed is still here.",
+  unsaved: "A number you typed is not saved yet. Open the stock per location to save it.",
   notCounted: "Stock is not counted: customers can order any number.",
-  notCountedFor: (sku: string) => `${sku}: stock is not counted: customers can order any number.`,
+  notCountedFor: (what: string) => `${what}: stock is not counted: customers can order any number.`,
   countOn: "Count stock",
   countOnTitle: (what: string | null) => `Count the stock of ${what ?? "this product"}?`,
-  countOnBody: (what: string | null) => [
+  countOnBody: (what: string | null, backorder: boolean) => [
     `From now on the shop counts the units of ${what ?? "this product"}.`,
-    "Customers can buy only as many as there are at the locations the shop sells from.",
-    "Until you enter a number, the shop shows it as out of stock.",
+    backorder
+      ? "Backorder is on for it: customers can still order any number."
+      : "Customers can buy only as many as there are at the locations the shop sells from.",
+    "If it was counted before, its last numbers come back: check them. If not, the shop shows it as out of stock until you enter a number.",
   ],
+  countOnDone: "Stock is counted now. Check the number per location.",
+  countOnFailed: {
+    title: "Counting could not be switched on",
+    body: "Nothing was changed. Try again, or switch on Manage inventory for this variant in the old admin.",
+  },
   countOnConfirm: "Count stock",
   cancel: "Go back",
   noLocation: "Not counted at any location yet.",
   startAt: "Start counting at",
+  startDone: (units: number, place: string) => `Counting started at ${place} with ${units}.`,
   startQuantity: "Units on the shelf",
   start: "Start counting",
   chooseLocation: "Choose a location",
   noRightToStart: "Your role cannot add stock at a location.",
   kit: "A kit or bundle: its stock comes from its parts. Change the stock of the parts.",
   noItem: "This product has no stock item yet. Set it up in the old admin.",
-  variant: (sku: string | null) => sku ?? "Variant without SKU",
+  variant: (title: string | null, sku: string | null) =>
+    title && sku ? `${title} · ${sku}` : (title ?? sku ?? "Variant without a name"),
 } as const;
 
 export const NO_PERMISSIONS = {

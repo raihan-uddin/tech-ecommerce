@@ -1,15 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// loadStock's page loop asks the API through adminFetch.
+// readStock asks the API through adminFetch.
 const adminFetch = vi.fn();
 vi.mock("../src/lib/admin-fetch.ts", () => ({ adminFetch: (...a: unknown[]) => adminFetch(...a) }));
 import { allowedRoute } from "../src/lib/admin-api.ts";
 import {
   kindOf,
-  loadStock,
+  isUnsaved,
+  onHandAt,
+  openDraft,
   parseQuantity,
-  stockSearch,
+  readStock,
   stockSummary,
+  StockUnreadError,
   unread,
   variantStock,
   type StockLocation,
@@ -24,7 +27,6 @@ const row = (over: Partial<StockRow>): StockRow => ({
   product_id: "p1",
   inventory_item_id: ITEM,
   levels: {},
-  available: 0,
   status: "out",
   ...over,
 });
@@ -75,7 +77,8 @@ describe("variantStock and stockSummary", () => {
           inventory_items: [{ inventory_item_id: ITEM }],
         },
       ],
-      [row({ levels: { a: { stocked: 5, reserved: 1 } }, available: 4, status: "in" })],
+      [row({ levels: { a: { stocked: 5, reserved: 1 } }, status: "in" })],
+      places,
     );
     expect(v).toMatchObject({ kind: "item", itemId: ITEM, available: 4, status: "in" });
   });
@@ -90,21 +93,19 @@ describe("variantStock and stockSummary", () => {
       [
         row({
           levels: { a: { stocked: 3, reserved: 1 }, c: { stocked: 9, reserved: 0 } },
-          available: 2,
           status: "low",
         }),
         row({
           variant_id: "v2",
           levels: { b: { stocked: 8, reserved: 0 } },
-          available: 8,
           status: "in",
         }),
       ],
+      places,
     );
     expect(stockSummary(views, places)).toEqual({
       units: 10,
       places: 2,
-      state: "in",
       atNoLocation: false,
     });
   });
@@ -113,13 +114,13 @@ describe("variantStock and stockSummary", () => {
     const fresh = variantStock(
       [{ id: "v1", sku: null, inventory_items: [{ inventory_item_id: ITEM }] }],
       [],
+      places,
     );
     expect(stockSummary(fresh, places)).toMatchObject({
       units: 0,
-      state: "out",
       atNoLocation: true,
     });
-    const off = variantStock([{ id: "v1", sku: null, manage_inventory: false }], []);
+    const off = variantStock([{ id: "v1", sku: null, manage_inventory: false }], [], places);
     expect(stockSummary(off, places)).toBeNull();
   });
 });
@@ -133,6 +134,7 @@ describe("unread", () => {
         { id: "v3", sku: "S3", manage_inventory: false },
       ],
       [row({})],
+      places,
     );
     expect(unread(views).map((v) => v.id)).toEqual(["v2"]);
   });
@@ -148,6 +150,7 @@ describe("switching counting on", () => {
         { id: "c", sku: null, manage_inventory: false, inventory_items: [one, one] },
       ],
       [],
+      places,
     );
     expect(none).toMatchObject({ kind: "untracked", canCountOn: true, kit: false });
     expect(single).toMatchObject({ kind: "untracked", canCountOn: false, kit: false });
@@ -155,56 +158,81 @@ describe("switching counting on", () => {
   });
 });
 
-describe("a kit whose parts lie at different locations", () => {
-  it("is never at no location: units can be sold without a whole set at one place", () => {
-    const one = { inventory_item_id: ITEM, required_quantity: 1 };
+describe("units that can be sold", () => {
+  const one = { inventory_item_id: ITEM, required_quantity: 1 };
+  const level = (stocked: number, reserved = 0) => ({ stocked, reserved });
+
+  it("a kit whose parts lie at different locations: none, and never 'not counted'", () => {
     const views = variantStock(
       [{ id: "v1", sku: null, inventory_items: [one, { ...one, inventory_item_id: "iitem_2" }] }],
-      [row({ inventory_item_id: null, levels: {}, available: 3, status: "low" })],
+      [row({ inventory_item_id: null, levels: {}, status: "out" })],
+      places,
     );
-    expect(stockSummary(views, places)).toEqual({
-      units: 3,
-      places: 0,
-      state: "low",
-      atNoLocation: false,
-    });
+    expect(stockSummary(views, places)).toEqual({ units: 0, places: 0, atNoLocation: false });
+  });
+
+  it("a location that owes more than it has takes nothing away from the others", () => {
+    const [view] = variantStock(
+      [{ id: "v1", sku: null, inventory_items: [one] }],
+      [row({ levels: { a: level(1, 4), b: level(5, 1), c: level(9) } })],
+      places,
+    );
+    expect(view!.available).toBe(4);
   });
 });
 
-describe("loadStock", () => {
-  const answer = (rows: StockRow[], count: number) => ({
-    locations: places,
-    rows,
-    count,
-    offset: 0,
-    limit: 100,
-  });
-  beforeEach(() => adminFetch.mockReset());
-
-  it("reads every page of the name search and keeps this product's rows", async () => {
-    adminFetch
-      .mockResolvedValueOnce(answer([row({ product_id: "other" })], 250))
-      .mockResolvedValueOnce(answer([row({ variant_id: "v1" })], 250))
-      .mockResolvedValueOnce(answer([row({ product_id: "other", variant_id: "x" })], 250));
-    const stock = await loadStock("p1", "Dome Camera");
-    expect(adminFetch.mock.calls.map((c) => c[0])).toEqual([
-      "/admin/stock-by-location?q=Dome%20Camera&limit=100&offset=0",
-      "/admin/stock-by-location?q=Dome%20Camera&limit=100&offset=100",
-      "/admin/stock-by-location?q=Dome%20Camera&limit=100&offset=200",
-    ]);
-    expect(stock.rows.map((r) => r.variant_id)).toEqual(["v1"]);
-    expect(stock.locations).toEqual(places);
-  });
-
-  it("stops after 10 pages; a row it did not reach is unread, not zero", async () => {
-    adminFetch.mockResolvedValue(answer([row({ product_id: "other" })], 5000));
-    const stock = await loadStock("p1", "Camera");
-    expect(adminFetch).toHaveBeenCalledTimes(10);
-    const views = variantStock(
-      [{ id: "v1", sku: null, inventory_items: [{ inventory_item_id: ITEM }] }],
-      stock.rows,
+describe("readStock", () => {
+  const variant = {
+    id: "v1",
+    title: "4 MP",
+    sku: "S",
+    inventory_items: [{ inventory_item_id: ITEM }],
+  };
+  const answers = (rows: StockRow[]) =>
+    adminFetch.mockImplementation(async (path: string) =>
+      path.includes("stock-by-location")
+        ? {
+            locations: places,
+            rows,
+            count: rows.length,
+            offset: 0,
+            limit: 100,
+            product_status: "low",
+          }
+        : { product: { variants: [variant] } },
     );
-    expect(unread(views).map((v) => v.id)).toEqual(["v1"]);
+  beforeEach(() => {
+    adminFetch.mockReset();
+  });
+
+  it("asks for the product by its id and takes the shop's state", async () => {
+    answers([row({ levels: { a: { stocked: 3, reserved: 1 } } })]);
+    const stock = await readStock("prod_1");
+    expect(adminFetch.mock.calls.map((c) => c[0])).toContain(
+      "/admin/stock-by-location?product_id=prod_1&limit=100",
+    );
+    expect(stock.state).toBe("low");
+    expect(stock.views[0]).toMatchObject({ title: "4 MP", available: 2 });
+    expect(onHandAt(stock, ITEM, "a")).toBe(3);
+    expect(onHandAt(stock, ITEM, "b")).toBeUndefined();
+  });
+
+  it("fails when a counted variant has no row: unknown, never zero", async () => {
+    answers([]);
+    await expect(readStock("prod_1")).rejects.toBeInstanceOf(StockUnreadError);
+  });
+});
+
+describe("a typed number", () => {
+  it("stays until it is saved and the stock was read after that", () => {
+    const typed = { text: "7", seen: 8 };
+    expect(openDraft(typed, 1)).toBe(typed);
+    expect(isUnsaved(typed)).toBe(true);
+    const saved = { text: "7", seen: 7, savedAt: 1 };
+    // The read after the save failed: the last one (1) is older than the save.
+    expect(openDraft(saved, 1)).toBe(saved);
+    expect(openDraft(saved, 2)).toBeUndefined();
+    expect(isUnsaved(saved)).toBe(false);
   });
 });
 
@@ -216,12 +244,5 @@ describe("parseQuantity", () => {
     for (const bad of ["", "-1", "1.5", "1e3", "1000001", "12a", "1,000"]) {
       expect(parseQuantity(bad)).toBeNull();
     }
-  });
-});
-
-describe("stockSearch", () => {
-  it("cuts the name to the route's 100 characters", () => {
-    expect(stockSearch("x".repeat(150))).toHaveLength(100);
-    expect(stockSearch("Dome")).toBe("Dome");
   });
 });
