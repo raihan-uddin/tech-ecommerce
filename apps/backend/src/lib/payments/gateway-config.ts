@@ -1,6 +1,7 @@
 import { container as appContainer } from "@medusajs/framework";
 import type { Logger, MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { pricingContext } from "../search/documents";
 import { PAYMENT_MARKS } from "../settings/schemas";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
@@ -61,16 +62,16 @@ export async function offeredGateways(
 
 /**
  * What the footer may say about online payment (issue 945), worked out from the gateways the
- * checkout offers in the store's default region; nothing is stored. `payment_marks` in the
+ * checkout offers in the shop's region; nothing is stored. `payment_marks` in the
  * footer's order, `payment_gateway` the card gateway's name or null.
  */
 export async function paymentMarks(container: MedusaContainer) {
-  const [store] = await container.resolve(Modules.STORE).listStores({}, { take: 1 });
-  const { data: regions } = store?.default_region_id
+  const regionId = (await pricingContext(container))?.region_id;
+  const { data: regions } = regionId
     ? await container.resolve(ContainerRegistrationKeys.QUERY).graph({
         entity: "region",
         fields: ["payment_providers.id", "payment_providers.is_enabled"],
-        filters: { id: store.default_region_id },
+        filters: { id: regionId },
       })
     : { data: [] };
   const offered = await offeredGateways(
