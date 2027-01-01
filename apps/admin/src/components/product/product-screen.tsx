@@ -23,6 +23,7 @@ import { CategoriesCard } from "./categories-card.tsx";
 import { NextSteps } from "./next-steps.tsx";
 import { ProductContext, type Rights } from "./context.ts";
 import { PhotosCard } from "./photos-card.tsx";
+import { QuantityPricesCard } from "./quantity-prices-card.tsx";
 import { DetailsCard, SpecsCard } from "./specs-card.tsx";
 import { StatusCard } from "./status-card.tsx";
 
@@ -170,6 +171,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
         <div key={round} className="grid items-start gap-4 lg:grid-cols-3">
           <div className="flex flex-col gap-4 lg:col-span-2">
             <BasicsCard />
+            <QuantityPricesCard />
             <PhotosCard />
             <SpecsCard oldAdmin={old} />
             <DetailsCard />

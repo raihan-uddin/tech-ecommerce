@@ -45,6 +45,8 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET", "POST"], path: "/admin/variants/:variant/pricing" },
   { methods: ["POST"], path: "/admin/variants/:variant/shop-price" },
   { methods: ["POST"], path: "/admin/variants/:variant/cost" },
+  // Quantity prices on the product screen (#2366).
+  { methods: ["GET", "POST"], path: "/admin/variants/:variant/quantity-prices" },
   // Photos (R1-10). Only the upload takes a file.
   { methods: ["POST"], path: "/admin/uploads", multipart: true },
   { methods: ["GET"], path: "/admin/media" },

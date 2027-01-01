@@ -115,6 +115,17 @@ describe("allowedRoute", () => {
     expect(allowedRoute("GET", `/admin/variants/${v}/cost`)).toBeNull();
   });
 
+  it("forwards a variant's quantity prices (issue 2366), GET and POST, variant ids only", () => {
+    const v = "variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C";
+    expect(allowedRoute("GET", `/admin/variants/${v}/quantity-prices`)).not.toBeNull();
+    expect(allowedRoute("POST", `/admin/variants/${v}/quantity-prices`)).not.toBeNull();
+    expect(allowedRoute("DELETE", `/admin/variants/${v}/quantity-prices`)).toBeNull();
+    expect(
+      allowedRoute("GET", "/admin/variants/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/quantity-prices"),
+    ).toBeNull();
+    expect(allowedRoute("POST", `/admin/variants/${v}/quantity-prices/x`)).toBeNull();
+  });
+
   it("forwards the Bangla version save (issue 2371), POST on a product id only", () => {
     const p = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
     expect(allowedRoute("POST", `/admin/products/${p}/content`)).not.toBeNull();

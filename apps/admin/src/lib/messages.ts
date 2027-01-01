@@ -723,3 +723,50 @@ export const BANGLA = {
   copyEnglishHelp: "Fills the empty name and description with the English text, to translate.",
   unsaved: "Unsaved changes",
 } as const;
+
+// --- Product screen: quantity prices (issue 2366) ---
+/** Lower prices from a number of pieces up (the Medusa admin's "Bulk prices"). Amounts come formatted. */
+export const QUANTITY_PRICES = {
+  title: "Quantity prices",
+  titleOf: (variant: string) => `Quantity prices · ${variant}`,
+  help: "A lower price for each piece when a customer buys more. Each row runs from its number of pieces up to the next row. The cart charges it by itself, and the product page shows the table.",
+  one: (price: string) => `1 piece: ${price} each`,
+  onePrice: "1 piece",
+  noBase: "This variant has no price yet. Set the cash price first, then add quantity prices.",
+  none: "No quantity prices: every customer pays the normal price.",
+  from: "From",
+  pieces: "pieces",
+  quantityLabel: (n: number) => `Row ${n}: from how many pieces`,
+  amountLabel: (n: number) => `Row ${n}: price each (whole taka)`,
+  each: "each",
+  remove: (n: number) => `Remove row ${n}`,
+  add: "Add a quantity price",
+  max: (n: number) => `At most ${n} rows.`,
+  save: "Save quantity prices",
+  saved: "Saved",
+  less: (taka: string, pct: number) => `${taka} less each (−${pct}%)`,
+  example: (pieces: number, total: string) => `${pieces} pieces: ${total} in all`,
+  suggestQuantity: "Usual quantities",
+  suggestAmount: "Suggested prices",
+  problem: {
+    quantityInvalid: "Whole pieces, from 2 up to 1,00,000.",
+    quantityNotRising: "Must be more pieces than the row above.",
+    amountInvalid: "Whole taka, above 0.",
+    amountNotFalling: "Must be lower than the price above it.",
+  },
+  fixFirst: "Fix the marked rows, then save.",
+  tooLow: {
+    title: "A quantity price is below the minimum margin",
+    row: (pieces: string, lowest: string) =>
+      `From ${pieces} pieces: below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
+    confirm: "Save anyway",
+    back: "Go back",
+  },
+  rowLow: (lowest: string) =>
+    `Below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
+  refused: "The shop refused these prices. Load them again, check and save.",
+  loading: "Loading quantity prices…",
+  loadError: "The quantity prices could not be loaded.",
+  retry: "Retry",
+  readOnly: "Your role can see quantity prices but not change them.",
+} as const;
