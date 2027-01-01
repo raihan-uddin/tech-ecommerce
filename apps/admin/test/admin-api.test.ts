@@ -346,11 +346,21 @@ describe("allowedRoute", () => {
     expect(passed).toEqual({ body: other, contentType: "application/json; charset=x-odd" });
   });
 
+  it("lets the Brands screen change and delete one brand and its texts (issue 394)", () => {
+    const one = "/admin/brands/brand_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    for (const method of ["GET", "POST", "DELETE"]) {
+      expect(allowedRoute(method, one), method).not.toBeNull();
+    }
+    expect(allowedRoute("POST", `${one}/content`)).not.toBeNull();
+    expect(allowedRoute("DELETE", `${one}/content`)).toBeNull();
+    expect(allowedRoute("POST", `${one}/products`)).toBeNull();
+    expect(allowedRoute("POST", "/admin/brands/batch")).toBeNull();
+  });
+
   it("lets a New product picker add a brand or a category, and nothing more (issue 2360)", () => {
     expect(allowedRoute("POST", "/admin/brands")).not.toBeNull();
     expect(allowedRoute("POST", "/admin/product-categories")).not.toBeNull();
-    // Editing or deleting one stays in the old admin.
-    expect(allowedRoute("POST", "/admin/brands/brand_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")).toBeNull();
+    // Editing or deleting a category stays in the old admin.
     expect(
       allowedRoute("POST", "/admin/product-categories/pcat_01JG3Z8Q4W5E6R7T8Y9W0V1A2B"),
     ).toBeNull();

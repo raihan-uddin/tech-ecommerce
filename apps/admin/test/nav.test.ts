@@ -144,10 +144,11 @@ describe("paletteEntries", () => {
 
   it("leaves out what a right or a hidden menu does not allow", () => {
     const viewer = ids(["catalogue.view"]);
-    expect(viewer).toContain("products");
+    expect(viewer).toEqual(expect.arrayContaining(["products", "brands"]));
     expect(viewer).not.toContain("new-product");
     expect(viewer).not.toContain("out-of-stock");
     expect(ids([])).not.toContain("products");
+    expect(ids([])).not.toContain("brands");
     expect(ids(["catalogue.view"], ["/products"])).not.toContain("products");
     expect(ids([], ["/order-queue"])).not.toContain("orders");
   });

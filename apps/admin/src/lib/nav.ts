@@ -192,6 +192,16 @@ const EXTRAS: readonly Extra[] = [
     requires: ["catalogue.view"],
   },
   {
+    id: "brands",
+    label: A.brands,
+    href: "/catalogue/brands",
+    section: A.catalogue,
+    kind: "page",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.view"],
+  },
+  {
     id: "new-product",
     label: A.newProduct,
     href: "/catalogue/products/new",
