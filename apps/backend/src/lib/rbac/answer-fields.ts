@@ -14,7 +14,15 @@ import { GraphQLUtils } from "@medusajs/framework/utils";
  * not filtered or sorted by them for such a role (maySelectBy). Core Medusa never returns them
  * (cost has no module link); this is the safety net for our own routes and anything added later.
  */
-export const COST_FIELDS = new Set(["cost_amount", "margin_pct", "margin", "variant_cost"]);
+export const COST_FIELDS = new Set([
+  "cost_amount",
+  "margin_pct",
+  "margin",
+  "variant_cost",
+  // A sale campaign's settings (lib/price-campaign.ts CAMPAIGN_KEY): only for roles that can use
+  // campaigns, which need cost.view (rbac/route-table.ts).
+  "price_campaign",
+]);
 
 /** Any one of these keys shows the type; an empty list: everyone signed in. */
 type Keys = readonly string[];
