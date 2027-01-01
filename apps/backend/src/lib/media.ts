@@ -22,6 +22,7 @@ import {
   type UsageRef,
 } from "./media-places";
 import { photosChange, withPhotoLock } from "./product-photo-lock";
+import { MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES, MAX_UPLOAD_REQUEST_BYTES } from "./upload-limits";
 import { sniffImage, type ImageType } from "./upload-types";
 
 export { extractBannerUrls, isPublicMediaUrl, productDocuments } from "./media-places";
@@ -36,15 +37,15 @@ export type { ProductDocument, UsageRef } from "./media-places";
  * - Delete guard: refuses deletion while a file is referenced anywhere.
  */
 
-export const MAX_MEDIA_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB per image
-export const MAX_MEDIA_DOCUMENT_BYTES = 10 * 1024 * 1024; // 10 MB per PDF
+export const MAX_MEDIA_IMAGE_BYTES = MAX_IMAGE_BYTES; // 5 MB per image (upload-limits.ts)
+export const MAX_MEDIA_DOCUMENT_BYTES = MAX_DOCUMENT_BYTES; // 10 MB per PDF
 /**
  * Files and bytes per request. The request body ceiling is 30 MB (`MAX_MEDIA_BODY`), and base64
  * adds a third: 20 MB of files is about 27 MB of body, so four 5 MB images (or two 10 MB PDFs)
  * fit. The admin sends one file per request; this only bounds a direct API call.
  */
 export const MAX_MEDIA_BATCH = 4;
-export const MAX_MEDIA_REQUEST_BYTES = 20 * 1024 * 1024;
+export const MAX_MEDIA_REQUEST_BYTES = MAX_UPLOAD_REQUEST_BYTES;
 export const MAX_MEDIA_BODY = "30mb";
 export const MAX_DOCUMENTS_PER_PRODUCT = 10;
 

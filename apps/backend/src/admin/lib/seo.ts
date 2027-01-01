@@ -55,3 +55,7 @@ export function reportState(data?: {
   }
   return "done";
 }
+
+/** At most `max` characters, counted as the server counts them, without half an emoji at the end. */
+export const cutText = (text: string, max: number) =>
+  text.slice(0, max).replace(/[\ud800-\udbff]$/, "");

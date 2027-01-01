@@ -1,4 +1,4 @@
-import { canonicalWarning, reportState, tokenFromPaste } from "../seo";
+import { canonicalWarning, cutText, reportState, tokenFromPaste } from "../seo";
 
 describe("canonical warning (issue 1324)", () => {
   it("says something in both languages for each problem", () => {
@@ -43,4 +43,11 @@ describe("verification token paste (issue 526)", () => {
     expect(tokenFromPaste("  abc_DEF-123 \n")).toBe("abc_DEF-123");
     expect(tokenFromPaste("")).toBe("");
   });
+});
+
+it("cuts a text at the limit, never through an emoji", () => {
+  expect(cutText("camera", 80)).toBe("camera");
+  expect(cutText("a".repeat(81), 80)).toBe("a".repeat(80));
+  expect(cutText(`${"a".repeat(79)}😀`, 80)).toBe("a".repeat(79));
+  expect(cutText(`${"a".repeat(78)}😀b`, 80)).toBe(`${"a".repeat(78)}😀`);
 });

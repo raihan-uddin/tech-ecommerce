@@ -170,12 +170,21 @@ import {
   newPriceListMarginGuard,
   priceListMarginGuard,
   priceListPricesMarginGuard,
+  priceListProductsWrite,
   productBatchMarginGuard,
   productMarginGuard,
   takeMarginReason,
   variantBatchMarginGuard,
   variantPriceMarginGuard,
 } from "../lib/price-margin-routes";
+import {
+  campaignPromotionsWrite,
+  campaignWrite,
+  priceListVersionOnRead,
+  promotionVersionOnRead,
+  promotionWrite,
+  takeExpectedVersion,
+} from "../lib/record-version";
 import { ActivatePromotionBody } from "./admin/promotions/[id]/activate/route";
 import { refuseClashingPromotion, refuseSecondDeliveryCode } from "../lib/delivery-promotions";
 import { refuseDeadPromotion } from "../lib/promotion-settings";
@@ -269,7 +278,7 @@ import { webhookFailureAnswer } from "../lib/payments/webhook-answer";
 import {
   handleError,
   noNulCharacter,
-  notTooDeep,
+  withinLimits,
   plainPathOnly,
   validPathOnly,
 } from "../lib/plain-path";
@@ -285,6 +294,7 @@ import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import {
   imageUploadsOnly,
+  uploadSizeGuard,
   mediaLibraryDeletesOnly,
   privatePresignedOnly,
 } from "../lib/upload-types";
@@ -879,7 +889,7 @@ const PUBLIC_LIMITS = {
   }),
 };
 
-/** Counts every contact form POST per IP before any parsing (invalid ones too). */
+/** Counts every contact form POST per IP, invalid ones too. Medusa has read the body by then. */
 const contactIpGuard = rateLimit({ name: "contact-any", windowSec: 3600, perIp: 40 });
 
 /** A message that carries a file costs storage: 5 per IP per hour (invalid ones too). */
@@ -1056,9 +1066,9 @@ const IN_AND_OUT = [
 export default defineMiddlewares({
   errorHandler: handleError,
   routes: [
-    // Stays first, on every route: request paths must be valid, bodies without very many levels,
-    // and texts without a NUL character.
-    { matcher: "/", middlewares: [validPathOnly, notTooDeep, noNulCharacter] },
+    // Stays first, on every route: request paths must be valid, bodies without very many levels
+    // or parts, and texts without a NUL character.
+    { matcher: "/", middlewares: [validPathOnly, withinLimits, noNulCharacter] },
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
     // customerFacingAnswers: store answers carry only customer-facing order fields and product
@@ -1219,7 +1229,10 @@ export default defineMiddlewares({
       middlewares: [
         adminWriteGuard,
         rbacGuard,
+        // Multipart bodies over the limit are refused before Medusa's multer reads them (#2337).
+        uploadSizeGuard,
         takeMarginReason,
+        takeExpectedVersion,
         bindAuditActor,
         holdStockLock,
         checkStockEdit,
@@ -1347,22 +1360,49 @@ export default defineMiddlewares({
     {
       matcher: "/admin/promotions/:id",
       methods: ["POST"],
-      middlewares: [refuseDeadPromotion, promotionMarginGuard],
+      middlewares: [promotionWrite, refuseDeadPromotion, promotionMarginGuard],
+    },
+    // Two people saving the same promotion or price list (issue 2429, lib/record-version.ts).
+    {
+      matcher: "/admin/promotions/:id",
+      methods: ["GET"],
+      middlewares: [promotionVersionOnRead],
+    },
+    {
+      matcher: "/admin/price-lists/:id",
+      methods: ["GET"],
+      middlewares: [priceListVersionOnRead],
+    },
+    {
+      matcher: "/admin/promotions/:id/buy-rules/batch",
+      methods: ["POST"],
+      middlewares: [promotionWrite],
+    },
+    { matcher: "/admin/campaigns/:id", methods: ["POST"], middlewares: [campaignWrite] },
+    {
+      matcher: "/admin/campaigns/:id/promotions",
+      methods: ["POST"],
+      middlewares: [campaignPromotionsWrite],
+    },
+    {
+      matcher: "/admin/price-lists/:id/products",
+      methods: ["POST"],
+      middlewares: [priceListProductsWrite],
     },
     {
       matcher: "/admin/promotions/:id/rules/batch",
       methods: ["POST"],
-      middlewares: [promotionRulesMarginGuard(false)],
+      middlewares: [promotionWrite, promotionRulesMarginGuard(false)],
     },
     {
       matcher: "/admin/promotions/:id/target-rules/batch",
       methods: ["POST"],
-      middlewares: [promotionRulesMarginGuard(true)],
+      middlewares: [promotionWrite, promotionRulesMarginGuard(true)],
     },
     {
       matcher: "/admin/promotions/:id/activate",
       methods: ["POST"],
-      middlewares: [validateAndTransformBody(ActivatePromotionBody)],
+      middlewares: [validateAndTransformBody(ActivatePromotionBody), promotionWrite],
     },
     // No selling price below cost plus the minimum margin without the Owner's reason, on Medusa's
     // own price routes too (issue 2435); products are below, with their other checks.

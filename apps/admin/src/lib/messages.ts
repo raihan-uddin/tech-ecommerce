@@ -727,6 +727,9 @@ export const PRODUCTS = {
     searchHelp: "Name, SKU or web address",
     brand: "Brand",
     brandPlaceholder: "All brands",
+    // Issue 2339: the brands are searched on the server, a page at a time.
+    brandMore: "Only the first brands are shown: type to find the others.",
+    brandLoadError: "The brands could not be read. Try again in a moment.",
     category: "Category",
     categoryAll: "All categories",
     subcats: "Include sub-categories",
@@ -1652,6 +1655,8 @@ export const PROMOTIONS = {
     failed: "The campaign could not be saved. Nothing in it was lost; try again.",
     belowMargin:
       "Not saved: it would sell products below cost plus the minimum margin. Only the Owner can do that, with a reason: under “Include the products below the margin”.",
+    partlyBelowMargin:
+      "Only part of the change was saved, and the campaign is not switched on: it would sell products below cost plus the minimum margin. Only the Owner can do that, with a reason: under “Include the products below the margin”.",
     partly:
       "Only part of the change was saved. Nothing was switched on that you did not confirm. Save again to finish.",
     needPreview: "Wait for the preview: saving needs the prices worked out for what you chose.",
@@ -1667,6 +1672,9 @@ export const PROMOTIONS = {
     // Someone else changed it while this page's save was writing (issue 2429).
     staleDuring: (off: boolean) =>
       `Someone changed this campaign while your save ran, so the rest of your change was not saved. Part of it may be saved already${off ? ", and the campaign is switched off now" : ""}. Load it again, then make your change.`,
+    // This page's prices were sent, and not confirmed: what is there may be theirs, or its own.
+    staleUnsure: (off: boolean) =>
+      `We could not confirm your save, and this campaign's prices are not the ones you started from. Your new prices may be saved already, or someone else changed them${off ? ". The campaign is switched off now" : ""}. Load it again and check the prices before you save.`,
     loadAgain: "Load it again",
     savedCapCheck:
       "Saved, but the sold-out check could not run, so a sold-out product may be on sale at the deal price. The check runs again with the next order; check the flash deal on the Promotions page.",
@@ -1733,6 +1741,8 @@ export const PROMOTIONS = {
     taken: "This code is taken. Choose another one.",
     stale:
       "Someone changed this coupon after you opened it. Nothing was saved. Load it again, then make your change.",
+    stalePartly:
+      "Someone changed this coupon after you opened it. Your change may be saved already, in part or in full. Load it again, check everything, then finish your change.",
     belowMargin:
       "Not switched on: this coupon would sell products below cost plus your minimum margin. It was saved as it was. Make the discount smaller or the minimum order higher, or switch it on anyway with a reason.",
     anyway: "Switch on anyway",
@@ -1991,13 +2001,24 @@ export const ORDERS = {
       other:
         "Not saved. What you typed is kept: try again, and if it keeps happening, tell our support.",
     },
+    // The order's invoice (issue 2406): a PDF in a new tab, from the shop's business details.
+    invoice: "Print the invoice",
+    invoiceBn: "Invoice in বাংলা",
+    invoiceHelp: "Opens the invoice as a PDF in a new tab. Print it from there.",
     act: {
       pack: "Pack",
       booking: "Book the courier",
-      invoice: "Print the invoice",
       returns: "Returns and refunds",
     },
   },
+} as const;
+
+/** The invoice's tab when there is no PDF to show (issue 2406): one plain sentence. */
+export const FILE_FAILED = {
+  forbidden: "Your role does not allow this.",
+  notFound: "This order was not found, so there is no invoice. Close this tab.",
+  other: "The invoice could not be made just now. Close this tab and try again.",
+  refused: "Open the invoice again from the order.",
 } as const;
 
 // --- Product screen: quantity prices (issue 2366) ---

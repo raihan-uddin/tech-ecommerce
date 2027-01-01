@@ -2,6 +2,7 @@
 // the shapes the API returns. The server checks every file again by its bytes; this only saves
 // staff a round trip and says why in plain words.
 
+import { MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES } from "../../lib/upload-limits";
 import type { Text } from "./i18n";
 
 export type MediaUsage = {
@@ -33,8 +34,8 @@ export type MediaItem = {
   used_in: MediaUsage[];
 };
 
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+// The server's limits (issue 2337), so the page and the API say the same.
+export { MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES };
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"] as const;
 export const PDF_TYPE = "application/pdf";
 

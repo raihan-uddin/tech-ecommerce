@@ -1,6 +1,12 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { MAX_LEVELS, TOO_MANY_LEVELS, UNREADABLE_TEXT } from "../../src/lib/plain-path";
+import {
+  MAX_LEVELS,
+  MAX_PARTS,
+  TOO_MANY_LEVELS,
+  TOO_MANY_PARTS,
+  UNREADABLE_TEXT,
+} from "../../src/lib/plain-path";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
@@ -102,6 +108,24 @@ medusaIntegrationTestRunner({
             }
           }
           expect(error).not.toHaveBeenCalled();
+        });
+
+        it("the same for one part too many", async () => {
+          const body = (parts: number) => `{"items":[${"1,".repeat(parts - 2)}1]}`;
+          for (const [path, headers] of [
+            ["/store/contact", store],
+            ["/admin/products/batch", staff],
+          ] as const) {
+            const send = (parts: number) =>
+              api.post(path, body(parts), { headers: { ...headers, ...json }, ...ok });
+            const res = await send(MAX_PARTS + 1);
+            expect([path, res.status, res.data]).toEqual([
+              path,
+              400,
+              { type: "invalid_data", message: TOO_MANY_PARTS },
+            ]);
+            expect((await send(MAX_PARTS)).data.message).not.toBe(TOO_MANY_PARTS);
+          }
         });
 
         it("up to the limit, and JSON as text in a field, are saved", async () => {

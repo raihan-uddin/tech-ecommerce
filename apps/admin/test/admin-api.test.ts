@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ALLOWED,
   allowedRoute,
+  fileName,
+  FILE_LIMIT,
   forward,
+  forwardFile,
   JSON_LIMIT,
   refuse,
   checkBody,
@@ -80,7 +83,6 @@ describe("allowedRoute", () => {
     for (const path of [
       "/admin/orders/prod_01JG3Z8Q4W5E6R7T8Y9W0V1000",
       "/admin/orders/order_1",
-      "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/invoice.pdf",
       "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/cancel",
       "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/fulfillments",
       "/admin/audit/export",
@@ -103,6 +105,30 @@ describe("allowedRoute", () => {
     expect(
       allowedRoute("POST", "/admin/orders/cus_01JG3Z8Q4W5E6R7T8Y9W0V1000/cod-call"),
     ).toBeNull();
+  });
+
+  it("lets the drawer open the order's invoice, GET only, and no other file (issue 2406)", () => {
+    const order = "order_01JG3Z8Q4W5E6R7T8Y9W0V1000";
+    const route = allowedRoute("GET", `/admin/orders/${order}/invoice.pdf`);
+    expect(route?.file).toBe("application/pdf");
+    expect(allowedRoute("POST", `/admin/orders/${order}/invoice.pdf`)).toBeNull();
+    // A dot only in that one literal segment, at the end.
+    for (const path of [
+      `/admin/orders/order_1/invoice.pdf`,
+      `/admin/orders/${order}/label.pdf`,
+      `/admin/orders/${order}/invoice.pdf.pdf`,
+      `/admin/orders/${order}/invoice.PDF`,
+      `/admin/orders/${order}.pdf`,
+      `/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/invoice.pdf`,
+      `/admin/orders/${order}/invoice.pdf/x`,
+      "/admin/invoices",
+    ]) {
+      expect(allowedRoute("GET", path), path).toBeNull();
+    }
+    // The other routes still answer JSON.
+    expect(ALLOWED.filter((r) => r.file).map((r) => r.path)).toEqual([
+      "/admin/orders/:order/invoice.pdf",
+    ]);
   });
 
   it("matches a path only in its plain spelling", () => {
@@ -343,6 +369,7 @@ describe("allowedRoute", () => {
             "price_list",
             "promotion",
             "campaign",
+            "brand",
           ],
           route.path,
         ).toContain(seg.slice(1));
@@ -500,6 +527,78 @@ describe("forward", () => {
       status: 200,
       body: null,
     });
+  });
+});
+
+describe("forwardFile (issue 2406)", () => {
+  const req = {
+    path: "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/invoice.pdf",
+    search: "?locale=bn",
+  };
+  const pdf = (headers: Record<string, string> = {}, size = 8) =>
+    new Response(new Uint8Array(size).fill(37), {
+      status: 200,
+      headers: {
+        "content-type": "application/pdf",
+        "content-disposition": 'inline; filename="invoice-1042.pdf"',
+        ...headers,
+      },
+    });
+  const ask = (res: () => Response | Promise<Response>) => {
+    const seen: RequestInit[] = [];
+    const fetchImpl: FetchLike = async (_url, init) => {
+      seen.push(init);
+      return res();
+    };
+    return {
+      seen,
+      run: () => forwardFile(fetchImpl, "http://a", "tok", req, "application/pdf", "198.51.100.7"),
+    };
+  };
+
+  it("passes the PDF on as bytes, asked with the token and for a PDF", async () => {
+    const { seen, run } = ask(() => pdf());
+    const out = await run();
+    expect(out.status).toBe(200);
+    expect("bytes" in out && out.bytes.byteLength).toBe(8);
+    expect("name" in out && out.name).toBe("invoice-1042.pdf");
+    const headers = new Headers(seen[0]!.headers);
+    expect(headers.get("accept")).toBe("application/pdf");
+    expect(headers.get("authorization")).toBe("Bearer tok");
+    expect(seen[0]!.method).toBe("GET");
+    expect(seen[0]!.redirect).toBe("manual");
+  });
+
+  it("reads a refusal as JSON, as forward does", async () => {
+    for (const status of [401, 403, 404]) {
+      const { run } = ask(() => new Response(JSON.stringify({ message: "m" }), { status }));
+      expect(await run()).toEqual({ status, body: { message: "m" } });
+    }
+  });
+
+  it("is 503 for anything that is not a PDF, too big, or no answer", async () => {
+    for (const res of [
+      () =>
+        new Response("<html>hi</html>", { status: 200, headers: { "content-type": "text/html" } }),
+      () => pdf({ "content-length": String(FILE_LIMIT + 1) }),
+      () => pdf({}, FILE_LIMIT + 1),
+      () => Promise.reject(new TypeError("fetch failed")),
+      () => new Response(null, { status: 302, headers: { location: "/x" } }),
+    ]) {
+      expect((await ask(res).run()).status).toBe(503);
+    }
+  });
+
+  it("keeps only a plain file name", () => {
+    expect(fileName('inline; filename="invoice-1042.pdf"')).toBe("invoice-1042.pdf");
+    for (const bad of [
+      null,
+      'inline; filename="../x.pdf"',
+      'inline; filename="a\r\nset-cookie: x.pdf"',
+      'inline; filename="invoice.exe"',
+    ]) {
+      expect(fileName(bad)).toBe("file.pdf");
+    }
   });
 });
 
