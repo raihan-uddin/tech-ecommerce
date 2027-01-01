@@ -92,11 +92,7 @@ export const nextUpdatedAt = (current: string) =>
   `greatest(date_trunc('milliseconds', clock_timestamp()),
             date_trunc('milliseconds', ${current}) + interval '1 millisecond')`;
 
-type Moved = { id: string; before: string; moved: string; photos: string };
-/** The photos of product `p`, to compare. */
-const PHOTOS = `concat(p.thumbnail, chr(10), (
-  select string_agg(i.url, chr(10) order by i.rank, i.url) from image i
-   where i.product_id = p.id and i.deleted_at is null))`;
+type Moved = { id: string; before: string; moved: string };
 type Pg = { raw: (sql: string, bindings: readonly unknown[]) => Promise<{ rows: Moved[] }> };
 const pgOf = (container: MedusaContainer) =>
   container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
@@ -105,8 +101,8 @@ const pgOf = (container: MedusaContainer) =>
  * Moves these products' `updated_at` on: Medusa leaves it alone when only photos change, and a save
  * made from the photos before would then pass `checkProductStaleWrite` and remove the new one.
  *
- * Once under the photo lock before the write, and once more after it, in the `productsUpdated` hook
- * (workflows/hooks/product-brand.ts): who read the product between the first and the write has the
+ * Once under the photo lock before the write, and once more right after it, in Medusa's step
+ * (workflows/hooks/slug-redirects.ts): who read the product between the first and the write has the
  * old photos, and must not have the version that the product ends up with.
  *
  * Answers with what `putBack` needs when the write failed.
@@ -121,8 +117,7 @@ export async function photosChange(
         order by id for update)
      update product p set updated_at = ${nextUpdatedAt("old.updated_at")}
        from old where p.id = old.id
-     returning p.id, CAST(old.updated_at AS text) as before, CAST(p.updated_at AS text) as moved,
-               ${PHOTOS} as photos`,
+     returning p.id, CAST(old.updated_at AS text) as before, CAST(p.updated_at AS text) as moved`,
     [productIds],
   );
   return rows;
@@ -134,16 +129,15 @@ export async function photosChange(
  * failed save that also changed the name or the thumbnail, as Medusa moved `updated_at` itself:
  * a colleague is then told of a change that is not there, and loads the page again (accepted).
  *
- * A batch that fails keeps the photos it wrote (Medusa). Then `updated_at` moves on once more
- * instead (issue 2489), for who read the old photos after the first move.
+ * It stays too once photos were written: `updated_at` moved on again then, and a batch that fails
+ * keeps the photos it wrote (Medusa, issue 2489).
  */
 export async function putBack(container: MedusaContainer, rows: Moved[]): Promise<void> {
-  for (const { id, before, moved, photos } of rows) {
+  for (const { id, before, moved } of rows) {
     await pgOf(container).raw(
-      `update product p set updated_at =
-         case when ${PHOTOS} = ? then CAST(? AS timestamptz) else ${nextUpdatedAt("p.updated_at")} end
-        where p.id = ? and p.updated_at = CAST(? AS timestamptz)`,
-      [photos, before, id, moved],
+      `update product set updated_at = CAST(? AS timestamptz)
+        where id = ? and updated_at = CAST(? AS timestamptz)`,
+      [before, id, moved],
     );
   }
 }

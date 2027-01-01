@@ -666,14 +666,11 @@ medusaIntegrationTestRunner({
           expect(await versionOf(id)).toBe(named.data.product.updated_at);
         });
 
-        it("a batch that fails after the photos, before the version moved on again (issue 2489)", async () => {
+        it("a batch with photos and a price that does not exist fails and keeps the photos: a colleague is refused (issue 2489)", async () => {
           const { headers } = await staffUser(getContainer(), "owner");
           const beforeBatch = await makeSave();
           const { data } = await api.get(`/admin/products/${id}?fields=variants.id`, { headers });
-          const pricing = getContainer().resolve(Modules.PRICING);
-          const fail = jest
-            .spyOn(pricing, "upsertPriceSets")
-            .mockRejectedValueOnce(new Error("No prices") as never);
+          const [variant] = data.product.variants;
           const [failed, during] = await beforePhotoWrite(
             getContainer(),
             (): Promise<Answer> =>
@@ -686,8 +683,8 @@ medusaIntegrationTestRunner({
                       images: [{ url: A }, { url: b.url }],
                       variants: [
                         {
-                          id: data.product.variants[0].id,
-                          prices: [{ currency_code: "bdt", amount: 900 }],
+                          id: variant.id,
+                          prices: [{ id: "price_none", currency_code: "bdt", amount: 900 }],
                         },
                       ],
                     },
@@ -697,9 +694,7 @@ medusaIntegrationTestRunner({
               ),
             makeSave,
           );
-          expect(fail).toHaveBeenCalled();
-          fail.mockRestore();
-          expect(failed.status).toBeGreaterThanOrEqual(400);
+          expect(failed.status).toBe(500);
           await getContainer()
             .resolve(Modules.LOCKING)
             .execute(`product-photos:${id}`, async () => {});
