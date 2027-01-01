@@ -118,6 +118,55 @@ test("add: the address follows the name, a taken name is said at the field", asy
   });
 });
 
+test("edit: a web address another brand has is said at the address", async ({ page }) => {
+  await as(page, MANAGER);
+  await page.goto(`/catalogue/brands/${ACME}`);
+  const brand = card(page, "Brand");
+  const address = brand.getByLabel("Web address");
+  await address.fill("bolt-networks");
+  await save(page, "Brand").click();
+  await expect(brand.getByText("Another brand already has this web address.")).toBeVisible();
+  await expect(address).toBeFocused();
+  await expect(address).toHaveAttribute("aria-invalid", "true");
+  await expect(brand.getByLabel("Name", { exact: true })).not.toHaveAttribute("aria-invalid");
+
+  // A taken name is still said at the name.
+  await address.fill("acme-vision");
+  await brand.getByLabel("Name", { exact: true }).fill("Clearview");
+  await save(page, "Brand").click();
+  await expect(brand.getByText(/already has this name or web address/)).toBeVisible();
+  await expect(brand.getByLabel("Name", { exact: true })).toBeFocused();
+});
+
+test("list: a page past the end opens the last one", async ({ page }) => {
+  await as(page, MANAGER);
+  await page.goto("/catalogue/brands?page=99");
+  await expect(page.getByText("51–60 of 60")).toBeVisible();
+  await expect(page).toHaveURL(/\/catalogue\/brands\?page=2$/);
+  await page.goto("/catalogue/brands?q=bolt&page=3");
+  await expect(rows(page)).toHaveCount(1);
+  await expect(page).toHaveURL(/\/catalogue\/brands\?q=bolt$/);
+});
+
+test("Load again that fails says so, and keeps what was typed", async ({ page }) => {
+  await as(page, MANAGER);
+  await page.goto(`/catalogue/brands/${ACME}`);
+  const intro = card(page, "Intro");
+  await intro.getByLabel("Intro (English)").fill("Mine");
+  await touch({ rank: 7 });
+  await save(page, "Intro").click();
+  await fetch(`${fake}/fake/answer`, {
+    method: "POST",
+    body: JSON.stringify({ method: "GET", path: `/admin/brands/${ACME}`, status: 503, body: {} }),
+  });
+  await intro.getByRole("button", { name: "Load again" }).click();
+  await expect(intro.getByText("The shop's server does not answer")).toBeVisible();
+  await expect(intro.getByLabel("Intro (English)")).toHaveValue("Mine");
+  await intro.getByRole("button", { name: "Load again" }).click();
+  await expect(card(page, "Brand").getByLabel("Order")).toHaveValue("7");
+  await expect(page.getByText("The shop's server does not answer")).toHaveCount(0);
+});
+
 test("edit: only changed keys go, a new address is explained, then the next save works", async ({
   page,
 }) => {

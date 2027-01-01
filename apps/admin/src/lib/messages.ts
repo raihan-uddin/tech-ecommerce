@@ -873,7 +873,7 @@ export const BRANDS = {
     handle: "Web address",
     handleHelp: (handle: string) => `The brand's page: /brand/${handle || "…"}`,
     handleChanged: (from: string, to: string) =>
-      `When you save, /brand/${from} leads to /brand/${to}, and so do its filter pages such as /category/${from}. Old links and Google results keep working.`,
+      `When you save, /brand/${from} leads to /brand/${to}, and so do its filter pages such as /category/${from}. This works within a minute; old links and Google results then keep working.`,
     logo: "Logo",
     logoHelp:
       "JPEG, PNG, WebP, AVIF or GIF, at most 5 MB. A wide logo on a white or clear background looks best.",
@@ -907,18 +907,19 @@ export const BRANDS = {
       website: "Start with https:// or http://, for example https://www.example.com.",
       rank: "Write a whole number from 0 to 1,000,000.",
       taken: "Another brand already has this name or web address. Choose another one.",
+      addressTaken: "Another brand already has this web address. Choose another one.",
     },
   },
   text: {
     help: (handle: string) =>
-      `What shoppers and Google read on /brand/${handle}. Plain text only. A language you leave empty shows nothing in that language. Write only what you can back up: no “best price” or warranty promises the brand does not give.`,
+      `What shoppers and Google read on /brand/${handle}. Plain text only. Apart from the intro, a language you leave empty shows nothing in that language. Write only what you can back up: no “best price” or warranty promises the brand does not give.`,
     english: "English",
     bangla: "বাংলা",
     in: (label: string, language: string) => `${label} (${language})`,
   },
   introCard: {
     title: "Intro",
-    help: "A few lines under the brand's name.",
+    help: "A few lines under the brand's name. Without a Bangla intro the English one is shown.",
     label: "Intro",
   },
   bottom: {

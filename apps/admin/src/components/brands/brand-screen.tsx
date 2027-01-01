@@ -5,12 +5,13 @@ import { Alert, Button, Modal } from "@technova/ui";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
-import { ApiError } from "../../lib/api-state.ts";
+import { ApiError, type ApiState } from "../../lib/api-state.ts";
 import { productsHref, withContent, type Brand, type BrandRights } from "../../lib/brands.ts";
 import { BRANDS, PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
 import { livePageHref } from "../../lib/product.ts";
 import { EmptyState, ErrorState, LoadingState } from "../screen-state.tsx";
 import { Card, PageHeader, pillClass, useToast } from "../ui/index.ts";
+import type { Reload } from "./brand-card.tsx";
 import { ShownPill } from "./brands-list.tsx";
 import { DetailsCard } from "./details-card.tsx";
 import {
@@ -50,11 +51,12 @@ export function BrandScreen({
     refetchOnReconnect: false,
   });
   // Every card starts again from the brand as it is now.
-  async function reload() {
-    const { isSuccess } = await query.refetch();
-    if (!isSuccess) return;
+  async function reload(): Promise<ApiState | null> {
+    const { isSuccess, error } = await query.refetch();
+    if (!isSuccess) return error instanceof ApiError ? error.state : "error";
     setRound((n) => n + 1);
     main.current?.focus();
+    return null;
   }
 
   const missing = id === null || (query.error instanceof ApiError && query.error.status === 404);
@@ -71,7 +73,7 @@ export function BrandScreen({
           loaded={query.data}
           rights={rights}
           storeHost={storeHost}
-          onReload={() => void reload()}
+          onReload={reload}
         />
       ) : (
         <>
@@ -99,7 +101,7 @@ function Editor({
   loaded: Brand;
   rights: BrandRights;
   storeHost: string;
-  onReload: () => void;
+  onReload: Reload;
 }) {
   const qc = useQueryClient();
   const [brand, setBrand] = useState(loaded);

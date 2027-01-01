@@ -69,6 +69,14 @@ export function BrandsList({ canEdit }: { canEdit: boolean }) {
     placeholderData: keepPreviousData,
   });
 
+  // An address past the end (an old link, brands deleted since) opens the last page instead.
+  const pages = list.data ? Math.max(1, Math.ceil(list.data.count / PAGE_SIZE)) : null;
+  const past = pages !== null && !list.isPlaceholderData && params.page > pages;
+  useEffect(() => {
+    if (past) go({ page: pages }, "replace");
+    // `go` reads the URL itself.
+  }, [past, pages]);
+
   // Paging links are plain links (packages/ui); inside the app they move without a reload.
   const onLinkClick = (e: MouseEvent<HTMLElement>) => {
     const href = (e.target as HTMLElement).closest("a")?.getAttribute("href");
@@ -84,7 +92,7 @@ export function BrandsList({ canEdit }: { canEdit: boolean }) {
       const state = list.error instanceof ApiError ? list.error.state : "error";
       return <ErrorState state={state} onRetry={() => void list.refetch()} />;
     }
-    if (!data) return <SkeletonRows />;
+    if (!data || past) return <SkeletonRows />;
     if (data.count === 0 && !params.q) {
       return <EmptyState title={BRANDS.empty.title} description={BRANDS.empty.description} />;
     }
@@ -126,7 +134,7 @@ export function BrandsList({ canEdit }: { canEdit: boolean }) {
           </p>
           <Pagination
             page={params.page}
-            totalPages={Math.max(1, Math.ceil(data.count / PAGE_SIZE))}
+            totalPages={pages ?? 1}
             basePath={BASE}
             query={toSearch({ ...params, page: 1 })}
             label={BRANDS.paging.label}

@@ -198,9 +198,9 @@ Owner, Manager and Warehouse / Stock can change it. This is for one product.
 Open **Catalogue** and press **Brands**. The list shows each brand's logo, web address, number of products, order, and if the shop shows it. Press a name to open the brand. Each card has its own **Save**.
 
 - **Brand**: name, web address, logo, website, order and **Show on the shop**. A lower order number comes first.
-- **Change the web address**: the old address leads to the new one, so old links keep working.
+- **Change the web address**: within a minute the old address leads to the new one, so old links keep working.
 - **Show on the shop** off: the brand's page is hidden. Its products stay on sale.
-- **The texts**: the intro, the text under the products, questions, series, badges, recommended products and what Google shows. English and Bangla are side by side.
+- **The texts**: the intro, the text under the products, questions, series, badges, recommended products and what Google shows. English and Bangla are side by side. Without a Bangla intro the English one is shown.
 - **Delete this brand**: only when no product has it. Its old address then shows "page not found". To take a brand away for a while, switch off **Show on the shop** instead.
 
 If it says "Someone else changed this brand meanwhile", nothing was saved. Copy what you typed, press **Load again**, and make your change again.

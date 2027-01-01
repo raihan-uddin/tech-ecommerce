@@ -18,7 +18,7 @@ import { BRANDS } from "../../lib/messages.ts";
 import { PHOTO_TYPES, photoProblem, uploadFailure, type UploadFailure } from "../../lib/photos.ts";
 import { uploadPhoto } from "../../lib/upload.ts";
 import { TextField, pillClass } from "../ui/index.ts";
-import { BrandCard } from "./brand-card.tsx";
+import { BrandCard, type Reload } from "./brand-card.tsx";
 import { BrandLogo } from "./brand-logo.tsx";
 
 const T = BRANDS.details;
@@ -36,7 +36,7 @@ export function DetailsCard({
   brand: Brand | null;
   /** Left out: the role may not change the brand. */
   onSave?: ((body: Partial<ReturnType<typeof newBrandBody>>) => Promise<unknown>) | undefined;
-  onReload?: () => void;
+  onReload?: Reload;
 }) {
   const saved = detailsOf(brand);
   const [form, setForm] = useState<DetailsForm>(saved);
@@ -49,6 +49,8 @@ export function DetailsCard({
   });
 
   const taken = mutation.error instanceof ApiError && isTaken(mutation.error.detail);
+  // The server does not say which of the two: with the name as it was, it is the address.
+  const addressTaken = taken && brand !== null && changes.name === undefined;
   const errors = tried > 0 ? detailsErrors(form) : {};
   const wrong = Object.keys(errors).length > 0;
   const off = !onSave;
@@ -85,7 +87,7 @@ export function DetailsCard({
           required
           disabled={off}
           autoComplete="off"
-          error={errors.name ?? (taken ? T.errors.taken : null)}
+          error={errors.name ?? (taken && !addressTaken ? T.errors.taken : null)}
           onValueChange={(name) =>
             change(ownHandle ? { name } : { name, handle: handleFrom(name) })
           }
@@ -106,7 +108,7 @@ export function DetailsCard({
               T.handleHelp(handle)
             )
           }
-          error={errors.handle}
+          error={errors.handle ?? (addressTaken ? T.errors.addressTaken : null)}
           onValueChange={(next) => {
             setOwnHandle(true);
             change({ handle: next });

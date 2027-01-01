@@ -25,7 +25,7 @@ import { BRANDS, DETAILS } from "../../lib/messages.ts";
 import type { OverviewRow } from "../../lib/products-list.ts";
 import { safetyWords } from "../../lib/specs.ts";
 import { Combobox, TextField, Textarea, type ComboOption } from "../ui/index.ts";
-import { BrandCard } from "./brand-card.tsx";
+import { BrandCard, type Reload } from "./brand-card.tsx";
 
 const T = BRANDS;
 
@@ -33,7 +33,7 @@ export type TextCardProps = {
   brand: Brand;
   /** Left out: the role may not change the texts. */
   onSave?: ((changes: Partial<TextForm>) => Promise<unknown>) | undefined;
-  onReload: () => void;
+  onReload: Reload;
 };
 
 type Fields = {

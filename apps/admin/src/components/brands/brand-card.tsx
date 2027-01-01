@@ -1,11 +1,14 @@
 "use client";
 
 import { Alert } from "@technova/ui";
-import { useEffect, useRef, type ReactNode } from "react";
-import { ApiError } from "../../lib/api-state.ts";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ApiError, type ApiState } from "../../lib/api-state.ts";
 import { BRANDS, PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
 import { useLeaveWarning } from "../product/use-leave-warning.ts";
 import { Card, pillClass } from "../ui/index.ts";
+
+/** "Load again": null once the new brand is on the screen, else why it could not be read. */
+export type Reload = () => Promise<ApiState | null>;
 
 /** What a card needs to know of its save (a TanStack mutation has all of it). */
 type Saving = { isPending: boolean; isSuccess: boolean; error: Error | null };
@@ -40,7 +43,7 @@ export function BrandCard({
   saveLabel?: string;
   onSave?: (() => void) | undefined;
   /** "Load again" after someone else's change. */
-  onReload?: () => void;
+  onReload?: Reload;
   children: ReactNode;
 }) {
   useLeaveWarning(Boolean(onSave) && dirty);
@@ -75,30 +78,39 @@ export function BrandCard({
   );
 }
 
-function SaveProblem({
-  error,
-  onReload,
-}: {
-  error: Error | null;
-  onReload?: (() => void) | undefined;
-}) {
+function SaveProblem({ error, onReload }: { error: Error | null; onReload?: Reload | undefined }) {
+  const [notRead, setNotRead] = useState<ApiState | null>(null);
   const state = error instanceof ApiError ? error.state : error ? "error" : null;
   // The page is already leaving for the sign-in page.
   if (!state || state === "session") return null;
   if (state === "conflict" && onReload) {
     return (
-      <Alert
-        variant="warning"
-        live
-        title={BRANDS.changed.title}
-        action={
-          <button type="button" onClick={onReload} className={pillClass("secondary")}>
-            {BRANDS.changed.action}
-          </button>
-        }
-      >
-        {BRANDS.changed.body}
-      </Alert>
+      <>
+        <Alert
+          variant="warning"
+          live
+          title={BRANDS.changed.title}
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                setNotRead(null);
+                void onReload().then(setNotRead);
+              }}
+              className={pillClass("secondary")}
+            >
+              {BRANDS.changed.action}
+            </button>
+          }
+        >
+          {BRANDS.changed.body}
+        </Alert>
+        {notRead && notRead !== "session" ? (
+          <Alert variant="error" live title={SCREEN_STATES[notRead].title}>
+            {SCREEN_STATES[notRead].body}
+          </Alert>
+        ) : null}
+      </>
     );
   }
   // A refused or failed save is not a failed read: "could not be loaded" would mislead.
