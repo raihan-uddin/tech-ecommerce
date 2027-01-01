@@ -1044,6 +1044,13 @@ medusaIntegrationTestRunner({
           expect(
             (await lastEntry("products.import" + (route.endsWith("s") ? "s" : ""))).after,
           ).toBeTruthy();
+          // The product's own log has the import, with the reason (issue 2443).
+          const { data } = await api.get(`/admin/audit?product_id=${productId}`, {
+            headers: owner,
+          });
+          expect(data.entries).toMatchObject([
+            { entity_id: productId, after: { below_margin_reason: REASON } },
+          ]);
           // The same file again, now that the price is there.
           const again = await upload(900);
           expect((await post(again, {}, manager)).status).toBe(202);

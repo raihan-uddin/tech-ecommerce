@@ -31,6 +31,7 @@ export type AuditFilters = {
   action: string; // "" = all
   entity_type: string;
   entity_id: string;
+  product_id: string; // the product with its variants and stock (issue 2443)
   source: "" | "medusa" | "payload" | "system";
   support: "" | "true" | "false"; // support access only, or everything else (issue 291)
   from: string; // yyyy-mm-dd, Dhaka day
@@ -41,6 +42,7 @@ export const NO_FILTERS: AuditFilters = {
   action: "",
   entity_type: "",
   entity_id: "",
+  product_id: "",
   source: "",
   support: "",
   from: "",
@@ -53,6 +55,7 @@ export function auditQuery(f: AuditFilters, limit: number, offset: number) {
     action: f.action || undefined,
     entity_type: f.entity_type.trim() || undefined,
     entity_id: f.entity_id.trim() || undefined,
+    product_id: f.product_id.trim() || undefined,
     source: f.source || undefined,
     breakglass: f.support || undefined,
     from: f.from ? `${f.from}T00:00:00.000+06:00` : undefined,
@@ -68,6 +71,7 @@ export function auditExportUrl(f: AuditFilters): string {
   if (f.action) params.set("action", f.action);
   if (f.entity_type.trim()) params.set("entity_type", f.entity_type.trim());
   if (f.entity_id.trim()) params.set("entity_id", f.entity_id.trim());
+  if (f.product_id.trim()) params.set("product_id", f.product_id.trim());
   if (f.source) params.set("source", f.source);
   if (f.support) params.set("breakglass", f.support);
   if (f.from) params.set("from", `${f.from}T00:00:00.000+06:00`);
@@ -105,6 +109,7 @@ export function filtersFromSearch(search: string): {
       action: params.get("action") ?? "",
       entity_type: params.get("entity_type") ?? "",
       entity_id: params.get("entity_id") ?? "",
+      product_id: params.get("product_id") ?? "",
       source: VALID_SOURCES.has(rawSource) ? rawSource : "",
       support: support === "true" || support === "false" ? support : "",
       from: params.get("from") ?? "",

@@ -911,13 +911,160 @@ medusaIntegrationTestRunner({
           }
         });
 
-        it("the export refuses product_id, which it cannot filter by", async () => {
+        it("the export has the same entries as the product's log (issue 2443)", async () => {
           const owner = await staffUser(getContainer(), "owner");
-          const res = await api.get(`/admin/audit/export?product_id=${productId}`, {
-            headers: owner.headers,
-            validateStatus: () => true,
+          const kept = { entity_type: "product_variant", entity_id: variantId };
+          await entry({ action: "price.update", ...kept });
+          await entry({ action: "cost.update", ...kept, after: { cost_amount: 4871 } });
+          await entry({ action: "price.update", ...kept, entity_id: "variant_other" });
+          const read = (value: string, headers = owner.headers) =>
+            api.get(`/admin/audit/export?product_id=${value}`, {
+              headers,
+              validateStatus: () => true,
+            });
+          const file = await read(productId);
+          expect(file.status).toBe(200);
+          expect(String(file.data).match(new RegExp(variantId, "g"))).toHaveLength(2);
+          expect(String(file.data)).not.toContain("variant_other");
+          // An empty one is refused, never the whole log; a role without the right gets nothing.
+          expect((await read("")).status).toBe(400);
+          expect((await read(productId, await withoutCost())).status).toBe(403);
+          const [note] = await audit.listAuditEntries({ action: "audit.export" });
+          expect(note!.after).toMatchObject({
+            filters: { product_id: productId },
+            exported_rows: 2,
           });
-          expect(res.status).toBe(400);
+        });
+
+        describe("a batch save of several products or stock items (issue 2443)", () => {
+          const secondProduct = async () => {
+            const { result } = await createProductsWorkflow(getContainer()).run({
+              input: {
+                products: [
+                  {
+                    title: "Second camera",
+                    options: [{ title: "Default", values: ["Default"] }],
+                    variants: [
+                      {
+                        title: "Default",
+                        options: { Default: "Default" },
+                        manage_inventory: false,
+                        prices: [{ currency_code: "bdt", amount: 2000 }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            });
+            return result[0]!;
+          };
+          const batches = async (action: string, many: number) => {
+            let found: Entry[] = [];
+            for (let i = 0; i < 50 && found.length < many; i++) {
+              await new Promise((r) => setTimeout(r, 50));
+              found = (await audit.listAuditEntries({ action })) as unknown as Entry[];
+            }
+            expect(found).toHaveLength(many);
+            return found;
+          };
+
+          it("of products: each product's log has its own part only", async () => {
+            const owner = await staffUser(getContainer(), "owner");
+            const second = await secondProduct();
+            const other = second.variants[0]!.id;
+            const bdt = (amount: number) => [{ currency_code: "bdt", amount }];
+            const saved = await post(
+              "/admin/products/batch",
+              {
+                create: [{ title: "New", options: [{ title: "Default", values: ["Default"] }] }],
+                update: [
+                  { id: productId, variants: [{ id: variantId, prices: bdt(5100) }] },
+                  { id: second.id, title: "2nd", variants: [{ id: other, prices: bdt(2100) }] },
+                ],
+              },
+              owner.headers,
+            );
+            expect(saved.status).toBe(200);
+            await batches("price.batch", 3);
+            const mine = await entriesFor(owner.headers);
+            expect(mine.count).toBe(1);
+            expect(mine.entries[0]).toMatchObject({
+              action: "price.batch",
+              entity_id: productId,
+              before: { [variantId]: { prices: [{ amount: 5000 }] } },
+              after: {
+                state: { [variantId]: { prices: [{ amount: 5100 }] } },
+                request: { update: [{ id: productId }] },
+              },
+            });
+            expect(JSON.stringify(mine)).not.toContain(other);
+            expect(JSON.stringify(mine)).not.toContain("2nd");
+
+            // Deleted in a batch: that is in its log too.
+            await post("/admin/products/batch", { delete: [second.id] }, owner.headers);
+            await batches("price.batch", 4);
+            const theirs = await api.get(`/admin/audit?product_id=${second.id}`, {
+              headers: owner.headers,
+            });
+            expect(theirs.data.entries.map((e: Entry) => e.after)).toEqual([
+              { state: {}, request: { delete: [second.id] } },
+              expect.objectContaining({ request: { update: [expect.anything()] } }),
+            ]);
+          });
+
+          it("of stock: changed, started and removed levels, each with its item", async () => {
+            const container = getContainer();
+            const owner = await staffUser(container, "owner");
+            const inventory = container.resolve(Modules.INVENTORY);
+            const other = (await inventory.createInventoryItems({ sku: "ACT-2" })).id;
+            const path = "/admin/inventory-items/location-levels/batch";
+            const line = (inventory_item_id: string, stocked_quantity: number) => ({
+              inventory_item_id,
+              location_id: locationId,
+              stocked_quantity,
+            });
+            const at = (item: string) => `${item}:${locationId}`;
+            const body = { create: [line(other, 4)], update: [line(itemId, 8)] };
+            expect((await post(path, body, owner.headers)).status).toBe(200);
+            await batches("stock.batch", 2);
+            const [mine] = (await entriesFor(owner.headers)).entries;
+            expect(mine).toMatchObject({
+              action: "stock.batch",
+              entity_id: itemId,
+              before: { [at(itemId)]: { stocked_quantity: 3 } },
+              after: { state: { [at(itemId)]: { stocked_quantity: 8 } } },
+            });
+            expect(JSON.stringify(mine)).not.toContain(other);
+
+            // Medusa's page names a level that goes by the level's own id.
+            const [level] = await inventory.listInventoryLevels({ inventory_item_id: itemId });
+            const gone = await post(path, { delete: [level!.id], force: true }, owner.headers);
+            expect(gone.status).toBe(200);
+            await batches("stock.batch", 3);
+            expect((await entriesFor(owner.headers)).entries[0]).toMatchObject({
+              action: "stock.batch",
+              before: { [at(itemId)]: { stocked_quantity: 8 } },
+              after: { state: { [at(itemId)]: null } },
+            });
+          });
+
+          it("pages of one batch neither repeat nor skip an entry", async () => {
+            const owner = await staffUser(getContainer(), "owner");
+            const second = await secondProduct();
+            const update = [
+              { id: productId, title: "A" },
+              { id: second.id, title: "B" },
+            ];
+            await post("/admin/products/batch", { update }, owner.headers);
+            await batches("price.batch", 2);
+            const page = async (offset: number) =>
+              (
+                await api.get(`/admin/audit?action=price.batch&limit=1&offset=${offset}`, {
+                  headers: owner.headers,
+                })
+              ).data.entries[0].entity_id;
+            expect([await page(0), await page(1)].sort()).toEqual([productId, second.id].sort());
+          });
         });
 
         it("reorder levels and expected deliveries of its variants show (review)", async () => {

@@ -1722,6 +1722,8 @@ export const ACTIVITY = {
     "products.create": "Added the product",
     "products.update": "Changed the product",
     "products.delete": "Deleted the product",
+    "products.import": "In an imported file",
+    "products.imports": "In an imported file",
     "product.attributes.update": "Changed specifications",
     "product.content.update": "Changed product texts",
     "product.seo.update": "Changed search texts (SEO)",

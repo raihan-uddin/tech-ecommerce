@@ -4,7 +4,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { LIST_DEPTH_CAP, requestPath } from "../rbac/guard";
 import { matches, paramsOf } from "../rbac/route-table";
 import { auditActor } from "./actor";
-import { recordAuditWithRetry, type AuditInput } from "./record";
+import { auditRowsWithRetry, recordAuditWithRetry, type AuditInput } from "./record";
 
 /**
  * Audit for core Medusa admin writes (#294). Every non-GET /admin/* request that succeeds gets
@@ -28,7 +28,11 @@ type Snapshot = {
   read: (container: MedusaContainer, ctx: Ctx) => Promise<unknown>;
   /** Also keep the (masked, size-capped) request body in `after`, for batch writes. */
   withRequest?: boolean;
+  /** A batch of several records: one entry for each, so each record's own log has it (#2443). */
+  each?: (ctx: Ctx, before: State, after: State) => Part[];
 };
+type State = Record<string, unknown>;
+type Part = { entity_id: string | null; before: State; state: State; request: unknown };
 
 const query = (c: MedusaContainer) => c.resolve(ContainerRegistrationKeys.QUERY);
 const arr = (v: unknown): Record<string, unknown>[] =>
@@ -36,6 +40,19 @@ const arr = (v: unknown): Record<string, unknown>[] =>
     ? (v.filter((x) => x && typeof x === "object") as Record<string, unknown>[])
     : [];
 const str = (v: unknown) => (typeof v === "string" ? v : null);
+const strs = (v: unknown) =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+const pick = (from: State, keys: string[]) =>
+  Object.fromEntries(keys.map((k) => [k, from[k] ?? null]));
+/** The rows by what they are about, in the order they came. */
+function grouped<T>(rows: T[], by: (row: T) => string | null) {
+  const out = new Map<string, T[]>();
+  for (const row of rows) {
+    const key = by(row);
+    if (key) out.set(key, [...(out.get(key) ?? []), row]);
+  }
+  return out;
+}
 
 async function graphOne(c: MedusaContainer, entity: string, fields: string[], id: string) {
   const { data } = await query(c).graph({ entity, fields, filters: { id } });
@@ -92,6 +109,58 @@ function levelPairs(body: unknown, itemId?: string): [string, string][] {
   });
 }
 
+/** The levels an inventory batch creates, changes and removes (those are named by their own id). */
+async function batchLevels(c: MedusaContainer, body: unknown, itemId?: string) {
+  const ids = strs((body as State | null)?.delete);
+  const { data } = ids.length
+    ? await query(c).graph({
+        entity: "inventory_level",
+        fields: ["inventory_item_id", "location_id"],
+        filters: { id: ids },
+      })
+    : { data: [] };
+  const removed = (data as { inventory_item_id: string; location_id: string }[]).map(
+    (l) => [l.inventory_item_id, l.location_id] as [string, string],
+  );
+  return levels(c, [...levelPairs(body, itemId), ...removed]);
+}
+
+/** One part per stock item. A level that is removed has no state after it. */
+function stockParts({ body }: Ctx, before: State, after: State): Part[] {
+  const b = (body ?? {}) as State;
+  const pairs = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+  const of = (v: unknown, item: string) => {
+    const rows = arr(v).filter((r) => r.inventory_item_id === item);
+    return rows.length ? rows : undefined;
+  };
+  return [...grouped(pairs, (pair) => pair.split(":")[0]!)].map(([item, own]) => ({
+    entity_id: item,
+    before: pick(before, own),
+    state: pick(after, own),
+    request: { create: of(b.create, item), update: of(b.update, item) },
+  }));
+}
+
+/** One part per product that is changed or deleted; new ones have no id yet, so they share one. */
+function productParts({ body }: Ctx, before: State, after: State): Part[] {
+  const b = (body ?? {}) as State;
+  const parts: Part[] = [...grouped(arr(b.update), (p) => str(p.id))].map(([id, update]) => {
+    const variants = update.flatMap((p) => arr(p.variants).flatMap((v) => str(v.id) ?? []));
+    return {
+      entity_id: id,
+      before: pick(before, variants),
+      state: pick(after, variants),
+      request: { update },
+    };
+  });
+  for (const id of strs(b.delete)) {
+    parts.push({ entity_id: id, before: {}, state: {}, request: { delete: [id] } });
+  }
+  const create = arr(b.create);
+  if (create.length) parts.push({ entity_id: null, before: {}, state: {}, request: { create } });
+  return parts;
+}
+
 /** /admin/orders/:id → update; /admin/orders/:id/cancel → cancel (decision 2). */
 function statusVerb({ path, params }: Ctx) {
   const segs = path.split("/").filter(Boolean);
@@ -129,15 +198,16 @@ export const SNAPSHOTS: Snapshot[] = [
     entity_type: "inventory_level",
     action: () => "stock.batch",
     entityId: () => null,
-    read: (c, { body }) => levels(c, levelPairs(body)),
+    read: (c, { body }) => batchLevels(c, body),
     withRequest: true,
+    each: stockParts,
   },
   {
     path: "/admin/inventory-items/:id/location-levels/batch",
     entity_type: "inventory_level",
     action: () => "stock.batch",
     entityId: ({ params }) => params.id!,
-    read: (c, { body, params }) => levels(c, levelPairs(body, params.id)),
+    read: (c, { body, params }) => batchLevels(c, body, params.id),
     withRequest: true,
   },
   {
@@ -163,6 +233,7 @@ export const SNAPSHOTS: Snapshot[] = [
           .flatMap((v) => (str(v.id) ? [v.id as string] : [])),
       ),
     withRequest: true,
+    each: productParts,
   },
   {
     path: "/admin/products/:id/variants/batch",
@@ -171,11 +242,8 @@ export const SNAPSHOTS: Snapshot[] = [
     entityId: ({ params }) => params.id!,
     read: (c, { body }) => {
       const b = (body ?? {}) as Record<string, unknown>;
-      const deleted = Array.isArray(b.delete)
-        ? b.delete.filter((x): x is string => typeof x === "string")
-        : [];
       const updated = arr(b.update).flatMap((v) => (str(v.id) ? [v.id as string] : []));
-      return variantPrices(c, [...updated, ...deleted], COUNTING);
+      return variantPrices(c, [...updated, ...strs(b.delete)], COUNTING);
     },
     withRequest: true,
   },
@@ -458,8 +526,11 @@ export async function auditCoreWrites(
   const record = async (onRetry: () => void) => {
     const ctx = ctxOf();
     let input: AuditInput;
+    let parts: Part[] = [];
     if (found) {
       const after = await found.snap.read(container, ctx).catch(() => null);
+      // Without both states: one entry for the whole batch, with the whole request.
+      if (before && after) parts = found.snap.each?.(ctx, before as State, after as State) ?? [];
       input = {
         actor,
         action: found.snap.action(ctx),
@@ -479,9 +550,25 @@ export async function auditCoreWrites(
     }
     // The Owner's reason for a price below the minimum margin (lib/price-margin-routes.ts): first,
     // so that a long entry never cuts it off.
-    const reason = (res.locals as { belowMarginReason?: string }).belowMarginReason;
-    if (reason) input.after = { below_margin_reason: reason, ...(input.after as object | null) };
-    await recordAuditWithRetry(container, input, undefined, onRetry);
+    const { belowMarginReason: reason, importedProducts = [] } = res.locals as {
+      belowMarginReason?: string;
+      importedProducts?: string[];
+    };
+    const withReason = (after: unknown) =>
+      reason ? { below_margin_reason: reason, ...(after as object | null) } : after;
+    const entries = parts.length
+      ? parts.map(({ entity_id, before, state, request }) => ({
+          ...input,
+          entity_id,
+          before,
+          after: withReason({ state, request: auditBody(path, request) }),
+        }))
+      : [{ ...input, after: withReason(input.after) }];
+    // A file import: the products it changes, too. What it writes comes later, in the background.
+    for (const entity_id of importedProducts) {
+      entries.push({ ...input, entity_id, after: withReason(null) });
+    }
+    await auditRowsWithRetry(container, entries, undefined, onRetry);
   };
 
   // Fire once, when the handler sends its response (also if the client has gone away).

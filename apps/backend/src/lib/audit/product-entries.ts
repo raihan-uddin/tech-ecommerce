@@ -1,7 +1,15 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { buildAuditFilters, type AuditFilterInput } from "./export";
 
 type Pg = { raw: <T>(sql: string, bindings: unknown[]) => Promise<{ rows: T[] }> };
+
+/** Every filter of the log and its export, `product_id` too. */
+export async function auditFilters(container: MedusaContainer, q: AuditFilterInput) {
+  const filters = buildAuditFilters(q);
+  if (q.product_id) filters.$and = [await productEntriesFilter(container, q.product_id)];
+  return filters;
+}
 
 /**
  * The audit log filter for everything recorded about one product (issue 2437): prices and sales are
@@ -14,7 +22,7 @@ type Pg = { raw: <T>(sql: string, bindings: unknown[]) => Promise<{ rows: T[] }>
  *
  * Every part names its entity types and whole ids: the index is on (entity_type, entity_id).
  */
-export async function productEntriesFilter(
+async function productEntriesFilter(
   container: MedusaContainer,
   productId: string,
 ): Promise<Record<string, unknown>> {

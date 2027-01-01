@@ -98,7 +98,7 @@ test("lists who changed what and when, with before → after", async ({ page }) 
   const full = c.getByRole("link", { name: /Full activity log/ });
   await expect(full).toHaveAttribute(
     "href",
-    new RegExp(`/app/settings/activity-log\\?entity_id=${id}$`),
+    new RegExp(`/app/settings/activity-log\\?product_id=${id}$`),
   );
 });
 

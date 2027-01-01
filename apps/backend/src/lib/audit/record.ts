@@ -218,15 +218,24 @@ export const AUDIT_RETRY_DELAYS_MS = [200, 1000, 5000];
  * request (#294 owner rule, security review H2). `onRetry` is called when a try has failed and
  * another will follow after a wait.
  */
-export async function recordAuditWithRetry(
+export const recordAuditWithRetry = (
   container: MedusaContainer,
   input: AuditInput,
   delays = AUDIT_RETRY_DELAYS_MS,
   onRetry?: () => void,
+) => auditRowsWithRetry(container, [input], delays, onRetry);
+
+/** The same for one save with several entries by one person: all of them, or none (#2443). */
+export async function auditRowsWithRetry(
+  container: MedusaContainer,
+  inputs: AuditInput[],
+  delays = AUDIT_RETRY_DELAYS_MS,
+  onRetry?: () => void,
 ): Promise<"stored" | "minimal" | "lost"> {
+  const [input] = inputs as [AuditInput];
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      await recordAudit(container, input);
+      await recordAudits(container, input.actor, inputs);
       return "stored";
     } catch {
       onRetry?.();
@@ -234,11 +243,11 @@ export async function recordAuditWithRetry(
     }
   }
   try {
-    await recordAudit(container, {
-      ...input,
-      before: null,
-      after: { _unstorable: true },
-    });
+    await recordAudits(
+      container,
+      input.actor,
+      inputs.map((i) => ({ ...i, before: null, after: { _unstorable: true } })),
+    );
     return "minimal";
   } catch (err) {
     // infra/scripts/log-alerts.sh emails this line (at most hourly): the action and the record id
@@ -246,7 +255,7 @@ export async function recordAuditWithRetry(
     // is for the server log. Nothing here needs the database, so it cannot fail for the same
     // reason or loop.
     const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
-    const id = input.entity_id ?? "";
+    const id = (inputs.length === 1 && input.entity_id) || "";
     logger.error(
       `[audit] ALERT: entry lost after ${delays.length + 2} attempts: action=${input.action} ` +
         `id=${id.split(":").every((part) => RECORD_ID.test(part)) ? id : "none"}`,

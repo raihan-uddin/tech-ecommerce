@@ -221,7 +221,12 @@ export async function importMarginGuard(
     const batches = await waitingImport(req);
     // Not there (any more): Medusa answers that.
     if (!batches) return next();
-    const sent = batches.flatMap((b) => priced(productBatch(b)));
+    const read = batches.map((b) => productBatch(b));
+    // For the audit entries of the products in the file (lib/audit/core-writes.ts).
+    (res.locals as { importedProducts?: string[] }).importedProducts = [
+      ...new Set(read.flatMap((b) => (b.products ?? []).map((p) => p.id as string))),
+    ];
+    const sent = read.flatMap(priced);
     await decide(
       req,
       res,
