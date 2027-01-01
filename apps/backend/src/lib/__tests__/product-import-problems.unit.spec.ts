@@ -63,6 +63,14 @@ const cases: [ImportProblem, string[]][] = [
     { kind: "used", column: "Variant Sku", value: "CAM-2", product: "Dome" },
     ["CAM-2", "Variant Sku", "Dome"],
   ],
+  [
+    { kind: "address", row: 3, value: "cart", product: "Dome", by: "page" },
+    ["3", "cart", "Product Handle", "Dome"],
+  ],
+  [
+    { kind: "address", value: "cameras", product: "Dome", by: "category" },
+    ["cameras", "Product Handle", "Dome"],
+  ],
   [{ kind: "twice", column: "Variant Barcode", value: "88" }, ["88", "Variant Barcode"]],
   [{ kind: "twice", column: "Product Handle", value: "dome" }, ["dome", "Product Handle"]],
   [

@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
@@ -267,6 +267,33 @@ medusaIntegrationTestRunner({
         expect(
           (await post(`products/${product.data.product.id}`, { handle: "checkout" })).status,
         ).toBe(400);
+
+        // Nor a product the address of a main category; many products at once as well.
+        const values = { options: [{ title: "Default", values: ["Default"] }] };
+        const own = product.data.product.id;
+        for (const title of ["Storage", "Help!", "(Offers)", "Cart  "]) {
+          const made = await post("products", { ...values, title });
+          const many = await post("products/batch", { create: [{ ...values, title }] });
+          expect([title, made.status, many.status]).toEqual([title, 400, 400]);
+        }
+        expect((await post(`products/${own}`, { handle: "storage" })).status).toBe(400);
+        const batch = await post("products/batch", {
+          create: [
+            { ...values, title: "Fine" },
+            { ...values, title: "Cart" },
+          ],
+          update: [{ id: own, handle: "network" }],
+        });
+        expect([batch.status, batch.data.message]).toEqual([
+          400,
+          expect.stringMatching(/^\/cart, \/network: /),
+        ]);
+        // The address of a sub-category is below its parent's: free.
+        expect((await post(`products/${own}`, { handle: "bullet" })).status).toBe(200);
+        await container.resolve(Modules.PRODUCT).updateProducts(own, { handle: "offers" });
+        const keeps = { id: own, title: "Acme 2", handle: "offers" };
+        expect((await post("products/batch", { update: [keeps] })).status).toBe(200);
+        expect((await post(`products/${own}`, { handle: "offers" })).status).toBe(200);
 
         // Below a main category it is free; then it cannot come to the top, by either route.
         const sub = await post(`product-categories/${id.dome}`, { handle: "search" });

@@ -39,7 +39,8 @@ export function placesUnder(tree: readonly Place[], parent: string | null) {
 }
 
 export const INSIDE_ITSELF_MESSAGE =
-  "A category cannot be placed under itself or one of its own sub-categories.";
+  "A category cannot be placed under itself or one of its own sub-categories. / " +
+  "কোনো ক্যাটাগরিকে তার নিজের বা নিজের কোনো সাব-ক্যাটাগরির নিচে রাখা যায় না।";
 
 type Move = {
   parent_category_id: string | null;

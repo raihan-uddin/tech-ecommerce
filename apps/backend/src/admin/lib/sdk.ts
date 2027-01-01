@@ -80,6 +80,11 @@ const KNOWN_BN: Record<string, string> = {
     "ফেরানো হয়নি: গ্রাহক এই অ্যাকাউন্ট থেকে অর্ডারটির রিটার্ন চেয়েছেন।",
   "Not moved: the guest customer record no longer exists.":
     "ফেরানো হয়নি: গেস্ট গ্রাহকের রেকর্ডটি আর নেই।",
+  // lib/category-write.ts, lib/brand-stale-write.ts
+  "Another save of the categories is still running. Try again in a moment.":
+    "ক্যাটাগরির আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  "Another save of this brand is still running. Try again in a moment.":
+    "এই ব্র্যান্ডের আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
   // The emailed link for an account without an email, and the guards on a customer's page (#2000).
   "Another account uses this email address.": "অন্য একটি অ্যাকাউন্টে এই ইমেইল ঠিকানা আছে।",
   "This account has an email. The customer can press “Forgot password?” on the login page of the shop.":
