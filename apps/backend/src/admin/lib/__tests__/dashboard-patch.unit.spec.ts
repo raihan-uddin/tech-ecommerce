@@ -236,7 +236,15 @@ describe("a save of a product's photos says which ones the person saw (issue 248
     expect(media).toContain("disabled: noMedia || isPending,");
     expect(media).toMatch(/if \(saving\.current\) return;\n\s*saving\.current = true;/);
     expect(media.match(/saving\.current = false;/g)).toHaveLength(2); // the upload and the save failed
-    expect(of("product-detail")).toContain("if (isPending || deleting.current) return;");
+    const detail = of("product-detail");
+    expect(detail).toContain(
+      "if (isPending || deleting.current || !Object.keys(selection).length) return;",
+    );
+    // Each product its own section; a photo ticked while a save runs stays ticked.
+    expect(detail).toMatch(/jsx\d*\(ProductMediaSection, \{ product \}, product\.id\)/);
+    expect(detail).toContain("filter(([id]) => !ids.includes(id))");
+    expect(detail).toMatch(/\)\.catch\(\(error\) => \{[^}]*id: "photos-refusal"/);
+    expect(detail).toContain('"aria-disabled": isPending || void 0,');
     for (const [page, toasts] of [
       ["product-media", 2],
       ["product-detail", 1],
@@ -249,7 +257,7 @@ describe("a save of a product's photos says which ones the person saw (issue 248
     const media = code.find((c) => c.f.startsWith("product-media-"))!.code;
     expect(media).toContain("const [photosSeen] = useState(product);");
     expect(media.match(/jsx\d*\(EditProductMediaForm,/g)).toHaveLength(1);
-    expect(media).toContain("return started ? /* @__PURE__ */ jsx3(EditProductMediaForm,");
+    expect(media).toMatch(/if \(started\) return [^\n]*jsx\d*\(EditProductMediaForm,/);
     expect(media).toMatch(/useProduct\(id, \{[\s\S]{0,300}?\}, \{\s*gcTime: 0 /);
   });
 });

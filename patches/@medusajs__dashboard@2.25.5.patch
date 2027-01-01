@@ -979,7 +979,7 @@ index 1b39b5ea0c2b7fa194f574f3d232de0f41f1b9dc..74d70e60258113511d0b8d6b33c2f42e
        }
        if (preview.order_change) {
 diff --git a/dist/product-detail-ILLGTU5L.mjs b/dist/product-detail-ILLGTU5L.mjs
-index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..39fa1d67912fd3a51e660983e0d1794ff0e20e1d 100644
+index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..758ec29bfbb436e9561d12d14f53bd49e82d4c16 100644
 --- a/dist/product-detail-ILLGTU5L.mjs
 +++ b/dist/product-detail-ILLGTU5L.mjs
 @@ -97,6 +97,7 @@ import {
@@ -1008,7 +1008,7 @@ index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..39fa1d67912fd3a51e660983e0d1794f
 +  const isPending = useProductSaving(product.id);
 +  const deleting = useRef(false);
 +  const handleDelete = () => {
-+    if (isPending || deleting.current) return;
++    if (isPending || deleting.current || !Object.keys(selection).length) return;
 +    deleting.current = true;
 +    return deleteSelected().finally(() => {
 +      deleting.current = false;
@@ -1018,7 +1018,7 @@ index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..39fa1d67912fd3a51e660983e0d1794f
      const ids = Object.keys(selection);
      const includingThumbnail = ids.some(
        (id) => media.find((m) => m.id === id)?.isThumbnail
-@@ -394,11 +405,15 @@ var ProductMediaSection = ({ product }) => {
+@@ -394,14 +405,19 @@ var ProductMediaSection = ({ product }) => {
      await mutateAsync(
        {
          images: mediaToKeep,
@@ -1028,23 +1028,41 @@ index cb45f9a249daf5bc618f834d5e6b213cb5e0ba0d..39fa1d67912fd3a51e660983e0d1794f
        },
        {
          onSuccess: () => {
-           setSelection({});
-+        },
-+        onError: (error) => {
-+          toast.error(error.message, { id: "photos-refusal" }); // technova patch (issue 2482): our notice takes its place
+-          setSelection({});
++          // technova patch (issue 2482): a photo ticked while the save ran stays ticked
++          setSelection((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !ids.includes(id))));
          }
        }
-     );
-@@ -486,6 +501,7 @@ var ProductMediaSection = ({ product }) => {
+-    );
++    ).catch((error) => {
++      // technova patch (issue 2482): said on another page too; our notice takes its place
++      toast.error(error.message, { id: "photos-refusal" });
++    });
+   };
+   return /* @__PURE__ */ jsxs3(Container3, { className: "divide-y p-0", children: [
+     /* @__PURE__ */ jsxs3("div", { className: "flex items-center justify-between px-6 py-4", children: [
+@@ -486,6 +502,10 @@ var ProductMediaSection = ({ product }) => {
          CommandBar.Command,
          {
            action: handleDelete,
-+          disabled: isPending, // technova patch (issue 2482)
++          // technova patch (issue 2482): the button keeps `disabled` to itself, so say it here too
++          disabled: isPending,
++          "aria-disabled": isPending || void 0,
++          className: isPending ? "cursor-not-allowed opacity-50" : void 0,
            label: t("actions.delete"),
            shortcut: "d"
          }
+@@ -1277,7 +1297,7 @@ var ProductDetail = () => {
+       sections: {
+         main: /* @__PURE__ */ jsxs8(Fragment, { children: [
+           /* @__PURE__ */ jsx10(LayoutComposer.Entry, { id: "ProductGeneralSection", children: /* @__PURE__ */ jsx10(ProductGeneralSection, { product }) }),
+-          /* @__PURE__ */ jsx10(LayoutComposer.Entry, { id: "ProductMediaSection", children: /* @__PURE__ */ jsx10(ProductMediaSection, { product }) }),
++          /* @__PURE__ */ jsx10(LayoutComposer.Entry, { id: "ProductMediaSection", children: /* @__PURE__ */ jsx10(ProductMediaSection, { product }, product.id) }), // technova patch (issue 2482): the key, each product has its own ticks and its own delete
+           /* @__PURE__ */ jsx10(LayoutComposer.Entry, { id: "ProductOptionSection", children: /* @__PURE__ */ jsx10(PermissionGuard, { permission: "product_option:read", children: /* @__PURE__ */ jsx10(ProductOptionSection, { product }) }) }),
+           /* @__PURE__ */ jsx10(LayoutComposer.Entry, { id: "ProductVariantSection", children: /* @__PURE__ */ jsx10(PermissionGuard, { permission: "product_variant:read", children: /* @__PURE__ */ jsx10(ProductVariantSection, { product }) }) }),
+           detailPageDefaultEntries(product)
 diff --git a/dist/product-media-ORB4UZEQ.mjs b/dist/product-media-ORB4UZEQ.mjs
-index 73838c4e3346d0f37eeb4a667b1e31625529a6b2..a98324a387329d1103d76a0936c17e3ceedf3208 100644
+index 73838c4e3346d0f37eeb4a667b1e31625529a6b2..4e0635db4ff22331f726c37e077ef84c8e7fa679 100644
 --- a/dist/product-media-ORB4UZEQ.mjs
 +++ b/dist/product-media-ORB4UZEQ.mjs
 @@ -24,6 +24,7 @@ import "./chunk-6GU6IDUA.mjs";
@@ -1144,21 +1162,35 @@ index 73838c4e3346d0f37eeb4a667b1e31625529a6b2..a98324a387329d1103d76a0936c17e3c
            children: [
              /* @__PURE__ */ jsx2(Trash, {}),
              /* @__PURE__ */ jsx2("span", { className: "sr-only", children: t("products.media.deleteImageLabel") })
-@@ -674,6 +688,13 @@ var getView = (searchParams) => {
+@@ -666,7 +680,7 @@ import { createContext } from "react";
+ var ProductMediaViewContext = createContext(null);
+ 
+ // src/routes/products/product-media/components/product-media-view/product-media-view.tsx
+-import { jsx as jsx3 } from "react/jsx-runtime";
++import { Fragment as Fragment2, jsx as jsx3, jsxs as jsxs4 } from "react/jsx-runtime";
+ var getView = (searchParams) => {
+   const view = searchParams.get("view");
+   if (view === "edit" /* EDIT */) {
+@@ -674,6 +688,18 @@ var getView = (searchParams) => {
    }
    return "gallery" /* GALLERY */;
  };
 +// technova patch (issue 2482): the form keeps what it starts with, so it waits for a save that still runs.
 +var EditWhenSaved = ({ product }) => {
 +  const isPending = useProductSaving(product.id);
++  const { t } = useTranslation3();
 +  const [started, setStarted] = useState(!isPending);
 +  if (!started && !isPending) setStarted(true);
-+  return started ? /* @__PURE__ */ jsx3(EditProductMediaForm, { product }) : null;
++  if (started) return /* @__PURE__ */ jsx3(EditProductMediaForm, { product });
++  return /* @__PURE__ */ jsxs4(Fragment2, { children: [
++    /* @__PURE__ */ jsx3(RouteFocusModal.Header, {}),
++    /* @__PURE__ */ jsx3(RouteFocusModal.Body, { className: "flex items-center justify-center", children: /* @__PURE__ */ jsx3("p", { role: "status", className: "txt-small text-ui-fg-subtle", children: t("labels.loading") }) })
++  ] });
 +};
  var ProductMediaView = ({ product }) => {
    const [searchParams, setSearchParams] = useSearchParams();
    const view = getView(searchParams);
-@@ -698,7 +719,7 @@ var renderView = (view, product) => {
+@@ -698,7 +724,7 @@ var renderView = (view, product) => {
      case "gallery" /* GALLERY */:
        return /* @__PURE__ */ jsx3(ProductMediaGallery, { product });
      case "edit" /* EDIT */:
@@ -1167,7 +1199,7 @@ index 73838c4e3346d0f37eeb4a667b1e31625529a6b2..a98324a387329d1103d76a0936c17e3c
    }
  };
  
-@@ -710,6 +731,8 @@ var ProductMedia = () => {
+@@ -710,6 +736,8 @@ var ProductMedia = () => {
    const { product, isLoading, isError, error } = useProduct(id, {
      // TODO: Remove exclusion once we avoid including unnecessary relations by default in the query config
      fields: "-type,-collection,-options,-tags,-variants,-sales_channels"
