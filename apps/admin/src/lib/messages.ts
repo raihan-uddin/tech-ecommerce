@@ -1648,6 +1648,9 @@ export const PROMOTIONS = {
     readAgain: "Read it again",
     stale:
       "Someone changed this campaign after you opened it. Nothing was saved. Load it again, then make your change.",
+    // Someone else changed it while this page's save was writing (issue 2429).
+    staleDuring: (off: boolean) =>
+      `Someone changed this campaign while your save ran, so the rest of your change was not saved. Part of it may be saved already${off ? ", and the campaign is switched off now" : ""}. Load it again, then make your change.`,
     loadAgain: "Load it again",
     savedCapCheck:
       "Saved, but the sold-out check could not run, so a sold-out product may be on sale at the deal price. The check runs again with the next order; check the flash deal on the Promotions page.",
