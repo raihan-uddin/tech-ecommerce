@@ -70,8 +70,9 @@ export type VariantStock = {
   /** Several stock items, or several units of one (also when not counted). */
   kit: boolean;
   /**
-   * Counting can be switched on here: not counted and no stock item linked. The API links the
-   * items it was counted with before (a kit's parts too), else makes a new one with no stock.
+   * Counting can be switched on here: not counted, and no kit linked. A linked stock item stays;
+   * without one the API links the items it was counted with before (a kit's parts too), else makes
+   * a new one with no stock.
    */
   canCountOn: boolean;
   levels: Record<string, LocationQty>;
@@ -128,7 +129,7 @@ export function variantStock(
       kind,
       itemId: kind === "item" ? (v.inventory_items![0]!.inventory_item_id ?? null) : null,
       kit: isKit(v),
-      canCountOn: kind === "untracked" && !(v.inventory_items ?? []).length,
+      canCountOn: kind === "untracked" && !isKit(v),
       levels,
       available: sellable(levels, locations),
       status: row?.status ?? "out",

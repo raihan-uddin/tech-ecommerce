@@ -191,6 +191,26 @@ test("two typed rows, a delivery in between: saving one never writes over the ot
   expect(await posted(levelPath)).toEqual({ stocked_quantity: 27, expected_quantity: 28 });
 });
 
+test("typing through the new number on hand: the save still carries the number that was seen", async ({
+  page,
+}) => {
+  await fakePost("/fake/stock", both);
+  await open(page, warehouse);
+  await tile(page).click();
+  const [a, b] = [row(page, "Agargaon showroom"), row(page, "Uttara showroom")];
+  await a.box.fill("1"); // it shows 8
+  await b.box.fill("3");
+  await fakePost("/fake/stock", levels(12, 4)); // 4 more arrive at Agargaon
+  await b.save();
+  await expect(b.saved).toBeVisible(); // every row was read again
+  await a.box.press("End");
+  await a.box.pressSequentially("20"); // 12, then 120
+  await expect(a.box).toHaveValue("120");
+  await a.save();
+  await expect(place(page, "Agargaon showroom")).toContainText("It is now 12.");
+  expect(await posted(levelPath)).toEqual({ stocked_quantity: 120, expected_quantity: 8 });
+});
+
 test("the connection comes back while typing: the save still carries the number that was seen", async ({
   page,
 }) => {
@@ -405,6 +425,47 @@ test("someone else counted there first: their number shows, the typed one waits"
   expect(await posted(levelPath)).toEqual({ stocked_quantity: 6, expected_quantity: 9 });
 });
 
+test("someone else started at another location: the typed first count stays, to save or clear", async ({
+  page,
+}) => {
+  await fakePost("/fake/stock", { levels: {} });
+  await open(page, warehouse);
+  await tile(page).click();
+  const first = async () => {
+    await panel(page).getByLabel("Start counting at").selectOption(agargaon);
+    await panel(page).getByLabel("Units on the shelf").fill("6");
+  };
+  const startedAtUttara = { levels: { [uttara]: { stocked: 4, reserved: 0 } } };
+  const startPath = `/admin/inventory-items/${item}/location-levels`;
+  await first();
+  await fakePost("/fake/stock", startedAtUttara);
+  // The failed first count reads the stock again.
+  await fakePost("/fake/answer", { method: "POST", path: startPath, status: 503, body: {} });
+  await panel(page).getByRole("button", { name: "Start counting" }).click();
+  await expect(place(page, "Uttara showroom")).toContainText("On hand: 4");
+  await expect(panel(page)).toContainText("Someone else started counting this product meanwhile.");
+  await expect(panel(page)).not.toContainText("Not counted at any location yet.");
+  await expect(panel(page).getByLabel("Units on the shelf")).toHaveValue("6");
+  await shot(page, "stock-started-elsewhere");
+  await panel(page).getByRole("button", { name: "Start counting" }).click();
+  await expect(row(page, "Agargaon showroom").box).toHaveValue("6");
+  await expect(panel(page).getByLabel("Units on the shelf")).toHaveCount(0);
+  await expect(place(page, "Uttara showroom")).toContainText("On hand: 4");
+
+  // The same once more, and cleared: nothing is left unsaved.
+  await fakePost("/fake/stock", { levels: {} });
+  await page.reload();
+  await tile(page).click();
+  await first();
+  await fakePost("/fake/stock", startedAtUttara);
+  await fakePost("/fake/answer", { method: "POST", path: startPath, status: 503, body: {} });
+  await panel(page).getByRole("button", { name: "Start counting" }).click();
+  await panel(page).getByRole("button", { name: "Clear" }).click();
+  await expect(panel(page).getByLabel("Units on the shelf")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(card(page)).not.toContainText("not saved yet");
+});
+
 test("never counted: switch on after confirming, then start counting", async ({ page }) => {
   await fakePost("/fake/stock", { manage_inventory: false, items: "never" });
   await open(page, manager);
@@ -414,6 +475,9 @@ test("never counted: switch on after confirming, then start counting", async ({ 
   const dialog = page.getByRole("dialog", { name: "Count the stock of this product?" });
   await expect(dialog).toContainText("From now on the shop counts the units of this product.");
   await expect(dialog).toContainText("Customers can buy only as many as there are");
+  await expect(dialog).toContainText(
+    "Pack its open orders first: orders placed while it was not counted cannot be packed afterwards, and their units are not held.",
+  );
   await shot(page, "stock-count-on-confirm");
   await dialog.getByRole("button", { name: "Go back" }).click();
   expect((await log()).filter((l) => l.includes("/variants/"))).toEqual([]);
@@ -464,6 +528,7 @@ test("switching on is refused: it says what to do, the note stays", async ({ pag
   await card(page).getByRole("button", { name: "Count stock" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Count stock" }).click();
   await expect(card(page)).toContainText("Counting could not be switched on");
+  await expect(card(page)).toContainText("Its stock is still not counted.");
   await expect(card(page)).toContainText("Stock is not counted");
 });
 
@@ -476,11 +541,35 @@ test("managed inventory off + kit: the note and the reason, no Count stock", asy
   await expect(card(page).getByRole("button", { name: "Count stock" })).toHaveCount(0);
 });
 
-test("managed inventory off with a stock item linked: no Count stock either", async ({ page }) => {
+test("managed inventory off with a stock item still linked: Count stock keeps it", async ({
+  page,
+}) => {
   await fakePost("/fake/stock", { manage_inventory: false });
   await open(page, manager);
   await expect(card(page)).toContainText("Stock is not counted: customers can order any number.");
-  await expect(card(page).getByRole("button", { name: "Count stock" })).toHaveCount(0);
+  await card(page).getByRole("button", { name: "Count stock" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Count stock" }).click();
+  await expect(tile(page)).toContainText("10 in 2 locations");
+});
+
+test("switched on, but the answer is lost: the stock is read again and shows it", async ({
+  page,
+}) => {
+  await fakePost("/fake/stock", { manage_inventory: false });
+  await open(page, manager);
+  // Written by the server, which then answers with an error.
+  await fakePost("/fake/stock", { manage_inventory: true });
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: `/admin/products/${id}/variants/${variant}`,
+    status: 500,
+    body: {},
+  });
+  await card(page).getByRole("button", { name: "Count stock" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Count stock" }).click();
+  await expect(tile(page)).toContainText("10 in 2 locations");
+  await expect(card(page).getByRole("status")).toContainText("Stock is counted now.");
+  await expect(card(page)).not.toContainText("could not be switched on");
 });
 
 test("managed inventory off without the product-edit right: the note, no switch", async ({

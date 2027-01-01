@@ -184,18 +184,22 @@ export const STOCK = {
     backorder
       ? "Backorder is on for it: customers can still order any number."
       : "Customers can buy only as many as there are at the locations the shop sells from.",
+    "Pack its open orders first: orders placed while it was not counted cannot be packed afterwards, and their units are not held.",
     "If it was counted before, its last numbers come back: check them. If not, the shop shows it as out of stock until you enter a number.",
   ],
   countOnDone: "Stock is counted now. Check the number per location.",
   countOnFailed: {
     title: "Counting could not be switched on",
-    body: "Nothing was changed. Try again, or switch on Manage inventory for this variant in the old admin.",
+    body: "Its stock is still not counted. Try again, or switch on Manage inventory for this variant in the old admin.",
   },
   countOnConfirm: "Count stock",
   cancel: "Go back",
   noLocation: "Not counted at any location yet.",
   startAt: "Start counting at",
   startDone: (units: number, place: string) => `Counting started at ${place} with ${units}.`,
+  startedElsewhere:
+    "Someone else started counting this product meanwhile. Your own first count is not saved yet: save it for its location, or clear it.",
+  clear: "Clear",
   startQuantity: "Units on the shelf",
   start: "Start counting",
   chooseLocation: "Choose a location",

@@ -141,7 +141,7 @@ describe("unread", () => {
 });
 
 describe("switching counting on", () => {
-  it("is offered only for a variant with no stock item linked", () => {
+  it("is offered with no stock item or one linked, not for a linked kit", () => {
     const one = { inventory_item_id: ITEM, required_quantity: 1 };
     const [none, single, kit] = variantStock(
       [
@@ -153,7 +153,7 @@ describe("switching counting on", () => {
       places,
     );
     expect(none).toMatchObject({ kind: "untracked", canCountOn: true, kit: false });
-    expect(single).toMatchObject({ kind: "untracked", canCountOn: false, kit: false });
+    expect(single).toMatchObject({ kind: "untracked", canCountOn: true, kit: false });
     expect(kit).toMatchObject({ kind: "untracked", canCountOn: false, kit: true });
   });
 });

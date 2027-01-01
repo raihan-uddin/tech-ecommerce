@@ -358,7 +358,7 @@ function NotCounted({
   view: VariantStock;
   several: boolean;
   canSwitch: boolean;
-  reread: () => Promise<unknown>;
+  reread: () => Promise<ProductStock | undefined>;
   onCounted: () => void;
 }) {
   const { product, send, reload } = useProduct();
@@ -367,8 +367,16 @@ function NotCounted({
   const mutation = useMutation({
     mutationFn: async () => {
       // In the screen's save queue: it changes the product, like every card's save.
-      await send(`/admin/products/${product.id}/variants/${view.id}`, { manage_inventory: true });
-      if (await reread()) onCounted();
+      let failure: unknown;
+      try {
+        await send(`/admin/products/${product.id}/variants/${view.id}`, { manage_inventory: true });
+      } catch (error) {
+        failure = error;
+      }
+      // Also after a failure: it may have been saved, with only the answer lost.
+      const now = await reread();
+      if (now?.views.some((v) => v.id === view.id && v.kind !== "untracked")) onCounted();
+      else if (failure) throw failure;
     },
   });
   const problem =
@@ -448,6 +456,8 @@ function VariantPanel({
 }) {
   const headingId = useId();
   const stocked = Object.keys(view.levels).length > 0;
+  // Typed here, then someone else started at a location: it stays until it is saved or cleared.
+  const typedFirst = !!view.itemId && isUnsaved(editing.draft(view.itemId, FIRST));
   return (
     <section aria-labelledby={several ? headingId : undefined} className="flex flex-col gap-4">
       {several ? (
@@ -477,10 +487,16 @@ function VariantPanel({
             <LocationRow key={place.id} view={view} place={place} editing={editing} />
           ))}
         </ul>
-      ) : view.kind === "item" ? (
-        <StartCounting itemId={view.itemId!} locations={locations} editing={editing} />
       ) : view.kind === "no_item" ? (
         <p className="text-body text-fg-primary">{T.noLocation}</p>
+      ) : null}
+      {view.kind === "item" && (!stocked || typedFirst) ? (
+        <StartCounting
+          itemId={view.itemId!}
+          locations={locations}
+          elsewhere={stocked}
+          editing={editing}
+        />
       ) : null}
     </section>
   );
@@ -563,8 +579,9 @@ function LevelForm({
           onChange={(e) => {
             const text = e.target.value;
             setInvalid(false);
-            // Back at the number on hand: nothing left to save.
-            const settled = text === String(stocked) && !saving && !editing.stale;
+            // Back at the number on hand, when that is the one that was seen: nothing left to save.
+            const settled =
+              text === String(stocked) && draft.seen === stocked && !saving && !editing.stale;
             editing.setDraft(
               itemId,
               place.id,
@@ -600,10 +617,13 @@ function LevelForm({
 function StartCounting({
   itemId,
   locations,
+  elsewhere,
   editing,
 }: {
   itemId: string;
   locations: StockLocation[];
+  /** Someone else started at a location while this was typed. */
+  elsewhere: boolean;
   editing: Editing;
 }) {
   const places = locations.filter((l) => l.editable);
@@ -638,7 +658,13 @@ function StartCounting({
 
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-3">
-      <p className="text-body text-fg-primary">{T.noLocation}</p>
+      {elsewhere ? (
+        <Alert variant="warning" live>
+          {T.startedElsewhere}
+        </Alert>
+      ) : (
+        <p className="text-body text-fg-primary">{T.noLocation}</p>
+      )}
       <Select
         label={T.startAt}
         placeholder={T.chooseLocation}
@@ -663,10 +689,15 @@ function StartCounting({
         }}
         error={errors.quantity ? T.quantityError : undefined}
       />
-      <div>
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={saving} disabled={editing.stale}>
           {T.start}
         </Button>
+        {elsewhere && !saving ? (
+          <Button variant="secondary" onClick={() => editing.setDraft(itemId, FIRST, undefined)}>
+            {T.clear}
+          </Button>
+        ) : null}
       </div>
       <SaveProblem problem={draft.problem} />
     </form>
