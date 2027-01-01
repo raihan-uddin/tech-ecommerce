@@ -278,6 +278,7 @@ import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import {
   imageUploadsOnly,
+  uploadSizeGuard,
   mediaLibraryDeletesOnly,
   privatePresignedOnly,
 } from "../lib/upload-types";
@@ -1211,6 +1212,8 @@ export default defineMiddlewares({
       middlewares: [
         adminWriteGuard,
         rbacGuard,
+        // Multipart bodies over the limit are refused before Medusa's multer reads them (#2337).
+        uploadSizeGuard,
         takeMarginReason,
         bindAuditActor,
         holdStockLock,

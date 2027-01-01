@@ -1,5 +1,11 @@
 import { originAllowed } from "../admin-write-guard";
-import { sniffImage, withExtension } from "../upload-types";
+import {
+  MAX_DOCUMENT_BYTES,
+  MAX_IMAGE_BYTES,
+  MAX_UPLOAD_REQUEST_BYTES,
+  MULTIPART_OVERHEAD_BYTES,
+} from "../upload-limits";
+import { imageUploadsOnly, sniffImage, uploadSizeGuard, withExtension } from "../upload-types";
 
 const bytes = (...parts: (string | number[])[]) =>
   Buffer.concat(
@@ -56,5 +62,106 @@ describe("originAllowed", () => {
     expect(originAllowed("https://media.example.com", cors)).toBe(false);
     expect(originAllowed("https://admin.example.com.evil.test", cors)).toBe(false);
     expect(originAllowed("null", cors)).toBe(false);
+  });
+});
+
+describe("upload size (issue 2337)", () => {
+  const PNG = Buffer.from("\x89PNG\r\n\x1a\n", "latin1");
+  type Answer = { status?: number; body?: { code?: string; max_bytes?: number; message?: string } };
+  const run = (
+    guard: typeof uploadSizeGuard,
+    req: { method?: string; url: string; headers?: Record<string, string>; files?: unknown },
+  ) => {
+    const answer: Answer = {};
+    const res = {
+      status(code: number) {
+        answer.status = code;
+        return this;
+      },
+      json(body: Answer["body"]) {
+        answer.body = body;
+        return this;
+      },
+    };
+    const headers = Object.fromEntries(
+      Object.entries(req.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]),
+    );
+    const request = {
+      method: req.method ?? "POST",
+      originalUrl: req.url,
+      url: req.url,
+      files: req.files,
+      get: (name: string) => headers[name.toLowerCase()],
+    };
+    let passed = false;
+    guard(request as never, res as never, () => {
+      passed = true;
+    });
+    return { passed, ...answer };
+  };
+  const multipart = (length: number | null) => ({
+    "content-type": "multipart/form-data; boundary=x",
+    ...(length === null ? {} : { "content-length": String(length) }),
+  });
+
+  it("refuses a body over its route's limit by its length, before it is read", () => {
+    const photos = MAX_UPLOAD_REQUEST_BYTES + MULTIPART_OVERHEAD_BYTES;
+    expect(run(uploadSizeGuard, { url: "/admin/uploads", headers: multipart(photos) }).passed).toBe(
+      true,
+    );
+    const big = run(uploadSizeGuard, { url: "/admin/uploads?x=1", headers: multipart(photos + 1) });
+    expect(big).toMatchObject({
+      passed: false,
+      status: 413,
+      body: { code: "file_too_large", max_bytes: MAX_UPLOAD_REQUEST_BYTES },
+    });
+    expect(big.body?.message).toMatch(/at most 5 MB per photo and 20 MB per upload.*ছবি/);
+
+    const csv = MAX_DOCUMENT_BYTES + MULTIPART_OVERHEAD_BYTES;
+    expect(
+      run(uploadSizeGuard, { url: "/admin/products/import", headers: multipart(csv) }).passed,
+    ).toBe(true);
+    const bigCsv = run(uploadSizeGuard, {
+      url: "/Admin/Products/Import/",
+      headers: multipart(csv + 1),
+    });
+    expect(bigCsv).toMatchObject({ status: 413, body: { max_bytes: MAX_DOCUMENT_BYTES } });
+    expect(bigCsv.body?.message).toMatch(/product CSV may have at most 10 MB/);
+  });
+
+  it("refuses a multipart body without a length; leaves other requests alone", () => {
+    for (const length of [null, "abc", "-1"]) {
+      const headers =
+        length === null ? multipart(null) : { ...multipart(null), "content-length": length };
+      expect(run(uploadSizeGuard, { url: "/admin/uploads", headers })).toMatchObject({
+        status: 411,
+      });
+    }
+    const huge = multipart(MAX_UPLOAD_REQUEST_BYTES * 10);
+    expect(run(uploadSizeGuard, { url: "/admin/media", headers: huge }).passed).toBe(true);
+    expect(
+      run(uploadSizeGuard, { method: "GET", url: "/admin/uploads", headers: huge }).passed,
+    ).toBe(true);
+    const json = { "content-type": "application/json", "content-length": "999999999" };
+    expect(run(uploadSizeGuard, { url: "/admin/uploads", headers: json }).passed).toBe(true);
+  });
+
+  it("refuses one photo over 5 MB after multer, also when the request is within its limit", () => {
+    const photo = (size: number) => ({
+      buffer: Buffer.concat([PNG, Buffer.alloc(size - PNG.length)]),
+      mimetype: "image/png",
+      originalname: "a.png",
+    });
+    const fits = run(imageUploadsOnly, { url: "/admin/uploads", files: [photo(MAX_IMAGE_BYTES)] });
+    expect(fits.passed).toBe(true);
+    const over = run(imageUploadsOnly, {
+      url: "/admin/uploads",
+      files: [photo(1000), photo(MAX_IMAGE_BYTES + 1)],
+    });
+    expect(over).toMatchObject({
+      passed: false,
+      status: 413,
+      body: { max_bytes: MAX_IMAGE_BYTES },
+    });
   });
 });

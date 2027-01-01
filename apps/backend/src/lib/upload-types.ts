@@ -1,4 +1,11 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import {
+  inMB,
+  MAX_DOCUMENT_BYTES,
+  MAX_IMAGE_BYTES,
+  MAX_UPLOAD_REQUEST_BYTES,
+  MULTIPART_OVERHEAD_BYTES,
+} from "./upload-limits";
 
 /**
  * Public uploads are images only (security review 12 Dec, H1, issue 371). Files uploaded
@@ -42,13 +49,72 @@ export function withExtension(filename: string, ext: string): string {
 
 type MulterFile = { buffer: Buffer; mimetype: string; originalname: string };
 
-/** After Medusa's multer on `POST /admin/uploads`: refuse non-images, fix type and name. */
+/**
+ * Too large (issue 2337). Medusa's admin shows the message as it is, so it has both languages;
+ * `code` and `max_bytes` are for the new admin and other clients.
+ */
+function tooLarge(res: MedusaResponse, maxBytes: number, en: string, bn: string) {
+  res
+    .status(413)
+    .json({
+      type: "invalid_data",
+      code: "file_too_large",
+      max_bytes: maxBytes,
+      message: `${en} / ${bn}`,
+    });
+}
+
+const PHOTO_TOO_LARGE = [
+  `The file is too large: at most ${inMB(MAX_IMAGE_BYTES)} per photo and ${inMB(MAX_UPLOAD_REQUEST_BYTES)} per upload. Save the photo with a lower quality or a smaller width and height, then try again.`,
+  `ফাইলটি বেশি বড়: প্রতিটি ছবি সর্বোচ্চ ${inMB(MAX_IMAGE_BYTES)}, একবারে সর্বোচ্চ ${inMB(MAX_UPLOAD_REQUEST_BYTES)}। ছবির কোয়ালিটি অথবা প্রস্থ ও উচ্চতা কমিয়ে সেভ করুন, তারপর আবার চেষ্টা করুন।`,
+] as const;
+
+const CSV_TOO_LARGE = [
+  `The file is too large: a product CSV may have at most ${inMB(MAX_DOCUMENT_BYTES)}. Split it into smaller files and import them one after the other.`,
+  `ফাইলটি বেশি বড়: প্রোডাক্ট CSV সর্বোচ্চ ${inMB(MAX_DOCUMENT_BYTES)} হতে পারে। ফাইলটি কয়েকটি ছোট ফাইলে ভাগ করে একটির পর একটি ইমপোর্ট করুন।`,
+] as const;
+
+/** Medusa's two multipart routes (memory multer, no limit of its own) and what they may take. */
+const MULTIPART_LIMITS: Record<string, { max: number; words: readonly [string, string] }> = {
+  "/admin/uploads": { max: MAX_UPLOAD_REQUEST_BYTES, words: PHOTO_TOO_LARGE },
+  "/admin/products/import": { max: MAX_DOCUMENT_BYTES, words: CSV_TOO_LARGE },
+};
+
+/**
+ * Before Medusa's multer reads a multipart body into memory (issue 2337): a body larger than its
+ * route allows is refused by its Content-Length, and one without a length is not read at all.
+ * Runs in the `/admin/*` chain, which Medusa places before the routes' own middlewares.
+ */
+export function uploadSizeGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const mime = (req.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  // Medusa's router ignores case and a trailing slash, so compare the same way.
+  const path = (req.originalUrl ?? req.url).split("?")[0]!.toLowerCase().replace(/\/+$/, "");
+  const limit = MULTIPART_LIMITS[path];
+  if (req.method !== "POST" || mime !== "multipart/form-data" || !limit) return next();
+  const length = req.get("content-length");
+  if (length === undefined || !/^\d{1,15}$/.test(length)) {
+    res.status(411).json({
+      type: "invalid_data",
+      message: "Send the file with its size (a Content-Length header).",
+    });
+    return;
+  }
+  if (Number(length) > limit.max + MULTIPART_OVERHEAD_BYTES) {
+    return tooLarge(res, limit.max, ...limit.words);
+  }
+  next();
+}
+
+/** After Medusa's multer on `POST /admin/uploads`: refuse non-images and photos over the limit, fix type and name. */
 export function imageUploadsOnly(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
   const files = ((req as { files?: unknown }).files ?? []) as MulterFile[];
+  if (files.some((f) => Buffer.isBuffer(f.buffer) && f.buffer.length > MAX_IMAGE_BYTES)) {
+    return tooLarge(res, MAX_IMAGE_BYTES, ...PHOTO_TOO_LARGE);
+  }
   for (const file of files) {
     const type = Buffer.isBuffer(file.buffer) ? sniffImage(file.buffer) : null;
     if (!type) {
