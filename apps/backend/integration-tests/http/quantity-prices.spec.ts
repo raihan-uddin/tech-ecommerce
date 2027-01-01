@@ -441,6 +441,33 @@ medusaIntegrationTestRunner({
           ]);
         });
 
+        it.each([
+          ["older", true],
+          ["newer", false],
+        ])("an extra list whose start has passed is merged too (%s)", async (_, startedFirst) => {
+          const other = await otherVariant();
+          const day = 86_400_000;
+          const from = (ms: number) => ({ starts_at: new Date(Date.now() + ms).toISOString() });
+          const started = () =>
+            bulkList([tier(variantId, 5, null, 2500), tier(other.id, 5, null, 2500)], from(-day));
+          const plain = () => bulkList([tier(variantId, 5, null, 2800)]);
+          const first = await (startedFirst ? started() : plain());
+          await (startedFirst ? plain() : started());
+          const later = await bulkList([tier(variantId, 5, null, 2400)], from(day));
+          const otherLevels = await levels(other.product_id);
+          expect((await cartWith(5)).items[0].unit_price).toBe(2500);
+
+          const { headers } = await staffUser(getContainer(), "manager");
+          const shown = await api.get(admin(), { headers });
+          expect(shown.data.quantity_prices.tiers[0]).toEqual({ min_quantity: 5, amount: 2500 });
+          expect((await post({ tiers: TIERS }, headers)).status).toBe(200);
+          // The card and the cart agree, and the other product costs what it did.
+          expect((await cartWith(5)).items[0].unit_price).toBe(2800);
+          expect(await levels(other.product_id)).toEqual(otherLevels);
+          // One that starts later sells differently: left alone.
+          expect(await lists()).toEqual([first, later].sort());
+        });
+
         it("a save waits for another save of the list, and reads the rows again then", async () => {
           const list = await bulkList([tier(variantId, 5, null, 2800)]);
           const { headers } = await staffUser(getContainer(), "manager");
