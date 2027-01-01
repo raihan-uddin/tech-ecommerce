@@ -19,6 +19,9 @@ describe("formatPrice", () => {
 
   it("keeps the sign before ৳", () => {
     expect(formatPrice(-500)).toBe("-৳500");
+    // Half a taka goes the same way with a sign as without, or lines that subtract don't add up.
+    expect(formatPrice(62.5)).toBe("৳63");
+    expect(formatPrice(-62.5)).toBe("-৳63");
   });
 
   it("never emits Bangla digits", () => {
