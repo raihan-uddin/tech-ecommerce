@@ -36,6 +36,9 @@ const RAW = "raw value in the Figma frames, no variable yet";
 // Figma's orange campaign gradient (198:242), the same for every client. White text on it is
 // below AA (2.8:1 and 3.6:1); Figma wins (owner, 4 Dec 2026): advisory in the contrast gate
 // only at exactly these values (RAW_WINS in contrast.ts).
+// Owner decision 1 Jan 2027 (issue 2400): muted text and the status colours pass AA on their
+// real backgrounds, with the smallest change from Figma's values; Figma is to be updated.
+const AA_2400 = `${FIX}; owner decision 1 Jan 2027, issue 2400`;
 const PROMO_ORANGE = `${RAW}; below AA with white text, exempt at Figma's value only`;
 
 export const COLOR_TOKENS: readonly ColorTokenDef[] = [
@@ -213,8 +216,9 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
   {
     name: "text-muted",
     tailwind: "fg-muted",
-    source: { figma: "text/muted" },
+    source: { light: { value: "#59697F" }, dark: { value: "#AEB1C6" } },
     use: "Captions, helper text, EMI line, placeholders",
+    note: `${AA_2400} (Figma #64748B / #94A3B8)`,
   },
   {
     name: "text-inverse",
@@ -253,14 +257,16 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
   {
     name: "status-success",
     tailwind: "status-success",
-    source: { figma: "status/success" },
+    source: { value: "#16873C" },
     use: 'Success fill: "New" badge, in-stock dot, Delivered badge, progress',
+    note: `${AA_2400} (Figma #16A34A)`,
   },
   {
     name: "status-success-text",
     tailwind: "status-success-text",
-    source: { figma: "status/success" },
+    source: { light: { value: "#167B36" }, dark: { value: "#16A74C" } },
     use: "In-stock and success text",
+    note: `${AA_2400} (Figma #16A34A)`,
   },
   {
     name: "status-success-soft",
@@ -318,8 +324,9 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
   {
     name: "status-danger-text",
     tailwind: "status-danger-text",
-    source: { figma: "status/danger" },
+    source: { light: { value: "#D12323" }, dark: { value: "#DC6666" } },
     use: "Out of stock and error text",
+    note: `${AA_2400} (Figma #DC2626)`,
   },
   {
     name: "status-danger-soft",

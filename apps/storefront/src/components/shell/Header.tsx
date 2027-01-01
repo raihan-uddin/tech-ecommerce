@@ -466,7 +466,8 @@ export function Header(p: HeaderProps) {
                     <IconUser size={26} />
                     <span className="flex flex-col max-xl:sr-only">
                       <span className="text-body font-semibold">{t("account")}</span>
-                      <span className="text-caption text-fg-muted">
+                      {/* Muted text on the dark bar: the inverse token passes AA (issue 2400). */}
+                      <span className="text-caption text-fg-inverse-muted">
                         <SignedIn yes={t("myAccount")} no={t("signIn")} />
                       </span>
                     </span>
@@ -477,6 +478,7 @@ export function Header(p: HeaderProps) {
                   label={t("cart")}
                   className={cx("flex items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
                   badgeClassName="top-px start-4.5 border-brand-primary-dark"
+                  itemsClassName="text-fg-inverse-muted"
                   // 36x34 box: the 26 px icon sits low and left, the count over its top right.
                   icon={
                     <span className="flex h-8.5 w-9 pt-1.5">
