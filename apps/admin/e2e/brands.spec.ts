@@ -108,6 +108,9 @@ test("add: the address follows the name, a taken name is said at the field", asy
   await expect(page.getByText(/Another brand already has this name/)).toHaveCount(0);
   await page.getByRole("button", { name: "Add brand" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Delta Optics" })).toBeVisible();
+  // No product yet: there is no page to open.
+  await expect(page.getByText("so its page is not on the shop")).toBeVisible();
+  await expect(page.getByRole("link", { name: "View on the shop" })).toHaveCount(0);
   expect(await sent("/admin/brands")).toEqual({
     name: "Delta Optics",
     handle: "delta-optics",
@@ -322,6 +325,31 @@ test("roles: a writer's publisher edits texts only, a viewer nothing", async ({ 
   await expect(page.getByText("Your role does not allow this")).toBeVisible();
 });
 
+test("another save still running: no Load again, the text stays and Save works", async ({
+  page,
+}) => {
+  await as(page, MANAGER);
+  await page.goto(`/catalogue/brands/${ACME}`);
+  const seo = card(page, "Search appearance (SEO)");
+  const title = seo.getByLabel("Search title (English)");
+  await title.fill("Typed");
+  await fetch(`${fake}/fake/answer`, {
+    method: "POST",
+    // The API's own answer when the brand's lock is taken: a 409 without a code.
+    body: JSON.stringify({
+      method: "POST",
+      path: `/admin/brands/${ACME}/content`,
+      status: 409,
+      body: { type: "conflict", message: "Another save of this brand is still running." },
+    }),
+  });
+  await save(page, "Search appearance (SEO)").click();
+  await expect(seo.getByText("Another save is still running.")).toBeVisible();
+  await expect(seo.getByRole("button", { name: "Load again" })).toHaveCount(0);
+  await expect(title).toHaveValue("Typed");
+  await save(page, "Search appearance (SEO)").click();
+  await expect(seo.getByText("Saved", { exact: true })).toBeVisible();
+});
 test("leaving with changes asks first; the server's silence loses nothing", async ({ page }) => {
   await as(page, MANAGER);
   await page.goto(`/catalogue/brands/${ACME}`);

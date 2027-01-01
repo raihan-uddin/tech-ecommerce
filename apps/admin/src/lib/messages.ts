@@ -818,7 +818,7 @@ export const PRODUCTS = {
 export const BRANDS = {
   title: "Brands",
   intro: "Shown on product pages, in the brand filter and on each brand's own page.",
-  summary: (count: string) => `${count} brands`,
+  summary: (count: string) => (count === "1" ? "1 brand" : `${count} brands`),
   add: "Add brand",
   back: "Back to brands",
   products: "Products",
@@ -864,6 +864,7 @@ export const BRANDS = {
     body: "Nothing was saved. Load again shows their change, but everything typed on this page and not saved yet is then lost: copy it first if you need it.",
     action: "Load again",
   },
+  busy: { title: "Another save is still running.", body: "Try again in a moment." },
   fixFirst: "Fix the fields marked in red, then save.",
   details: {
     title: "Brand",
@@ -873,10 +874,10 @@ export const BRANDS = {
     handle: "Web address",
     handleHelp: (handle: string) => `The brand's page: /brand/${handle || "…"}`,
     handleChanged: (from: string, to: string) =>
-      `When you save, /brand/${from} leads to /brand/${to}, and so do its filter pages such as /category/${from}. This works within a minute; old links and Google results then keep working.`,
+      `When you save, /brand/${from} leads to /brand/${to}, and so do its filter pages (a category's address followed by /${from}). This works within a minute; old links and Google results then keep working.`,
     logo: "Logo",
     logoHelp:
-      "JPEG, PNG, WebP, AVIF or GIF, at most 5 MB. A wide logo on a white or clear background looks best.",
+      "JPEG, PNG, WebP, AVIF or GIF, at most 5 MB. A wide logo on a white or transparent background looks best.",
     logoAlt: "Brand logo",
     upload: "Upload a logo",
     replace: "Replace the logo",
@@ -912,7 +913,7 @@ export const BRANDS = {
   },
   text: {
     help: (handle: string) =>
-      `What shoppers and Google read on /brand/${handle}. Plain text only. Apart from the intro, a language you leave empty shows nothing in that language. Write only what you can back up: no “best price” or warranty promises the brand does not give.`,
+      `What shoppers and Google read on /brand/${handle}. Plain text only. A language you leave empty shows nothing in that language, except in the intro, the series and the search texts (SEO): each of those says what is shown instead. Write only what you can back up: no “best price” or warranty promises the brand does not give.`,
     english: "English",
     bangla: "বাংলা",
     in: (label: string, language: string) => `${label} (${language})`,
@@ -960,7 +961,7 @@ export const BRANDS = {
   },
   best: {
     title: "Recommended products",
-    help: "The page shows this brand's best-sellers of the last 30 days. When too few were sold it shows these products instead, in this order (to move one, remove it and add it again). Empty: nothing is shown then.",
+    help: "The page shows this brand's best-sellers of the last 30 days. When too few were sold it shows these products instead, in this order (to move one, remove it and add it again). At most five are shown, and only those in stock. Empty: nothing is shown then.",
     label: "Find a product of this brand",
     placeholder: "Type a product's name",
     noMatch: "No product of this brand that is on sale matches.",
@@ -990,7 +991,11 @@ export const BRANDS = {
   productsCard: {
     title: "Products",
     count: (n: number) =>
-      n === 0 ? "No product has this brand." : n === 1 ? "1 product" : `${n} products`,
+      n === 0
+        ? "No product has this brand yet, so its page is not on the shop."
+        : n === 1
+          ? "1 product"
+          : `${n} products`,
     see: "See its products",
     help: "A product gets its brand on its own page, in the card Brand.",
   },

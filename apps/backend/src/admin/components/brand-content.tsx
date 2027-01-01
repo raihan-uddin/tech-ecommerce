@@ -75,8 +75,8 @@ export function BrandContentDrawer({
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-6 overflow-y-auto">
           <Help
-            en={`What shoppers and Google read on /brand/${brand.handle}. Plain text only. Apart from the intro, a language you leave empty shows nothing in that language. Write only what you can back up: no "best price" or warranty promises the brand does not give.`}
-            bn={`/brand/${brand.handle} পেজে ক্রেতা ও Google যা পড়ে। শুধু সাধারণ লেখা। ভূমিকা ছাড়া অন্য লেখায় যে ভাষা ফাঁকা রাখবেন, সেই ভাষায় কিছু দেখাবে না। যা প্রমাণ করা যায় শুধু তা-ই লিখুন: "সেরা দাম" বা ব্র্যান্ড দেয় না এমন ওয়ারেন্টির কথা লিখবেন না।`}
+            en={`What shoppers and Google read on /brand/${brand.handle}. Plain text only. A language you leave empty shows nothing in that language, except in the intro, the series and the search texts (SEO): each of those says what is shown instead. Write only what you can back up: no "best price" or warranty promises the brand does not give.`}
+            bn={`/brand/${brand.handle} পেজে ক্রেতা ও Google যা পড়ে। শুধু সাধারণ লেখা। যে ভাষা ফাঁকা রাখবেন, সেই ভাষায় কিছু দেখাবে না। শুধু ভূমিকা, সিরিজ ও সার্চের লেখা (SEO) আলাদা: সেখানে ফাঁকা রাখলে কী দেখাবে, তা ওই অংশেই লেখা আছে। যা প্রমাণ করা যায় শুধু তা-ই লিখুন: "সেরা দাম" বা ব্র্যান্ড দেয় না এমন ওয়ারেন্টির কথা লিখবেন না।`}
           />
 
           <div className="flex flex-col gap-y-3">

@@ -145,7 +145,9 @@ function Editor({
       },
     );
 
-  const shop = brand.is_active ? livePageHref(storeHost, "brand") : null;
+  // A hidden brand, or one without products, has no page on the shop.
+  const shop =
+    brand.is_active && brand.product_count !== 0 ? livePageHref(storeHost, "brand") : null;
   const text = { brand, onSave: rights.text ? saveText : undefined, onReload };
   return (
     <>
