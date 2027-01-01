@@ -43,9 +43,10 @@ import { ReviewCard } from "./review-card.tsx";
 import {
   REVIEWS_KEY,
   keepPlace,
-  once,
+  pressProps,
   useHeld,
   useModeration,
+  type Moderation,
   useSettling,
 } from "./use-moderation.ts";
 
@@ -159,7 +160,7 @@ export function ReviewsScreen({ rights, storeHost }: { rights: ReviewRights; sto
     },
   });
   const settling = useSettling(list.data?.reviews ?? list.data?.questions ?? []);
-  const busy = moderation.busy || bulk.isPending || settling;
+  const busy = moderation.busy || bulk.isPending;
 
   const settings = rights.settings ? oldAdminPage(storeHost, "/settings/theme") : null;
   const kind = kindOf(params);
@@ -179,7 +180,7 @@ export function ReviewsScreen({ rights, storeHost }: { rights: ReviewRights; sto
         params={params}
         searching={!!q}
         rights={rights}
-        moderation={{ ...moderation, busy }}
+        moderation={{ ...moderation, busy, settling }}
         ticks={{
           chosen,
           set: setTicked,
@@ -221,10 +222,9 @@ export function ReviewsScreen({ rights, storeHost }: { rights: ReviewRights; sto
             {pendingRows.length ? (
               <button
                 type="button"
-                className={pillClass("primary")}
+                {...pressProps(settling, "primary", () => bulk.mutate(chosen))}
                 disabled={busy || !chosen.length}
                 title={chosen.length ? undefined : T.bulk.hint}
-                onClick={once(() => bulk.mutate(chosen))}
               >
                 {chosen.length ? T.bulk.approveN(chosen.length) : T.bulk.approve}
               </button>
@@ -276,7 +276,7 @@ export function ReviewsScreen({ rights, storeHost }: { rights: ReviewRights; sto
                     ref={region}
                     role="region"
                     aria-label={T.list[kind]}
-                    aria-busy={list.isFetching || moderation.busy || bulk.isPending}
+                    aria-busy={list.isFetching || busy}
                     tabIndex={-1}
                     className="flex flex-col gap-4 focus-visible:outline-none"
                     onClick={onLinkClick}
@@ -310,7 +310,7 @@ function Rows({
   params: ListParams;
   searching: boolean;
   rights: ReviewRights;
-  moderation: ReturnType<typeof useModeration>;
+  moderation: Moderation;
   ticks: { chosen: { id: string }[]; ticked: Ticked; set: (next: Ticked) => void };
   onClear: () => void;
   onPage: (page: number) => void;

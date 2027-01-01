@@ -356,6 +356,67 @@ test("a second click or Enter right after an approval does not approve the next 
   expect(await approved()).toBe(2);
 });
 
+test("a second click after a refusal does not approve the text that came instead", async ({
+  page,
+}) => {
+  await as(page, ALL);
+  await page.goto("/reviews");
+  const approve = page.getByRole("button", { name: "Approve: Nusrat J." });
+  await expect(approve).toBeEnabled();
+  const box = (await approve.boundingBox())!;
+  const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  await meanwhile({ change: { id: REVIEW(2), text: "New words." } });
+  await page.mouse.click(...at);
+  await expect(review(page, "New words.")).toBeVisible();
+  await page.waitForTimeout(150);
+  expect(await approve.boundingBox()).toEqual(box);
+  await page.mouse.click(...at);
+  await expect(approve).toBeEnabled();
+  expect((await state()).writes).toEqual([]);
+  // Read, and decided: a new click is one.
+  await page.mouse.click(...at);
+  await expect(approve).toHaveCount(0);
+  expect((await state()).writes).toEqual([{ id: REVIEW(2), status: "approved" }]);
+});
+
+test("while the cards settle, Tab still reaches each button and Enter does nothing", async ({
+  page,
+}) => {
+  await as(page, ALL);
+  await page.goto("/reviews");
+  const next = page.getByRole("button", { name: "Approve: Nusrat J." });
+  await expect(next).toBeEnabled();
+  await page.getByRole("button", { name: "Approve: Tanvir A." }).focus();
+  // The page's clock stands still from here: the wait does not end by itself.
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(10);
+      return page.getByTestId("review").count();
+    })
+    .toBe(2);
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  const reached: string[] = [];
+  for (let i = 0; i < 16; i++) {
+    await page.keyboard.press("Tab");
+    reached.push(
+      await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? ""),
+    );
+  }
+  for (const name of ["Approve", "Hide", "Delete", "Block customer"]) {
+    expect(reached).toContain(`${name}: Nusrat J.`);
+  }
+  await next.focus();
+  await page.keyboard.press("Enter");
+  expect((await state()).writes).toHaveLength(1);
+  await page.clock.runFor(1000);
+  await expect(next).toBeEnabled();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await state()).writes.length).toBe(2);
+});
+
 test("Back after changing tabs asks before typed text is lost", async ({ page }) => {
   await as(page, ALL);
   await page.goto("/");

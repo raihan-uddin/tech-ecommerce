@@ -4,6 +4,7 @@ import { Checkbox, Select } from "@technova/ui";
 import { useEffect, useRef, useState } from "react";
 import { timeAgo } from "../../lib/home.ts";
 import { REVIEWS as T } from "../../lib/messages.ts";
+import { oneClick } from "../../lib/one-click.ts";
 import {
   STAFF_TEXT_MAX,
   answerAs,
@@ -30,7 +31,7 @@ import {
   nameOf,
   useDropAsk,
 } from "./parts.tsx";
-import { once, type Moderation } from "./use-moderation.ts";
+import { pressProps, type Moderation } from "./use-moderation.ts";
 
 /**
  * One question (A11) and its answer. Off the page, the answer box is open; on it, "Edit answer"
@@ -54,7 +55,7 @@ export function QuestionCard({
 }) {
   // What was typed or chosen, and the question's version then; null = nothing yet.
   const [draft, setDraft] = useState<{ form: AnswerForm; base: string } | null>(null);
-  const { run, busy, problem } = moderation;
+  const { run, busy, settling, problem } = moderation;
   const published = question.status === "published";
   const form = draft?.form ?? answerForm(question);
   const dirty = draft !== null && isDirty(answerForm(question), draft.form);
@@ -85,10 +86,7 @@ export function QuestionCard({
       {question.status === "pending" || published ? (
         <button
           type="button"
-          className={pillClass("secondary")}
-          aria-label={named(T.actions.hide)}
-          disabled={busy}
-          onClick={once(() =>
+          {...pressProps(settling, "secondary", () =>
             closing(() =>
               run({
                 id: question.id,
@@ -98,6 +96,8 @@ export function QuestionCard({
               }),
             ),
           )}
+          aria-label={named(T.actions.hide)}
+          disabled={busy}
         >
           {T.actions.hide}
         </button>
@@ -144,7 +144,7 @@ export function QuestionCard({
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!change || stale || busy) return;
+            if (!change || stale || busy || settling) return;
             run({
               id: question.id,
               write: questionWrite(question, change),
@@ -192,6 +192,7 @@ export function QuestionCard({
           ) : null}
           {stale ? (
             <StaleNotice
+              settling={settling}
               gone={gone}
               // Their FAQ choice stays: only the text and the name are this person's.
               onKeep={() =>
@@ -206,7 +207,7 @@ export function QuestionCard({
             <div className="flex flex-wrap gap-2">
               <button
                 type="submit"
-                className={pillClass("primary")}
+                {...pressProps(settling, "primary")}
                 aria-label={published ? undefined : named(T.actions.publish)}
                 disabled={busy || !change}
               >
@@ -216,7 +217,7 @@ export function QuestionCard({
                 <button
                   type="button"
                   className={pillClass("ghost")}
-                  onClick={once(() => closing(cancel))}
+                  onClick={oneClick(() => closing(cancel))}
                 >
                   {T.form.cancel}
                 </button>

@@ -2,10 +2,12 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@technova/ui";
-import { useEffect, useState, type MouseEvent, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { REVIEWS as T } from "../../lib/messages.ts";
+import { oneClick } from "../../lib/one-click.ts";
 import { readAgain } from "../../lib/read-again.ts";
+import { pillClass } from "../ui/index.ts";
 import {
   reviewError,
   withHeld,
@@ -62,7 +64,10 @@ export function useModeration(list: RefObject<HTMLElement | null>) {
   });
   return { run: act.mutate, busy: act.isPending, problem };
 }
-export type Moderation = ReturnType<typeof useModeration>;
+export type Moderation = ReturnType<typeof useModeration> & {
+  /** The cards have just changed (`useSettling`). */
+  settling: boolean;
+};
 
 /** The card with the pressed button has left the list: the keyboard goes on from the list. */
 export function keepPlace(list: RefObject<HTMLElement | null>) {
@@ -75,11 +80,11 @@ export function keepPlace(list: RefObject<HTMLElement | null>) {
 const SETTLE_MS = 500;
 
 /**
- * True while the cards have just changed: the next one is then where the last was, and a second
- * click or Enter meant for that one must not act on it unread.
+ * True while the cards, or what is on them, have just changed: a second click or Enter meant for
+ * what was there before must not act on it unread.
  */
-export function useSettling(rows: readonly { id: string }[]): boolean {
-  const now = rows.map((r) => r.id).join();
+export function useSettling(rows: readonly { id: string; updated_at: string }[]): boolean {
+  const now = rows.map((r) => `${r.id} ${r.updated_at}`).join();
   const [settled, setSettled] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setSettled(now), SETTLE_MS);
@@ -88,10 +93,27 @@ export function useSettling(rows: readonly { id: string }[]): boolean {
   return now !== settled;
 }
 
-/** A button that acts at once: the second click of a double-click is not a new one. */
-export const once = (run: () => void) => (e: MouseEvent) => {
-  if (e.detail <= 1) run();
-};
+const WAITS = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+
+/**
+ * A button that acts at once. While the cards settle it ignores the press, and is not `disabled`:
+ * Tab would skip it. Nor does the second click of a double-click act.
+ */
+export const pressProps = (
+  settling: boolean,
+  variant: Parameters<typeof pillClass>[0],
+  run?: () => void,
+) => ({
+  className: pillClass(variant, WAITS),
+  "aria-disabled": settling || undefined,
+  ...(run
+    ? {
+        onClick: oneClick(() => {
+          if (!settling) run();
+        }),
+      }
+    : {}),
+});
 
 /** The rows to draw (`withHeld`), and how a card tells that it has unsaved text. */
 export function useHeld<Row extends { id: string }>(rows: readonly Row[]) {

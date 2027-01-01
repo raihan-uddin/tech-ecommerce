@@ -27,6 +27,7 @@ import { usePermissions } from "../../lib/permissions";
 import {
   CHANGED_TEXT,
   isReviewChanged,
+  pressProps,
   stillTicked,
   useHeld,
   useSettling,
@@ -181,10 +182,12 @@ function Row(props: {
   /** Something besides the text waits to be saved with it: "Save text" is offered. */
   dirty?: boolean;
   saving: boolean;
+  /** The rows have just changed (`useSettling`). */
+  settling: boolean;
 }) {
   const { lang, t } = useLang();
   const prompt = usePrompt();
-  const { row, accept } = props;
+  const { row, accept, settling } = props;
   const field = accept.needsText ? "answer" : "reply";
   const confirm = async (title: Pair, description: Pair, confirmText: Pair, run: () => void) => {
     const ok = await prompt({
@@ -324,9 +327,9 @@ function Row(props: {
               <Button
                 size="small"
                 disabled={props.saving || (accept.needsText && !text)}
-                onClick={() =>
-                  save({ status: accept.status, ...(changed ? { [field]: text || null } : {}) })
-                }
+                {...pressProps(settling, () =>
+                  save({ status: accept.status, ...(changed ? { [field]: text || null } : {}) }),
+                )}
               >
                 {t(row.status === "hidden" ? { en: "Show again", bn: "আবার দেখান" } : accept.label)}
               </Button>
@@ -336,7 +339,7 @@ function Row(props: {
                 size="small"
                 variant="secondary"
                 disabled={props.saving || (!changed && !props.dirty) || (accept.needsText && !text)}
-                onClick={() => save({ [field]: text || null })}
+                {...pressProps(settling, () => save({ [field]: text || null }))}
               >
                 {t({ en: "Save text", bn: "লেখা সেভ করুন" })}
               </Button>
@@ -346,7 +349,7 @@ function Row(props: {
                 size="small"
                 variant="secondary"
                 disabled={props.saving}
-                onClick={() => close("hidden")}
+                {...pressProps(settling, () => close("hidden"))}
               >
                 {t({ en: "Hide", bn: "লুকান" })}
               </Button>
@@ -356,7 +359,7 @@ function Row(props: {
                 size="small"
                 variant="danger"
                 disabled={props.saving}
-                onClick={() => close("rejected")}
+                {...pressProps(settling, () => close("rejected"))}
               >
                 {t({ en: "Reject", bn: "বাতিল করুন" })}
               </Button>
@@ -366,17 +369,19 @@ function Row(props: {
                 size="small"
                 variant="danger"
                 disabled={props.saving}
-                onClick={() =>
-                  confirm(
-                    { en: "Delete this for good?", bn: "এটি স্থায়ীভাবে মুছে ফেলবেন?" },
-                    {
-                      en: "It leaves the shop and this list, and cannot be brought back. To take it off the page and keep it, use Hide.",
-                      bn: "এটি শপ ও এই তালিকা থেকে চলে যাবে, আর ফেরানো যাবে না। পেজ থেকে সরিয়ে রেখে দিতে চাইলে “লুকান” ব্যবহার করুন।",
-                    },
-                    { en: "Delete", bn: "মুছে ফেলুন" },
-                    () => props.remove!(answer(true)),
-                  )
-                }
+                {...pressProps(
+                  settling,
+                  () =>
+                    void confirm(
+                      { en: "Delete this for good?", bn: "এটি স্থায়ীভাবে মুছে ফেলবেন?" },
+                      {
+                        en: "It leaves the shop and this list, and cannot be brought back. To take it off the page and keep it, use Hide.",
+                        bn: "এটি শপ ও এই তালিকা থেকে চলে যাবে, আর ফেরানো যাবে না। পেজ থেকে সরিয়ে রেখে দিতে চাইলে “লুকান” ব্যবহার করুন।",
+                      },
+                      { en: "Delete", bn: "মুছে ফেলুন" },
+                      () => props.remove!(answer(true)),
+                    ),
+                )}
               >
                 {t({ en: "Delete", bn: "মুছে ফেলুন" })}
               </Button>
@@ -386,17 +391,19 @@ function Row(props: {
                 size="small"
                 variant="transparent"
                 disabled={props.saving}
-                onClick={() =>
-                  confirm(
-                    { en: "Block this customer?", bn: "এই গ্রাহককে ব্লক করবেন?" },
-                    {
-                      en: "They can no longer write reviews or ask questions. What they already sent stays here. You can unblock them under Blocked customers.",
-                      bn: "তিনি আর রিভিউ লিখতে বা প্রশ্ন করতে পারবেন না। আগে যা পাঠিয়েছেন তা এখানে থাকবে। “ব্লক করা গ্রাহক” থেকে ব্লক তুলে নেওয়া যায়।",
-                    },
-                    { en: "Block", bn: "ব্লক করুন" },
-                    props.block!,
-                  )
-                }
+                {...pressProps(
+                  settling,
+                  () =>
+                    void confirm(
+                      { en: "Block this customer?", bn: "এই গ্রাহককে ব্লক করবেন?" },
+                      {
+                        en: "They can no longer write reviews or ask questions. What they already sent stays here. You can unblock them under Blocked customers.",
+                        bn: "তিনি আর রিভিউ লিখতে বা প্রশ্ন করতে পারবেন না। আগে যা পাঠিয়েছেন তা এখানে থাকবে। “ব্লক করা গ্রাহক” থেকে ব্লক তুলে নেওয়া যায়।",
+                      },
+                      { en: "Block", bn: "ব্লক করুন" },
+                      props.block!,
+                    ),
+                )}
               >
                 {t({ en: "Block customer", bn: "গ্রাহককে ব্লক করুন" })}
               </Button>
@@ -408,7 +415,7 @@ function Row(props: {
   );
 }
 
-function useList<T extends { id: string }>(kind: "reviews" | "questions") {
+function useList<T extends { id: string; updated_at: string }>(kind: "reviews" | "questions") {
   const { t } = useLang();
   const { can } = usePermissions();
   const qc = useQueryClient();
@@ -478,7 +485,8 @@ function useList<T extends { id: string }>(kind: "reviews" | "questions") {
     ...held,
     answerNames: q.data?.answer_names,
     update,
-    saving: update.isPending || remove.isPending || block.isPending || settling,
+    saving: update.isPending || remove.isPending || block.isPending,
+    settling,
     // The server decides (route table); these only hide what a role cannot do.
     remove: can("content.publish") ? remove.mutate : undefined,
     block: can("customers.view") ? (id: string) => block.mutate(id) : undefined,
@@ -586,7 +594,11 @@ function ReviewList() {
               bn: "এই পেজের রিভিউগুলো নির্বাচন করুন (সর্বোচ্চ 10টি)",
             })}
           </Label>
-          <Button size="small" disabled={busy || !count} onClick={() => approve.mutate(selected)}>
+          <Button
+            size="small"
+            disabled={busy || !count}
+            {...pressProps(list.settling, () => approve.mutate(selected))}
+          >
             {t({
               en: `Approve selected (${count})`,
               bn: `নির্বাচিতগুলো অনুমোদন করুন (${count})`,
@@ -618,6 +630,7 @@ function ReviewList() {
                 needsText: false,
               }}
               saving={busy}
+              settling={list.settling}
               save={(save) => list.update.mutate({ id: r.id, ...save })}
               remove={list.remove && ((save) => list.remove!({ id: r.id, ...save }))}
               block={list.block && (() => list.block!(r.id))}
@@ -656,6 +669,8 @@ function QuestionRow(props: {
   hold: (typed: boolean) => void;
   names?: AnswerNames;
   saving: boolean;
+  /** The rows have just changed (`useSettling`). */
+  settling: boolean;
   save: (save: Save) => void;
   remove?: (save: Omit<Save, "body">) => void;
   block?: () => void;
@@ -685,6 +700,7 @@ function QuestionRow(props: {
         needsText: true,
       }}
       saving={props.saving}
+      settling={props.settling}
       // The name goes with the answer it is given for.
       save={(save) =>
         props.save(
@@ -771,7 +787,10 @@ function QuestionRow(props: {
               id={`faq-${r.id}`}
               checked={r.show_in_faq}
               disabled={props.saving || !published}
-              onCheckedChange={(v) => save({ show_in_faq: v })}
+              aria-disabled={props.settling || undefined}
+              onCheckedChange={(v) => {
+                if (!props.settling) save({ show_in_faq: v });
+              }}
             />
             <Label htmlFor={`faq-${r.id}`} size="small">
               {t({ en: "Show in product FAQ", bn: "পণ্যের FAQ-তে দেখান" })}
@@ -802,6 +821,7 @@ function QuestionList() {
               hold={(typed) => list.hold(r.id, typed ? r : null)}
               names={list.answerNames}
               saving={list.saving}
+              settling={list.settling}
               save={(save) => list.update.mutate({ id: r.id, ...save })}
               remove={list.remove && ((save) => list.remove!({ id: r.id, ...save }))}
               block={list.block && (() => list.block!(r.id))}

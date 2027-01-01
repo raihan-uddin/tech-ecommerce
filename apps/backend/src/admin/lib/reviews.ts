@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { REVIEW_CHANGED_MESSAGE } from "../../modules/reviews/version";
 import type { Text } from "./i18n";
+import { oneClick } from "./one-click";
 import { apiGet, errorMessage, isConflict } from "./sdk";
 
 // Questions waiting for an answer (issue 327): the number on the Reviews & questions menu link
@@ -49,11 +50,11 @@ export const stillTicked = (
 const SETTLE_MS = 500;
 
 /**
- * True while the rows have just changed: the next one is then where the last was, and a second
- * click or Enter meant for that one must not act on it unread.
+ * True while the rows, or what is in them, have just changed: a second click or Enter meant for
+ * what was there before must not act on it unread.
  */
-export function useSettling(rows: readonly { id: string }[]): boolean {
-  const now = rows.map((r) => r.id).join();
+export function useSettling(rows: readonly { id: string; updated_at: string }[]): boolean {
+  const now = rows.map((r) => `${r.id} ${r.updated_at}`).join();
   const [settled, setSettled] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setSettled(now), SETTLE_MS);
@@ -61,6 +62,18 @@ export function useSettling(rows: readonly { id: string }[]): boolean {
   }, [now]);
   return now !== settled;
 }
+
+/**
+ * A button that acts at once. While the rows settle it ignores the press, and is not `disabled`:
+ * Tab would skip it. Nor does the second click of a double-click act (`oneClick`).
+ */
+export const pressProps = (settling: boolean, run: () => void) => ({
+  className: "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+  "aria-disabled": settling || undefined,
+  onClick: oneClick(() => {
+    if (!settling) run();
+  }),
+});
 
 type Held<Row> = { row: Row; before: readonly string[] };
 

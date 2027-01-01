@@ -285,6 +285,24 @@ test("the next review waits a moment after one is approved, and typed text is no
   await expect(approve).toBeEnabled();
   expect(await statuses("approved")).toBe(1);
 
+  // Refused, because a colleague changed it: a second click does not approve what came instead.
+  const changed = (await seeded(owner)).find((r) => r.status === "rejected")!;
+  const own = rows.filter({ hasText: changed.text });
+  const again = own.getByRole("button", { name: "Approve", exact: true });
+  await again.scrollIntoViewIfNeeded();
+  const spot = (await again.boundingBox())!;
+  const there = [spot.x + spot.width / 2, spot.y + spot.height / 2] as const;
+  await ok(await owner.post(`/admin/reviews/${changed.id}`, { data: { reply: "A reply." } }));
+  await page.mouse.click(...there);
+  await expect(own.getByRole("textbox")).toHaveValue("A reply.");
+  await page.waitForTimeout(150);
+  await page.mouse.click(...there);
+  // It waits, and can still be reached by the keyboard.
+  await again.focus();
+  await expect(again).toBeFocused();
+  await expect(again).toBeEnabled();
+  expect(await statuses("approved")).toBe(1);
+
   // Hide and Reject ask when something was typed.
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Approved" }).click();

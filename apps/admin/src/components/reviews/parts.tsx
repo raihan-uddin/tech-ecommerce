@@ -12,8 +12,7 @@ import {
   type Kind,
   type ReviewRights,
 } from "../../lib/reviews.ts";
-import { pillClass } from "../ui/index.ts";
-import type { Moderation } from "./use-moderation.ts";
+import { pressProps, type Moderation } from "./use-moderation.ts";
 
 /** What a review card and a question card share (A11 145:1163). */
 
@@ -82,10 +81,12 @@ export function Alert({ children }: { children: ReactNode }) {
 /** Text typed for a row somebody else changed meanwhile: nothing is saved over their change unseen. */
 export function StaleNotice({
   gone,
+  settling,
   onKeep,
   onDrop,
 }: {
   gone: boolean;
+  settling: boolean;
   onKeep: () => void;
   onDrop: () => void;
 }) {
@@ -105,11 +106,11 @@ export function StaleNotice({
       <p>{gone ? T.stale.gone : T.stale.changed}</p>
       <div className="flex flex-wrap gap-2">
         {gone ? null : (
-          <button type="button" className={pillClass("secondary")} onClick={onKeep}>
+          <button type="button" {...pressProps(settling, "secondary", onKeep)}>
             {T.stale.keep}
           </button>
         )}
-        <button type="button" className={pillClass("secondary")} onClick={onDrop}>
+        <button type="button" {...pressProps(settling, "secondary", onDrop)}>
           {T.stale.drop}
         </button>
       </div>
@@ -191,7 +192,7 @@ export function RemoveAndBlock({
   onSaved: () => void;
 }) {
   const [asking, setAsking] = useState<"remove" | "block" | null>(null);
-  const { run, busy } = moderation;
+  const { run, busy, settling } = moderation;
   const mayBlock = rights.block && !row.author_blocked;
   const ask =
     asking === "remove"
@@ -213,10 +214,9 @@ export function RemoveAndBlock({
       {rights.remove ? (
         <button
           type="button"
-          className={pillClass("ghost")}
+          {...pressProps(settling, "ghost", () => setAsking("remove"))}
           aria-label={T.actions.of(T.actions.remove, what)}
           disabled={busy}
-          onClick={() => setAsking("remove")}
         >
           {T.actions.remove}
         </button>
@@ -224,10 +224,9 @@ export function RemoveAndBlock({
       {mayBlock ? (
         <button
           type="button"
-          className={pillClass("ghost")}
+          {...pressProps(settling, "ghost", () => setAsking("block"))}
           aria-label={T.actions.of(T.actions.block, what)}
           disabled={busy}
-          onClick={() => setAsking("block")}
         >
           {T.actions.block}
         </button>
