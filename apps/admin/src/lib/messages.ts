@@ -563,18 +563,22 @@ export const HOME = {
     prices: "Change prices",
     add: "Add product",
     refresh: "Refresh",
-    refreshed: "Numbers updated",
   },
   opensOld: "(opens the old admin in a new tab)",
   today: {
-    title: "Today",
+    title: "Orders waiting",
+    range: (from: string, to: string) => `Orders placed ${from} – ${to}`,
+    allDates: "All orders",
+    capped: "newest 1,000 orders only",
     new: "New orders",
     newHint: "To confirm and pack",
-    paid: "Paid online",
+    paid: "Paid",
     paidHint: "To pack",
     packed: "Packed",
-    packedHint: "To hand to the courier",
+    packedHint: "To hand to the courier (pickups not counted)",
     cash: "Cash to settle",
+    atLeast: (amount: string) => `At least ${amount}`,
+    amountUnknown: "Amount unknown",
     cashHint: (n: number, unknown: number) =>
       n === 0
         ? "No delivered order waits"
@@ -589,8 +593,13 @@ export const HOME = {
     unsettledHint: "Payments without an order, unclear refunds, notes on paid orders",
     system: (n: number) => `${n} shop ${n === 1 ? "system needs" : "systems need"} a look`,
     systemHint: "A service is down, an email failed or no one gets order alerts",
-    reviews: (r: number, q: number) =>
-      `${r} ${r === 1 ? "review" : "reviews"} · ${q} ${q === 1 ? "question" : "questions"} waiting`,
+    reviews: (r: number | null, q: number | null) =>
+      `${[
+        r === null ? null : `${r} ${r === 1 ? "review" : "reviews"}`,
+        q === null ? null : `${q} ${q === 1 ? "question" : "questions"}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")} waiting`,
     reviewsHint: "Approve or answer before they show on the shop",
     demand: (n: number) => `${n} customer ${n === 1 ? "request" : "requests"} open`,
     demandHint: (alerts: number) =>

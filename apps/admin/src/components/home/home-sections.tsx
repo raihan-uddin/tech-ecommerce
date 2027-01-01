@@ -6,6 +6,7 @@ import {
   catalogueRows,
   healthRows,
   oldAdminPage,
+  queueRange,
   timeAgo,
   todayTiles,
   type AttentionInput,
@@ -14,7 +15,7 @@ import {
   type DemandSummary,
   type Link,
   type Listed,
-  type QueueCounts,
+  type Queue,
   type ReorderReport,
   type SystemStatus,
   type Unsettled,
@@ -32,21 +33,28 @@ import { CardLink, CountRow, HomeCard, QueueRow, StatLink, Unavailable } from ".
 type Has = (key: string) => boolean;
 const old = (host: string) => (path: `/${string}`) => oldAdminPage(host, path);
 
-/** Today: orders to confirm, pack and send (orders.view), cash to settle (payments.mark_paid). */
+/**
+ * Orders waiting: to confirm, pack and send (orders.view), cash to settle (payments.mark_paid).
+ * The meta line says which orders the counts cover: the queue's date range and its cap.
+ */
 export async function TodaySection({ has, host }: { has: Has; host: string }) {
-  const [queue, cod] = await Promise.all([
-    has("orders.view")
-      ? readAdmin<{ counts: QueueCounts }>("/admin/order-queue?limit=1")
-      : Promise.resolve(null),
-    has("payments.mark_paid") ? readAdmin<CodCash>("/admin/cod-cash") : Promise.resolve(null),
+  const orders = has("orders.view");
+  const cash = has("payments.mark_paid");
+  const [queue, pickup, cod] = await Promise.all([
+    orders ? readAdmin<Queue>("/admin/order-queue?limit=1") : null,
+    orders ? readAdmin<Queue>("/admin/order-queue?limit=1&delivery=pickup") : null,
+    cash ? readAdmin<CodCash>("/admin/cod-cash") : null,
   ]);
-  const tiles = todayTiles(queue?.counts ?? null, cod, old(host));
+  const tiles = todayTiles(queue, pickup, cod, old(host));
   // A read the role may make that failed is said next to the tiles it has (never nothing).
-  const failed =
-    (has("orders.view") && queue === null) || (has("payments.mark_paid") && cod === null);
+  const failed = (orders && (queue === null || pickup === null)) || (cash && cod === null);
   if (!tiles.length && !failed) return null;
   return (
-    <section aria-label={HOME.today.title} className="flex flex-col gap-2">
+    <section aria-label={HOME.today.title} className="flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <h2 className="text-body-lg font-bold text-fg-primary">{HOME.today.title}</h2>
+        {queue ? <p className="text-caption text-fg-muted">{queueRange(queue)}</p> : null}
+      </div>
       {tiles.length ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
           {tiles.map((t) => (

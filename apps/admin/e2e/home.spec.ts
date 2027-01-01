@@ -73,13 +73,17 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole("main").getByText(/Signed in as owner/)).toBeVisible();
 
     // Today: the order queue's counts and the cash to settle, each opening the old admin.
-    const today = region(page, "Today");
+    const today = region(page, "Orders waiting");
     const newOrders = today.getByRole("link", { name: /New orders/ });
     await expect(newOrders).toContainText("6");
     await expect(newOrders).toHaveAttribute("href", OLD("/order-queue"));
     await expect(newOrders).toHaveAttribute("target", "_blank");
-    await expect(today.getByRole("link", { name: /Packed/ })).toContainText("3");
-    await expect(today.getByRole("link", { name: /Cash to settle/ })).toContainText("৳15,900");
+    // Packed leaves out the store pickup: 3 packed, 1 collected at the shop.
+    await expect(today.getByRole("link", { name: /Packed/ })).toContainText("2");
+    await expect(today).toContainText("Orders placed 2 Dec – 1 Jan");
+    await expect(today.getByRole("link", { name: /Cash to settle/ })).toContainText(
+      "At least ৳15,900",
+    );
     await expect(today.getByRole("link", { name: /Cash to settle/ })).toContainText("1 to check");
 
     // Needs attention: only kinds with something waiting.
@@ -133,7 +137,7 @@ test("a Writer sees only the catalogue, and nothing else is asked of the API", a
   ).toHaveCount(0);
   // Product checks are the only kind a Writer may see, and none wait.
   await expect(region(page, "Needs attention").getByText("All clear")).toBeVisible();
-  await expect(region(page, "Today")).toHaveCount(0);
+  await expect(region(page, "Orders waiting")).toHaveCount(0);
   await expect(region(page, "Recent activity")).toHaveCount(0);
   await expect(region(page, "Store health")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Add product" })).toHaveCount(0);
@@ -192,7 +196,7 @@ test("a failed order read says so next to the tiles that loaded", async ({ page 
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, "owner", OWNER);
   await page.goto("/");
-  const today = region(page, "Today");
+  const today = region(page, "Orders waiting");
   await expect(today).toContainText("Could not load these numbers");
   await expect(today.getByRole("link", { name: /New orders/ })).toHaveCount(0);
   await expect(today.getByRole("link", { name: /Cash to settle/ })).toContainText("৳15,900");
@@ -206,5 +210,5 @@ test("a failed order read is said even when it was the only tile", async ({ page
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, "support", ["orders.view"]);
   await page.goto("/");
-  await expect(region(page, "Today")).toContainText("Could not load these numbers");
+  await expect(region(page, "Orders waiting")).toContainText("Could not load these numbers");
 });

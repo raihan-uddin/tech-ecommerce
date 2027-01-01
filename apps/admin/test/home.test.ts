@@ -6,10 +6,14 @@ import {
   dayLine,
   greeting,
   healthRows,
+  homeRights,
   oldAdminPage,
   systemProblems,
   timeAgo,
+  queueRange,
   todayTiles,
+  type Queue,
+  type QueueCounts,
   type SystemStatus,
 } from "../src/lib/home.ts";
 
@@ -30,6 +34,14 @@ describe("oldAdminPage", () => {
   });
 });
 
+describe("homeRights", () => {
+  it("hides the parts whose rail item the shop hid", () => {
+    const all = ["catalogue.view", "catalogue.edit", "orders.view", "audit.view"];
+    expect(homeRights(all, [])).toEqual(all);
+    expect(homeRights(all, ["/products", "/orders"])).toEqual(["audit.view"]);
+  });
+});
+
 describe("greeting and dayLine use Dhaka time", () => {
   it("says morning, afternoon or evening by the hour in Dhaka", () => {
     expect(greeting(new Date("2027-01-01T03:00:00Z"))).toBe("Good morning"); // 09:00
@@ -44,32 +56,54 @@ describe("greeting and dayLine use Dhaka time", () => {
 });
 
 describe("todayTiles", () => {
+  const q = (counts: QueueCounts): Queue => ({ counts });
+
   it("shows orders to confirm, pack and send, and cash to settle, each linking to its old screen", () => {
     const tiles = todayTiles(
-      { new: 4, paid: 2, packed: 7 },
+      q({ new: 4, paid: 2, packed: 7 }),
+      q({ packed: 2 }),
       { orders: [{ amount: 1500 }, { amount: 250000 }, { amount: null }] },
       old,
     );
+    // Store pickups are left out of Packed: 7 packed, 2 of them pickups.
     expect(tiles.map((t) => [t.id, t.count])).toEqual([
       ["new", 4],
       ["paid", 2],
-      ["packed", 7],
+      ["packed", 5],
       ["cash", 3],
     ]);
     expect(tiles[0]!.link?.href).toBe("https://admin.shop.example/app/order-queue");
-    // Only amounts the records know are added; the unknown one is to check.
-    expect(tiles[3]!.value).toBe("৳2,51,500");
+    // Only amounts the records know are added: the total is a floor, and one is to check.
+    expect(tiles[3]!.value).toBe("At least ৳2,51,500");
     expect(tiles[3]!.hint).toBe("3 delivered orders · 1 to check");
     expect(tiles[3]!.link?.href).toBe("https://admin.shop.example/app/cash-on-delivery");
   });
 
-  it("leaves out what the role did not read", () => {
-    expect(todayTiles(null, { orders: [] }, old).map((t) => t.id)).toEqual(["cash"]);
-    expect(todayTiles({}, null, old).map((t) => [t.id, t.count])).toEqual([
+  it("never shows ৳0 when no amount is known", () => {
+    const [cash] = todayTiles(null, null, { orders: [{ amount: null }, { amount: null }] }, old);
+    expect(cash!.value).toBe("Amount unknown");
+    expect(cash!.hint).toBe("2 delivered orders · 2 to check");
+    const [all] = todayTiles(null, null, { orders: [{ amount: 900 }] }, old);
+    expect(all!.value).toBe("৳900");
+  });
+
+  it("leaves out what the role did not read, and Packed without the pickup read", () => {
+    expect(todayTiles(null, null, { orders: [] }, old).map((t) => t.id)).toEqual(["cash"]);
+    expect(todayTiles(q({}), q({}), null, old).map((t) => [t.id, t.count])).toEqual([
       ["new", 0],
       ["paid", 0],
       ["packed", 0],
     ]);
+    expect(todayTiles(q({ packed: 3 }), null, null, old).map((t) => t.id)).toEqual(["new", "paid"]);
+  });
+});
+
+describe("queueRange", () => {
+  it("says which orders the counts cover, and the cap", () => {
+    expect(queueRange({ counts: {}, from: "2026-12-02", to: "2027-01-01" })).toBe(
+      "Orders placed 2 Dec – 1 Jan",
+    );
+    expect(queueRange({ counts: {}, capped: true })).toBe("All orders · newest 1,000 orders only");
   });
 });
 
@@ -110,6 +144,15 @@ describe("attentionRows", () => {
     expect(
       attentionRows({ checks: 0, demand: { requests_open: 0, alerts_active: 0 } }, old),
     ).toEqual([]);
+  });
+});
+
+describe("a failed review or question read", () => {
+  it("is left out of the label, never shown as 0", () => {
+    const [row] = attentionRows({ reviews: { count: 3 }, questions: null }, old);
+    expect(row!.label).toBe("3 reviews waiting");
+    const [q] = attentionRows({ reviews: null, questions: { count: 1 } }, old);
+    expect(q!.label).toBe("1 question waiting");
   });
 });
 
@@ -196,7 +239,12 @@ describe("without an old admin to open (no valid shop host)", () => {
   const none = () => null;
 
   it("still shows the day's numbers, without links", () => {
-    const tiles = todayTiles({ new: 1 }, { orders: [{ amount: 100 }] }, none);
+    const tiles = todayTiles(
+      { counts: { new: 1 } },
+      { counts: {} },
+      { orders: [{ amount: 100 }] },
+      none,
+    );
     expect(tiles.map((t) => [t.id, t.count, t.link])).toEqual([
       ["new", 1, null],
       ["paid", 0, null],

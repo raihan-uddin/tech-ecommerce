@@ -39,6 +39,21 @@ export function oldAdminPage(storeHost: string, path: `/${string}`): Link | null
   return { href: `https://admin.${storeHost}/app${path}`, external: true };
 }
 
+/** Rail menus (lib/nav.ts) and the rights Home reads with under each. */
+const MENU_RIGHTS: Record<string, readonly string[]> = {
+  "/products": ["catalogue.view", "catalogue.edit"],
+  "/orders": ["orders.view"],
+};
+
+/**
+ * The rights Home draws with. A part whose rail item the shop hid (`hidden_menu`) is hidden on
+ * Home too, as ⌘K does: hiding is not a check, the API still answers for every read.
+ */
+export function homeRights(permissions: readonly string[], hidden: readonly string[]): string[] {
+  const dropped = new Set(hidden.flatMap((menu) => MENU_RIGHTS[menu] ?? []));
+  return permissions.filter((p) => !dropped.has(p));
+}
+
 /** The shop's clock: Dhaka, UTC+6 all year. */
 function dhaka(now: Date): Date {
   return new Date(now.getTime() + 6 * 60 * 60 * 1000);
@@ -62,14 +77,21 @@ export function dayLine(now: Date): string {
   }).format(now);
 }
 
-// --- Today: GET /admin/order-queue (orders.view) and GET /admin/cod-cash (payments.mark_paid) ---
+// --- Orders waiting: GET /admin/order-queue (orders.view), GET /admin/cod-cash (payments.mark_paid) ---
 
 export type QueueCounts = Partial<Record<"new" | "paid" | "packed", number>>;
+/** The queue's answer: counts per status over the date range it used, and whether it was capped. */
+export type Queue = { counts: QueueCounts; from?: string; to?: string; capped?: boolean };
 export type CodCash = { orders: { amount: number | null }[] };
 
-/** The day's order tiles: orders to confirm, to pack and to send, then cash to settle. */
+/**
+ * The orders waiting at each step, over the queue's date range (not only today's: yesterday's
+ * unpacked orders still wait), then cash to settle. `pickup` is the same queue for store pickups:
+ * they are not handed to a courier, so they are left out of Packed. Without it, Packed is not shown.
+ */
 export function todayTiles(
-  queue: QueueCounts | null,
+  queue: Queue | null,
+  pickup: Queue | null,
   cod: CodCash | null,
   old: (path: `/${string}`) => Link | null,
 ): HomeItem[] {
@@ -77,12 +99,13 @@ export function todayTiles(
   const orders = old("/order-queue");
   const tiles: HomeItem[] = [];
   if (queue) {
+    const c = queue.counts;
     tiles.push(
       {
         id: "new",
         label: T.new,
         hint: T.newHint,
-        count: queue.new ?? 0,
+        count: c.new ?? 0,
         tone: "warning",
         link: orders,
       },
@@ -90,35 +113,59 @@ export function todayTiles(
         id: "paid",
         label: T.paid,
         hint: T.paidHint,
-        count: queue.paid ?? 0,
+        count: c.paid ?? 0,
         tone: "info",
         link: orders,
       },
-      {
+    );
+    if (pickup) {
+      tiles.push({
         id: "packed",
         label: T.packed,
         hint: T.packedHint,
-        count: queue.packed ?? 0,
+        count: Math.max(0, (c.packed ?? 0) - (pickup.counts.packed ?? 0)),
         tone: "success",
         link: orders,
-      },
-    );
+      });
+    }
   }
   if (cod) {
     const known = cod.orders.filter((o) => typeof o.amount === "number");
+    const unknown = cod.orders.length - known.length;
     const total = known.reduce((sum, o) => sum + (o.amount ?? 0), 0);
     tiles.push({
       id: "cash",
       label: T.cash,
-      // Orders whose amount our records do not say are counted, not added: staff check them.
-      hint: T.cashHint(cod.orders.length, cod.orders.length - known.length),
+      // An amount our records do not say is never a zero: the total is a floor, or unknown.
+      hint: T.cashHint(cod.orders.length, unknown),
       count: cod.orders.length,
-      value: formatPrice(total),
+      value: !unknown
+        ? formatPrice(total)
+        : known.length
+          ? T.atLeast(formatPrice(total))
+          : T.amountUnknown,
       tone: cod.orders.length ? "danger" : "muted",
       link: old("/cash-on-delivery"),
     });
   }
   return tiles;
+}
+
+/** "2 Dec – 1 Jan", a Dhaka day range of the queue (YYYY-MM-DD), for the section's meta line. */
+function shortDay(day: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
+/** What the counts cover: the date range the queue used (all dates when it had none), and its cap. */
+export function queueRange(queue: Queue): string {
+  const T = HOME.today;
+  const range =
+    queue.from && queue.to ? T.range(shortDay(queue.from), shortDay(queue.to)) : T.allDates;
+  return queue.capped ? `${range} · ${T.capped}` : range;
 }
 
 // --- Needs attention: one row per kind of waiting work, only when something waits ---
@@ -170,14 +217,15 @@ export function attentionRows(
     );
   }
   if (input.reviews || input.questions) {
-    const reviews = input.reviews?.count ?? 0;
-    const questions = input.questions?.count ?? 0;
+    // A read that failed (or was not made) is left out of the label, never shown as 0.
+    const reviews = input.reviews?.count ?? null;
+    const questions = input.questions?.count ?? null;
     add(
       {
         id: "reviews",
         label: A.reviews(reviews, questions),
         hint: A.reviewsHint,
-        count: reviews + questions,
+        count: (reviews ?? 0) + (questions ?? 0),
         tone: "info",
       },
       "/reviews",
@@ -239,13 +287,12 @@ const GAPS: readonly {
   href: string;
   /** Not in the new products list yet: the old admin's list, filtered the same way. */
   old?: true;
-  stock?: true;
 }[] = [
   { id: "no_price", tab: "no_price", href: "/catalogue?noprice=1" },
   { id: "needs_photo", tab: "needs_photo", href: "/products-overview?tab=needs_photo", old: true },
   { id: "missing_seo", tab: "missing_seo", href: "/catalogue?tab=missing_seo" },
-  { id: "out_of_stock", tab: "out_of_stock", href: "/catalogue?tab=out_of_stock", stock: true },
-  { id: "low_stock", tab: "low_stock", href: "/catalogue?tab=low_stock", stock: true },
+  { id: "out_of_stock", tab: "out_of_stock", href: "/catalogue?tab=out_of_stock" },
+  { id: "low_stock", tab: "low_stock", href: "/catalogue?tab=low_stock" },
   { id: "draft", tab: "draft", href: "/catalogue?tab=draft" },
 ];
 

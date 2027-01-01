@@ -66,9 +66,9 @@ export function StatLink({ item }: { item: HomeItem }) {
         {item.value ?? formatNumber(item.count)}
       </span>
       {item.hint ? (
-        <span className="flex items-center gap-1.5 text-caption font-semibold text-fg-secondary">
+        <span className="flex items-baseline gap-1.5 text-caption font-semibold text-fg-secondary">
           <span aria-hidden className={cx("size-2 shrink-0 rounded-full", DOT[item.tone])} />
-          <span className="truncate">{item.hint}</span>
+          <span className="min-w-0">{item.hint}</span>
         </span>
       ) : null}
     </>
