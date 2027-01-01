@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -231,6 +231,52 @@ medusaIntegrationTestRunner({
           replied_at: null,
         });
         expect((await api.get(reviewsUrl(), { headers: store })).data.count).toBe(0);
+      });
+
+      it("store: an edit and an approval of one review run one after another (issue 427)", async () => {
+        const rahim = await signUp("01711000114", "Rahim", "Uddin");
+        await buy(rahim);
+        await api.post(reviewsUrl(), good, { headers: rahim });
+        const [row] = await reviews.listProductReviews({});
+        type Raw = (sql: string, bindings?: unknown[]) => Promise<{ rows: unknown[] }>;
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          raw: Raw;
+          transaction: <T>(run: (trx: { raw: Raw }) => Promise<T>) => Promise<T>;
+        };
+
+        // The staff change holds the row until the edit waits for it, then is saved first.
+        for (const [status, text] of [
+          ["approved", "Second text."],
+          ["hidden", "Third text."],
+        ] as const) {
+          const edit = await pg.transaction(async (trx) => {
+            await trx.raw(
+              `update product_review set status = ?, reply = 'Thanks', replied_at = now(),
+                 updated_at = now() where id = ?`,
+              [status, row!.id],
+            );
+            const sent = api.post(reviewsUrl(), { rating: 4, text }, { headers: rahim, ...ok });
+            for (let i = 0; ; i++) {
+              const { rows } = await pg.raw(
+                `select 1 from pg_stat_activity where datname = current_database()
+                   and wait_event_type = 'Lock' and query like '%product_review%'`,
+              );
+              if (rows.length) break;
+              if (i > 100) throw new Error("the edit never waited for the row");
+              await new Promise((r) => setTimeout(r, 50));
+            }
+            return { sent };
+          });
+          expect((await edit.sent).status).toBe(200);
+          const [after] = await reviews.listProductReviews({});
+          expect(after).toMatchObject({
+            id: row!.id,
+            text,
+            status: "pending",
+            reply: null,
+            replied_at: null,
+          });
+        }
       });
 
       it("store: review text is validated and stored as plain text", async () => {

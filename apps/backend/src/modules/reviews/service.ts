@@ -55,9 +55,9 @@ class ReviewsModuleService extends MedusaService({
   }
 
   /**
-   * One staff change of a review at a time (issue 427). `decide` gets the row as it is under its
-   * lock, in the write's own transaction. With `expected` (the version the staff member read) and a
-   * row changed since, by staff or by its author: CONFLICT, nothing written.
+   * One change of a review at a time, by staff or by its author (issue 427). `decide` gets the row
+   * as it is under its lock, in the write's own transaction. With `expected` (the version the staff
+   * member read) and a row changed since, by staff or by its author: CONFLICT, nothing written.
    */
   @InjectTransactionManager()
   async changeReview<Before extends object>(
