@@ -6,7 +6,7 @@ import { COD_OUTCOMES, type CodOutcome } from "./orders";
 
 export type QueueStatus =
   "new" | "paid" | "packed" | "shipped" | "delivered" | "cancelled" | "returns";
-export type QueueTab = "all" | QueueStatus;
+export type QueueTab = "all" | "to_send" | QueueStatus;
 export type QueuePayment = "cod" | "showroom" | "other";
 export type QueueDelivery = "inside_dhaka" | "outside_dhaka" | "pickup" | "other";
 
@@ -29,6 +29,8 @@ export type QueueRow = {
   /** Products are missing: paid without enough stock, or its reserved pieces are not there. */
   stock_short: boolean;
   to_pack: { id: string; quantity: number }[];
+  to_send: boolean;
+  parcel_waiting: boolean;
 };
 
 export type QueueResponse = {
@@ -51,6 +53,7 @@ export const QUEUE_TABS: { tab: QueueTab; label: Text }[] = [
   { tab: "all", label: { en: "All", bn: "সব" } },
   { tab: "new", label: { en: "New", bn: "নতুন" } },
   { tab: "paid", label: { en: "Paid", bn: "পেইড" } },
+  { tab: "to_send", label: { en: "Parcel to send", bn: "পার্সেল পাঠাতে হবে" } },
   { tab: "packed", label: { en: "Packed", bn: "প্যাক হয়েছে" } },
   { tab: "shipped", label: { en: "Shipped", bn: "পাঠানো হয়েছে" } },
   { tab: "delivered", label: { en: "Delivered", bn: "ডেলিভারি হয়েছে" } },
@@ -67,6 +70,57 @@ export const STATUS: Record<QueueStatus, { label: Text; color: Color }> = {
   cancelled: { label: { en: "Cancelled", bn: "বাতিল" }, color: "red" },
   returns: { label: { en: "Return", bn: "রিটার্ন" }, color: "grey" },
 };
+
+/**
+ * Beside the status of a row whose goods still have to leave (`to_send`, issue 2090), and what is
+ * left to do. A pickup order is not sent: its products wait at the counter.
+ */
+export function toSendText(row: Pick<QueueRow, "delivery" | "to_pack">): {
+  label: Text;
+  note: Text;
+} {
+  const pickup = row.delivery === "pickup";
+  const left = row.to_pack.reduce((n, i) => n + i.quantity, 0);
+  if (left > 0) {
+    return {
+      label: pickup
+        ? { en: "Products to pack", bn: "পণ্য প্যাক করতে হবে" }
+        : { en: "Parcel to send", bn: "পার্সেল পাঠাতে হবে" },
+      note: { en: `${left} left to pack`, bn: `${left}টি প্যাক করা বাকি` },
+    };
+  }
+  return pickup
+    ? {
+        label: { en: "Waiting for pickup", bn: "পিকআপের অপেক্ষায়" },
+        note: { en: "Packed, not collected yet", bn: "প্যাক হয়েছে, গ্রাহক এখনো নেননি" },
+      }
+    : {
+        label: { en: "Parcel to send", bn: "পার্সেল পাঠাতে হবে" },
+        note: { en: "Packed, not sent yet", bn: "প্যাক হয়েছে, এখনো পাঠানো হয়নি" },
+      };
+}
+
+/**
+ * For the bulk "Mark packed" question: how many of the chosen orders already have a parcel
+ * packed or sent, so only the rest of their products is marked. Null when none.
+ */
+export function partlySentText(rows: QueueRow[]): Text | null {
+  const n = rows.filter((r) => r.to_send).length;
+  return n
+    ? {
+        en: `${n} of them already had a parcel: only the products left are marked.`,
+        bn: `এর মধ্যে ${n}টি অর্ডারের কিছু পণ্য আগেই প্যাক করা হয়েছে। এখন শুধু বাকি পণ্যগুলো প্যাক হয়েছে বলে মার্ক হবে।`,
+      }
+    : null;
+}
+
+/**
+ * The chosen rows as "Print labels" reads them: a row with a parcel packed or on its way counts
+ * as packed whatever its status (the replacement on a delivered order, a return with a new
+ * product on its way).
+ */
+export const labelRows = (rows: QueueRow[]): { id: string; status: string }[] =>
+  rows.map((r) => ({ id: r.id, status: r.parcel_waiting ? "packed" : r.status }));
 
 export const PAYMENT: Record<QueuePayment, Text> = {
   cod: { en: "Cash on delivery", bn: "ক্যাশ অন ডেলিভারি" },

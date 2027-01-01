@@ -10,6 +10,7 @@ import { buildInvoices, type InvoiceData } from "../../src/lib/invoice/data";
 import { invoiceTotals } from "../../src/lib/invoice/pdf";
 import { exchangeMoneyOf, exchangeViews, orderExchanges } from "../../src/lib/order-exchange";
 import { orderReturnStates } from "../../src/lib/order-return";
+import type { QueueRow } from "../../src/lib/order-queue";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -474,6 +475,13 @@ medusaIntegrationTestRunner({
           items: [{ variant_id: variantId, quantity: 1 }],
         });
         expect(outbound.status).toBe(200);
+        // The order queue marks the order once a parcel has to leave (issue 2090): not yet,
+        // the exchange is still being drafted.
+        const queueRow = async () =>
+          ((await get("/admin/order-queue")).data.orders as QueueRow[]).find(
+            (o) => o.id === order.id,
+          )!;
+        expect(await queueRow()).toMatchObject({ to_send: false, to_pack: [] });
         // The replacement is reserved only when the exchange has an outbound delivery method.
         const delivery = await post(`/admin/exchanges/${exchangeId}/outbound/shipping-method`, {
           shipping_option_id: deliveryOptionId,
@@ -530,6 +538,14 @@ medusaIntegrationTestRunner({
         };
         expect(await money()).toEqual({ to_return: PRICE, due: 0 });
 
+        // Confirmed: the old product is on its way back and the new one waits for its parcel.
+        expect(await queueRow()).toMatchObject({
+          status: "returns",
+          to_send: true,
+          to_pack: [{ quantity: 1 }],
+        });
+        expect((await queueRow()).to_pack[0]!.id).not.toBe(order.itemId);
+
         // Same product, same price: nothing to pay or refund. The replacement is reserved.
         const exchange = (
           await get(`/admin/exchanges/${exchangeId}?fields=id,return_id,difference_due`)
@@ -559,11 +575,24 @@ medusaIntegrationTestRunner({
           await get(`/admin/orders/${order.id}?fields=id,*items,*items.detail,*summary`)
         ).data.order;
         const replacement = after.items.find((i: { id: string }) => i.id !== order.itemId);
+        // The old product is back: out of Returns, the new one is still to send.
+        expect(await queueRow()).toMatchObject({
+          status: "delivered",
+          to_send: true,
+          to_pack: [{ id: replacement.id, quantity: 1 }],
+        });
         const sent = await post(`/admin/orders/${order.id}/fulfillments`, {
           items: [{ id: replacement.id, quantity: 1 }],
           location_id: shippedFrom,
         });
         expect(sent.status).toBe(200);
+        // Packed on a delivered order: it still has to be sent, and its label can be printed.
+        expect(await queueRow()).toMatchObject({
+          status: "delivered",
+          to_send: true,
+          to_pack: [],
+          parcel_waiting: true,
+        });
         expect(await stock()).toEqual({
           shippedFrom: { stocked: 3, reserved: 0 },
           returnsTo: { stocked: 1, reserved: 0 },
@@ -582,6 +611,11 @@ medusaIntegrationTestRunner({
         const parcel = fulfillments.find((f: { items: { line_item_id: string }[] }) =>
           f.items.some((i) => i.line_item_id === replacement.id),
         );
+        // Its label only: the customer has the first parcel already (issue 2090).
+        expect((await get(`/admin/parcel-labels?order_ids=${order.id}`)).status).toBe(200);
+        expect((await auditEntry("parcel_label.print")).after).toMatchObject({
+          fulfillment_ids: [parcel.id],
+        });
         const shipped = await post(
           `/admin/orders/${order.id}/fulfillments/${parcel.id}/shipments`,
           {
@@ -590,6 +624,8 @@ medusaIntegrationTestRunner({
           },
         );
         expect(shipped.status).toBe(200);
+        // It left the shop: no work any more.
+        expect(await queueRow()).toMatchObject({ to_send: false, parcel_waiting: true });
         const now = await order.lookup();
         expect(now.delivered_at).toBe(looked.delivered_at);
         expect(now.shipments).toHaveLength(1);

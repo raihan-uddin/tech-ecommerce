@@ -14,6 +14,7 @@ import {
   cartId as cartInBrowser,
   cartRefusal,
   getCart,
+  getShortLines,
   hasPayment,
 } from "../cart.ts";
 import { renewCart } from "../cart-session.ts";
@@ -67,7 +68,8 @@ export type PlaceOrderState =
   | { status: "invalid"; errors: CheckoutErrors; lost?: AnswerLost }
   /** No open cart (already ordered in another tab, or the cookie expired). */
   | { status: "empty" }
-  | { status: "stock" }
+  /** `products`: the names of what there is too little of; empty when that is not known. */
+  | { status: "stock"; products: string[] }
   /** Store pickup was switched off after this page was rendered (issue 1462). */
   | { status: "pickupOff"; lost?: AnswerLost }
   /** Home delivery to this district has no price in the admin. */
@@ -103,6 +105,22 @@ export type PlaceOrderState =
 /** Medusa's "… does not have the required inventory" (add, update or complete). */
 const STOCK = /inventory|stock/i;
 const isStockError = (err: unknown) => err instanceof FetchError && STOCK.test(err.message);
+/** Refused for stock: which products of the cart, by the rule of the cart page (issue 2106). */
+async function outOfStock(): Promise<PlaceOrderState> {
+  let products: string[] = [];
+  try {
+    const cart = await getCart();
+    if (cart) {
+      const short = new Set((await getShortLines(cart.id)).map((l) => l.id));
+      products = toCartView(cart).items.flatMap((l) =>
+        short.has(l.id) ? [[l.title, l.variantTitle].filter(Boolean).join(" · ")] : [],
+      );
+    }
+  } catch (err) {
+    console.error("place order: could not name what is out of stock", err);
+  }
+  return { status: "stock", products: [...new Set(products)] };
+}
 /**
  * A price (or product) changed after this order's own check: the backend's backstop when a payment
  * starts and when the order is placed (apps/backend/src/lib/cart-price.ts). Or somebody else took
@@ -538,7 +556,7 @@ async function tryOrder(
         // return page says so, and that nobody should pay again (issue 1795).
         if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
         // Too little stock: no new payment was started.
-        if (isStockError(err)) return { status: "stock" };
+        if (isStockError(err)) return outOfStock();
         if (isTryAgain(err) || (err instanceof FetchError && WAITED.test(err.message)))
           return tryAgain;
         if (isCouponWait(err)) return { status: "couponWait" };
@@ -566,7 +584,7 @@ async function tryOrder(
       completing = true;
       const result = await sdk.store.cart.complete(cart.id, {}, headers);
       if (result.type !== "order") {
-        if (STOCK.test(result.error?.message ?? "")) return { status: "stock" };
+        if (STOCK.test(result.error?.message ?? "")) return outOfStock();
         console.error("cart complete refused", result.error);
         return earlierOrder(v, "error");
       }
@@ -584,7 +602,7 @@ async function tryOrder(
     if (err === ORDERED || says(COMPLETED) || cartGone(err)) return earlierOrder(v, "empty");
     // Staff are deciding about an earlier payment for this cart: no order in cash next to it.
     if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
-    if (isStockError(err)) return { status: "stock" };
+    if (isStockError(err)) return outOfStock();
     if (isTryAgain(err)) return tryAgain;
     // A payment was opened in another tab just now.
     if (cartRefusal(err) === "open") redirect(localePath(routes.checkout, v.locale));

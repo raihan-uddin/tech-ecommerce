@@ -11,34 +11,13 @@ import {
   resolveEmail,
   textChannelActive,
 } from "../notifications/gate";
+import { adminAppUrl } from "./admin-url";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
 import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
 import type StaffInviteModuleService from "../../modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
-
-/**
- * A page of the admin app: the admin host (`admin.<shop domain>`, the Caddy and Cloudflare
- * Access layout) under `/app`, with `?token=` when there is one. Locally (a localhost shop) the backend serves the
- * admin itself. Null without a shop address.
- */
-export function adminAppUrl(env: NodeJS.ProcessEnv, path: string, token?: string): string | null {
-  let shop: URL;
-  try {
-    shop = new URL(env.STOREFRONT_URL ?? "");
-  } catch {
-    return null;
-  }
-  const host = shop.hostname.replace(/^www\./, "");
-  const local = host === "localhost" || host === "127.0.0.1";
-  const base = local
-    ? (env.MEDUSA_BACKEND_URL ?? "http://localhost:9000")
-    : `https://admin.${host}`;
-  const url = new URL(`/app${path}`, base);
-  if (token) url.searchParams.set("token", token);
-  return url.href;
-}
 
 /** Where an invite is accepted: the path "Copy link" under Roles & staff → Waiting invites uses. */
 export const adminInviteUrl = (env: NodeJS.ProcessEnv, token: string) =>
