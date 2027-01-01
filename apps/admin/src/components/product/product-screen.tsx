@@ -79,6 +79,16 @@ function measureHead(head: HTMLElement | null) {
   return () => size.disconnect();
 }
 
+/**
+ * A link from another screen to one card (`/catalogue/products/<id>#seo`, issue 587): the cards
+ * exist only once the product has loaded, so the browser cannot go there by itself. After the
+ * head has its height, so the card stops below it.
+ */
+function toLinkedCard(main: HTMLElement | null) {
+  const id = main && window.location.hash.length > 1 ? window.location.hash.slice(1) : "";
+  if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+}
+
 function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHost: string }) {
   const qc = useQueryClient();
   const key = useMemo(() => ["product", id], [id]);
@@ -214,7 +224,7 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
 
   return (
     <ProductContext.Provider value={screen}>
-      <main className="flex flex-col gap-4">
+      <main ref={toLinkedCard} className="flex flex-col gap-4">
         {/* B06 149:2604, kept in view while the cards scroll (from md: on a phone it would
             take half the screen). */}
         <div

@@ -60,10 +60,7 @@ test("the rail opens places without a screen in the old admin, in a new tab, and
   await expect(settings).toHaveAttribute("href", old("/settings"));
   await expect(settings).toHaveAttribute("target", "_blank");
   await expect(settings).toHaveAttribute("title", "Opens the old admin in a new tab");
-  for (const [name, path] of [
-    ["SEO & growth", "/seo"],
-    ["Apps", "/settings/business"],
-  ] as const) {
+  for (const [name, path] of [["Apps", "/settings/business"]] as const) {
     await expect(rail(page).getByRole("link", { name: new RegExp(`^${name}`) })).toHaveAttribute(
       "href",
       old(path),
@@ -73,6 +70,11 @@ test("the rail opens places without a screen in the old admin, in a new tab, and
   await expect(rail(page).getByRole("link", { name: "Catalogue" })).toHaveAttribute(
     "href",
     "/catalogue",
+  );
+  // SEO & growth has its screen here now (issue 587), which links the old admin for the rest.
+  await expect(rail(page).getByRole("link", { name: "SEO & growth" })).toHaveAttribute(
+    "href",
+    "/seo",
   );
   // Promotions has its screen here now (issue 2391): never the old admin's.
   await expect(

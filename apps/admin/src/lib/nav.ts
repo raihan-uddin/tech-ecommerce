@@ -52,7 +52,8 @@ export const RAIL: readonly RailItem[] = [
   },
   { id: "automations", label: "Automations", href: "/automations" },
   { id: "site-editor", label: "Site editor", href: "/site-editor" },
-  { id: "seo", label: "SEO & growth", href: "/seo", menu: "/seo", old: "/seo" },
+  // Its own screen (issue 587); what it does not cover yet is linked to the old admin from there.
+  { id: "seo", label: "SEO & growth", href: "/seo", menu: "/seo" },
   {
     id: "customers",
     label: "Customers",

@@ -6,6 +6,12 @@ import {
   resetPromotions,
   setPromotionsFake,
 } from "./fake-promotions.mjs";
+import {
+  resetSeoCenter,
+  seoCenterRoute,
+  seoCenterWrites,
+  setSeoCenterFake,
+} from "./fake-seo-center.mjs";
 
 const port = Number(process.env.PORT ?? 4011);
 const log = [];
@@ -1091,6 +1097,7 @@ const server = createServer(async (req, res) => {
     BRANDS.length = SEEDED.brands;
     CATEGORIES.length = SEEDED.categories;
     resetPromotions(); // Promotions (issue 2391)
+    resetSeoCenter(); // SEO & growth (issue 587)
     fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
     return send(res, 204);
@@ -1107,6 +1114,9 @@ const server = createServer(async (req, res) => {
     return res.end(PNG);
   }
   if (req.method === "GET" && url.pathname === "/fake/state") return send(res, 200, product);
+  if (req.method === "GET" && url.pathname === "/fake/seo-center") {
+    return send(res, 200, seoCenterWrites()); // SEO & growth (issue 587)
+  }
   if (req.method === "GET" && url.pathname === "/fake/promotions") {
     return send(res, 200, promotionsState());
   }
@@ -1322,6 +1332,12 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 200, { created: [], updated, deleted: { ids: [] } });
   }
+  if (req.method === "POST" && url.pathname === "/fake/seo-center") {
+    setSeoCenterFake(body ?? {});
+    return send(res, 204);
+  }
+  const seoCenter = seoCenterRoute(req, url, body, { me }); // SEO & growth (issue 587)
+  if (seoCenter) return send(res, seoCenter[0], seoCenter[1]);
   const promoted = promotionsRoute(req, url, body, { me, catalogue: products });
   if (promoted) return send(res, promoted[0], promoted[1]);
   const stocked = pricesOn && priceStockRoute(req, url, body); // Prices & stock (issue 2319)

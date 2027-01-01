@@ -132,7 +132,8 @@ describe("fallback links to the old admin (issue 384)", () => {
       // No old-admin page: their own page says they come later.
       automations: null,
       "site-editor": null,
-      seo: "https://admin.shop.example/app/seo",
+      // Its own screen (issue 587), which links the old SEO Center for the rest.
+      seo: null,
       customers: null,
       insights: null,
       apps: "https://admin.shop.example/app/settings/business",
