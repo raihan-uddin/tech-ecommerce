@@ -27,19 +27,28 @@ async function replaceTiers(container: MedusaContainer, variantId: string, tiers
   const current = await readVariantTiers(container, variantId);
   assertSaneTiers(tiers, current.amount);
   if (!tiers.length && !current.price_ids.length) return current;
+  // A row that stays (same "from" quantity) is changed in place, never deleted and created in one
+  // call: Medusa takes a created price with the quantities of a saved one for that price, and the
+  // delete then removes it (issue 2436).
+  const ids = new Map(current.tiers.map((t, i) => [t.min_quantity, current.price_ids[i]!]));
+  const rows = tiers.map((t, i) => ({
+    variant_id: variantId,
+    currency_code: CURRENCY,
+    amount: t.amount,
+    min_quantity: t.min_quantity,
+    max_quantity: tiers[i + 1] ? tiers[i + 1]!.min_quantity - 1 : null,
+  }));
+  const kept = new Set(tiers.map((t) => ids.get(t.min_quantity)));
   await batchPriceListPricesWorkflow(container).run({
     input: {
       data: {
         id: await ensureBulkList(container, current.lists),
-        delete: current.price_ids,
-        update: [],
-        create: tiers.map((t, i) => ({
-          variant_id: variantId,
-          currency_code: CURRENCY,
-          amount: t.amount,
-          min_quantity: t.min_quantity,
-          max_quantity: tiers[i + 1] ? tiers[i + 1]!.min_quantity - 1 : null,
-        })),
+        create: rows.filter((r) => !ids.has(r.min_quantity)),
+        update: rows.flatMap((r) => {
+          const id = ids.get(r.min_quantity);
+          return id ? [{ id, ...r }] : [];
+        }),
+        delete: current.price_ids.filter((id) => !kept.has(id)),
       },
     },
   });
