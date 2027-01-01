@@ -155,3 +155,96 @@ test("an item whose card the role does not see is named without a link", async (
   await expect(list(page).getByRole("listitem")).toHaveText(["No price", "Stock not counted"]);
   await expect(list(page).getByRole("link")).toHaveCount(0);
 });
+
+const twin = { id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1TWN", title: "Acme Dome 4MP", handle: "acme-dome" };
+const duplicates = (page: Page) => page.getByRole("region", { name: "Possible duplicates" });
+const basics = (page: Page) => page.getByRole("region", { name: "Basics" });
+
+async function rename(page: Page, name: string) {
+  await basics(page).getByLabel("Name", { exact: true }).fill(name);
+  await basics(page).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(basics(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+}
+
+/** The next read of `path` answers `body`, `delayMs` late: a read from before the save. */
+const slowRead = (path: string, body: unknown) =>
+  fakePost("/fake/answer", { method: "GET", path, status: 200, body, delayMs: 2500 });
+
+test("a slow first read from before a save does not stay", async ({ page }) => {
+  await fakePost("/fake/check", { check, twins: [] });
+  await slowRead("/admin/products-overview", { products: [{ id, needs_check: true }], count: 1 });
+  await open(page);
+  await page.getByRole("button", { name: "Mark as checked" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Marked as checked" })).toBeAttached();
+  await expect(meta(page)).toContainText("Nothing to fix");
+  await page.waitForTimeout(2500);
+  await expect(meta(page)).toContainText("Nothing to fix");
+});
+
+test("the possible duplicates come and go with a save, as the item that leads to them", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(meta(page)).toContainText("Nothing to fix");
+  await expect(duplicates(page)).toHaveCount(0);
+
+  await fakePost("/fake/check", { twins: [twin] });
+  await rename(page, "Acme Dome 4 MP");
+  await expect(list(page).getByRole("listitem")).toHaveText(["Possible duplicates"]);
+  await expect(duplicates(page).getByRole("link", { name: twin.title })).toBeVisible();
+
+  await fakePost("/fake/check", { twins: [] });
+  await rename(page, "Acme Dome Camera 8 MP");
+  await expect(meta(page)).toContainText("Nothing to fix");
+  await expect(duplicates(page)).toHaveCount(0);
+
+  // A first read from before the save, answered after it, is dropped too.
+  await slowRead("/admin/product-checks", { check: null, twins: [] });
+  await page.reload();
+  await fakePost("/fake/check", { twins: [twin] });
+  await rename(page, "Acme Dome 4 MP");
+  await expect(duplicates(page)).toBeVisible();
+  await page.waitForTimeout(2500);
+  await expect(duplicates(page)).toBeVisible();
+});
+
+test("checks that cannot be read again after a save keep a flag being typed", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Flag for check" }).click();
+  const flag = page.getByRole("region", { name: "Flag for check" });
+  await flag.getByRole("textbox").fill("One camera or a pair?");
+  await fakePost("/fake/answer", {
+    method: "GET",
+    path: "/admin/product-checks",
+    status: 500,
+    body: {},
+  });
+  await rename(page, "Acme Dome 4 MP");
+  await page.locator("#checks").getByRole("button", { name: "Retry" }).click();
+  await expect(page.locator("#checks").getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(flag.getByRole("textbox")).toHaveValue("One camera or a pair?");
+});
+
+test("the link to the checks works while they load and when they could not be read", async ({
+  page,
+}) => {
+  await fakePost("/fake/check", { check, twins: [] });
+  for (const answer of [
+    { status: 500, body: {} },
+    { status: 200, body: { check, twins: [] }, delayMs: 4000 },
+  ]) {
+    await fakePost("/fake/answer", { method: "GET", path: "/admin/product-checks", ...answer });
+    await open(page);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await list(page).getByRole("link", { name: "Needs check" }).focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(200);
+    await expect(page.locator("#checks")).toHaveCount(1);
+  }
+});
+
+test("the product is found however many others its address is part of", async ({ page }) => {
+  await fakePost("/fake/gaps", { crowded: true, needs_photo: true });
+  await open(page);
+  await expect(list(page).getByRole("listitem")).toHaveText(["Needs photo"]);
+});

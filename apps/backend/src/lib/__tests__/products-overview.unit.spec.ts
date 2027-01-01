@@ -194,6 +194,12 @@ describe("products overview query: combined filters and paging", () => {
     expect(r.products[0].id).toBe("p101");
   });
 
+  it("one product by its id, not one whose texts hold it (issue 2370)", () => {
+    const r = queryOverview(all, { ...base, tab: "all", id: "p1", limit: 1 });
+    expect([r.count, r.products.map((p) => p.id)]).toEqual([1, ["p1"]]);
+    expect(queryOverview(all, { ...base, tab: "all", id: "p" }).count).toBe(0);
+  });
+
   it("extra filters must all hold and narrow every tab count", () => {
     const r = queryOverview(all, {
       ...base,

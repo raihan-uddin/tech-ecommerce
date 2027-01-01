@@ -26,7 +26,7 @@ export function StatusCard() {
   const mutation = useMutation({
     mutationFn: async (confirmed: boolean = false) => {
       if (value === "published" && saved !== "published" && !confirmed) {
-        const gaps = gapsOf(await readOverviewRow(product.id, product.handle));
+        const gaps = gapsOf(await readOverviewRow(product.id));
         // Not found is not "nothing missing": ask too.
         if (gaps === null || gaps.length) {
           setAsk({ gaps });

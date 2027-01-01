@@ -54,7 +54,7 @@ type Created = { product: { id: string; variants?: { id: string }[] | null } };
 type Failure = "no_channel" | "refused" | ApiError["state"];
 /** The draft exists, but call for price is not on yet; without its variant only opening it helps. */
 type Unfinished = { productId: string; variantId: string | null };
-type Field = "title" | "sku" | "categoryId" | "price" | "description" | "handle";
+type Field = "title" | "sku" | "brandId" | "categoryId" | "price" | "description" | "handle";
 
 class NotCreated extends Error {
   readonly reason: Failure | "sku" | "handle";
@@ -242,9 +242,16 @@ export function NewProductForm() {
     if (create.isPending || create.isSuccess || adding) return;
     const found = newProductErrors(form);
     setErrors(found);
-    const first = (["title", "sku", "categoryId", "handle", "price", "description"] as const).find(
-      (f) => found[f],
-    );
+    // A brand or category that could not be added is still named in its box, while the form holds
+    // the choice from before: never create with that one. Its box already says what went wrong.
+    const wrong = {
+      ...found,
+      brandId: addBrand.isError,
+      categoryId: found.categoryId || addCategory.isError,
+    };
+    const first = (
+      ["title", "sku", "brandId", "categoryId", "handle", "price", "description"] as const
+    ).find((f) => wrong[f]);
     if (first) {
       focusField(first);
       return;
@@ -382,24 +389,26 @@ export function NewProductForm() {
                   helper={T.skuHelp}
                 />
               </div>
-              <Combobox
-                label={T.brand}
-                placeholder={T.brandPlaceholder}
-                helper={T.brandHelp}
-                options={brandList}
-                value={form.brandId || null}
-                onChange={(id) => change("brandId", id ?? "")}
-                suggested={brandsNamedIn(form.title, brands.data.brands)}
-                recentKey="new-product-brand"
-                // Locked while adding: a late answer must not replace a newer choice.
-                disabled={addBrand.isPending}
-                onCreate={(name) => setNewBrand(name)}
-                notAdded={addBrand.isError ? addBrand.variables : null}
-                onQuery={(q) => {
-                  if (addBrand.isError && q !== addBrand.variables) addBrand.reset();
-                }}
-                error={addBrand.isError ? addFailure(addBrand.error) : undefined}
-              />
+              <div data-field="brandId">
+                <Combobox
+                  label={T.brand}
+                  placeholder={T.brandPlaceholder}
+                  helper={T.brandHelp}
+                  options={brandList}
+                  value={form.brandId || null}
+                  onChange={(id) => change("brandId", id ?? "")}
+                  suggested={brandsNamedIn(form.title, brands.data.brands)}
+                  recentKey="new-product-brand"
+                  // Locked while adding: a late answer must not replace a newer choice.
+                  disabled={addBrand.isPending}
+                  onCreate={(name) => setNewBrand(name)}
+                  notAdded={addBrand.isError ? addBrand.variables : null}
+                  onQuery={(q) => {
+                    if (addBrand.isError && q !== addBrand.variables) addBrand.reset();
+                  }}
+                  error={addBrand.isError ? addFailure(addBrand.error) : undefined}
+                />
+              </div>
             </div>
             <div data-field="categoryId">
               <Combobox
