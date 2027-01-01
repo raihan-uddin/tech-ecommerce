@@ -2,15 +2,20 @@ import { describe, expect, it } from "vitest";
 import matrix from "../../../packages/permissions/default-matrix.json" with { type: "json" };
 import { allowedRoute } from "../src/lib/admin-api.ts";
 import {
+  brandsNamedIn,
   canCreateProducts,
+  categoriesNamedIn,
   CREATE_PATH,
   createdPath,
   EMPTY,
+  handleFrom,
+  handleOk,
   MATCH_LIMIT,
   matchPath,
   matchQuery,
   newProductBody,
   newProductErrors,
+  namedIn,
   SKU_PAGES,
   skuInUse,
   skuSearchPath,
@@ -36,7 +41,10 @@ describe("takaOf", () => {
     expect(takaOf("4500")).toBe(4500);
     expect(takaOf(" 12 ")).toBe(12);
     expect(takaOf(String(MAX_PRICE))).toBe(100_000_000);
-    for (const bad of ["", "0", "-5", "4500.50", "4,500", "1e3", "৪৫০০", "abc", "100000001"]) {
+    // Grouping commas, as on the price tile (issue 2400).
+    expect(takaOf("4,500")).toBe(4500);
+    expect(takaOf("1,18,500")).toBe(118500);
+    for (const bad of ["", "0", "-5", "4500.50", ",450", "1e3", "৪৫০০", "abc", "100000001"]) {
       expect(takaOf(bad), bad).toBeNull();
     }
   });
@@ -62,6 +70,8 @@ describe("newProductErrors", () => {
     expect(newProductErrors({ ...valid, price: "4500.5" })).toEqual({ price: "not_whole" });
     expect(newProductErrors({ ...valid, price: "0" })).toEqual({ price: "not_whole" });
     expect(newProductErrors({ ...valid, price: "100000001" })).toEqual({ price: "too_high" });
+    expect(newProductErrors({ ...valid, price: "10,00,00,001" })).toEqual({ price: "too_high" });
+    expect(newProductErrors({ ...valid, price: "18,500" })).toEqual({});
     expect(newProductErrors({ ...valid, title: "x".repeat(NAME_MAX + 1) })).toEqual({
       title: "too_long",
     });
@@ -203,5 +213,58 @@ describe("already in the shop (issue 2368)", () => {
     );
     expect(MATCH_LIMIT).toBe(5);
     expect(allowedRoute("GET", path.split("?")[0]!)).not.toBeNull();
+  });
+});
+
+// Issue 2360, slice 4: suggestions from the name, and the page address.
+describe("New product suggestions", () => {
+  it("makes a page address from the name", () => {
+    expect(handleFrom(" Dome Camera 4MP IR ")).toBe("dome-camera-4mp-ir");
+    expect(handleFrom("TP-Link Archer AX55 (AX3000)")).toBe("tp-link-archer-ax55-ax3000");
+    // Medusa's toHandle, letter for letter: what the shop makes when no address is typed.
+    expect(handleFrom("Café 2K")).toBe("café-2k");
+    expect(handleFrom("ডোম ক্যামেরা")).toBe("ডম-কযমর");
+    expect(handleFrom("Straße_Cam")).toBe("strasse-cam");
+    expect(handleFrom("!!!")).toBe("");
+  });
+
+  it("checks a typed address by the shop's rule, and only when one is typed", () => {
+    for (const ok of ["dome-4mp", "café-2k", "ডম-কযমর", "4mp"]) expect(handleOk(ok), ok).toBe(true);
+    for (const bad of ["Dome-4mp", "dome 4mp", "-dome", "dome-", "dome--4mp", "dome/4mp"]) {
+      expect(handleOk(bad), bad).toBe(false);
+    }
+    expect(newProductErrors({ ...valid, handle: "Dome 4MP" })).toEqual({ handle: "bad" });
+    expect(newProductErrors({ ...valid, handle: "" })).toEqual({});
+  });
+
+  it("sends the address only when one is typed", () => {
+    expect(newProductBody(valid, "sc_1")).not.toHaveProperty("handle");
+    expect(newProductBody({ ...valid, handle: " dome-4mp " }, "sc_1")).toMatchObject({
+      handle: "dome-4mp",
+    });
+  });
+
+  it("finds a name's words in the title, plural or not", () => {
+    expect(namedIn("Acme Vision", "Acme Vision Dome 4MP")).toBe(true);
+    expect(namedIn("Cameras", "Dome Camera 4MP")).toBe(true);
+    expect(namedIn("Acme Vision", "Acme Dome")).toBe(false);
+    expect(namedIn("", "Acme")).toBe(false);
+  });
+
+  it("suggests brands and categories named in the title, the most specific first", () => {
+    const brands = [
+      { id: "a", name: "Acme" },
+      { id: "av", name: "Acme Vision" },
+      { id: "b", name: "Bolt" },
+    ];
+    expect(brandsNamedIn("Acme Vision Dome 4MP", brands)).toEqual(["av", "a"]);
+    expect(brandsNamedIn("Dome 4MP", brands)).toEqual([]);
+    const cats = [
+      { id: "s", label: "Security" },
+      { id: "c", label: "Security › Cameras" },
+      { id: "d", label: "Security › Cameras › Dome" },
+      { id: "n", label: "Networking" },
+    ];
+    expect(categoriesNamedIn("Acme Dome Camera 4MP", cats)).toEqual(["d", "c"]);
   });
 });

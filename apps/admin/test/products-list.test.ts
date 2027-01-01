@@ -34,7 +34,7 @@ const row: OverviewRow = {
 const parse = (qs: string, stock = true) => parseParams(new URLSearchParams(qs), stock);
 
 describe("the list's paths through the pass-through (issue 382)", () => {
-  it("allows the overview, brands and categories lists, GET only", () => {
+  it("allows the overview, brands and categories lists (POST: issue 2360's pickers)", () => {
     for (const path of ["/admin/products-overview", "/admin/brands", "/admin/product-categories"]) {
       expect(allowedRoute("GET", path), path).not.toBeNull();
       expect(

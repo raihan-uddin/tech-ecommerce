@@ -239,6 +239,20 @@ describe("allowedRoute", () => {
     expect(passed).toEqual({ body: other, contentType: "application/json; charset=x-odd" });
   });
 
+  it("lets a New product picker add a brand or a category, and nothing more (issue 2360)", () => {
+    expect(allowedRoute("POST", "/admin/brands")).not.toBeNull();
+    expect(allowedRoute("POST", "/admin/product-categories")).not.toBeNull();
+    // Editing or deleting one stays in the old admin.
+    expect(allowedRoute("POST", "/admin/brands/brand_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")).toBeNull();
+    expect(
+      allowedRoute("POST", "/admin/product-categories/pcat_01JG3Z8Q4W5E6R7T8Y9W0V1A2B"),
+    ).toBeNull();
+    expect(allowedRoute("DELETE", "/admin/brands")).toBeNull();
+    expect(
+      allowedRoute("POST", "/admin/product-categories/pcat_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/products"),
+    ).toBeNull();
+  });
+
   it("refuses Medusa's own routes that share a prefix with an allowed one", () => {
     for (const [method, path] of [
       ["GET", "/admin/products/batch"],

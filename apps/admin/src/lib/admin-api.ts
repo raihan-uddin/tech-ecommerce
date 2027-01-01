@@ -63,8 +63,9 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/me/permissions" },
   // Products list and its filters (R1-6, R1-7).
   { methods: ["GET"], path: "/admin/products-overview" },
-  { methods: ["GET"], path: "/admin/brands" },
-  { methods: ["GET"], path: "/admin/product-categories" },
+  // POST: a brand or category added from a New product picker (issue 2360): `catalogue.edit`.
+  { methods: ["GET", "POST"], path: "/admin/brands" },
+  { methods: ["GET", "POST"], path: "/admin/product-categories" },
   // The list's bulk bar (issue 2360): publish or make draft. The route table checks each product
   // with productBatch, so prices and stock settings in the body still need their own rights.
   { methods: ["POST"], path: "/admin/products/batch", body: isStatusBatch },
