@@ -1,7 +1,12 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
-import { NEEDS_COST_VIEW, PRICE_NOT_HERE, TOO_MANY_PRICES } from "../../src/lib/price-margin-text";
+import {
+  NEEDS_COST_VIEW,
+  PRICE_NOT_HERE,
+  PRICE_TWICE,
+  TOO_MANY_PRICES,
+} from "../../src/lib/price-margin-text";
 import { SPECIAL_PRICE_STAYS } from "../../src/lib/special-prices";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
@@ -348,6 +353,37 @@ medusaIntegrationTestRunner({
         expect(answer(await post(box, { amount: 965 }, manager))).toEqual(BELOW);
       });
 
+      it("the region's row named twice, over a low Price BDT: refused (issue 2444)", async () => {
+        const product = `/admin/products/${productId}`;
+        const bdt = (amount: number, more: object = {}) => ({
+          currency_code: "bdt",
+          amount,
+          ...more,
+        });
+        const region = { rules: { region_id: regionId } };
+        const first = { prices: [bdt(1500), bdt(1400, region)] };
+        expect(answer(await post(`${product}/variants/${camera}`, first, manager))).toEqual(SAVED);
+        const before = await prices();
+        const row = (amount: number) => before.find((p) => p.amount === amount)!.id;
+        // Medusa saves the region's row as the group's: everyone in the region would pay 500.
+        const sent = [
+          bdt(500, { id: row(1500) }),
+          bdt(1400, { id: row(1400) }),
+          bdt(1400, { id: row(1400), rules: { "customer.groups.id": "cusgroup_dealers" } }),
+        ];
+        const variants = [{ id: camera, prices: sent }, { id: other }];
+        for (const [path, body] of [
+          [`${product}/variants/${camera}`, { prices: sent }],
+          [`${product}/variants/batch`, { update: [variants[0]] }],
+          [product, { variants }],
+          ["/admin/products/batch", { update: [{ id: productId, variants }] }],
+        ] as [string, object][]) {
+          const res = await post(path, body, manager);
+          expect([res.status, res.data.message]).toEqual([400, PRICE_TWICE]);
+          expect(await prices()).toEqual(before);
+        }
+      });
+
       it("a save through Medusa's routes keeps every special price, or is refused (issue 2444)", async () => {
         const [query, pricing] = [
           getContainer().resolve(ContainerRegistrationKeys.QUERY),
@@ -420,6 +456,25 @@ medusaIntegrationTestRunner({
             ]);
           }
           expect(await stored()).toEqual(before);
+        }
+        // One row named twice: Medusa saves only the last line.
+        const dealer = before.find((p) => p.price.includes("customer.groups.id"))!;
+        const rest = before.filter((p) => p !== dealer);
+        const group = { rules: { "customer.groups.id": "cusgroup_dealers" } };
+        const back = rest.map((p) => bdt(Number(p.price.split(" | ")[0]), { id: p.id }));
+        const line = (amount: number, more: object = {}) => bdt(amount, { id: dealer.id, ...more });
+        for (const twice of [
+          // The dealer's price, then the same one for everyone; and the other way round.
+          [...back, line(1400), line(1400, { rules: {} })],
+          [...back, line(1400, { rules: {} }), line(1400)],
+          // Below the margin.
+          [...back, line(1400), line(500, group)],
+        ]) {
+          for (const [path, body] of routes(twice)) {
+            const res = await post(path, body, manager);
+            expect([res.status, res.data.message]).toEqual([400, PRICE_TWICE]);
+            expect(await stored()).toEqual(before);
+          }
         }
         // Everything sent back, with a new normal price; and a save without prices.
         const amounts = before.map((p) => bdt(Number(p.price.split(" | ")[0]), { id: p.id }));

@@ -1,4 +1,9 @@
-import { NEEDS_COST_VIEW, PRICE_NOT_HERE, TOO_MANY_PRICES } from "../../lib/price-margin-text";
+import {
+  NEEDS_COST_VIEW,
+  PRICE_NOT_HERE,
+  PRICE_TWICE,
+  TOO_MANY_PRICES,
+} from "../../lib/price-margin-text";
 import { SPECIAL_PRICE_STAYS } from "../../lib/special-prices";
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
@@ -315,6 +320,7 @@ const KNOWN_BN: Record<string, string> = {
     "সেভ হয়নি। আপনার রোলে কেনা দাম দেখা যায় না, তাই কেনা দাম দেওয়া আছে এমন পণ্যে নতুন বা আগের চেয়ে কম দাম দেওয়া যায় না। মালিক বা ম্যানেজারকে বলুন।",
   [TOO_MANY_PRICES]:
     "কিছু সেভ হয়নি। একটি ভ্যারিয়েন্টের নিজের সর্বোচ্চ 50টি দাম থাকতে পারে, আর একটি প্রাইস লিস্টে তার সর্বোচ্চ 50টি দাম।",
+  [PRICE_TWICE]: "কিছু সেভ হয়নি। এই দামগুলোর একটি একই সেভে দুইবার আছে। পেজটি আবার লোড করুন।",
   [PRICE_NOT_HERE]:
     "কিছু সেভ হয়নি। এই দামগুলোর একটি আর নেই, অথবা সেটি অন্য কিছুর দাম। পেজটি আবার লোড করুন।",
   // src/lib/special-prices.ts (issue 2444)
