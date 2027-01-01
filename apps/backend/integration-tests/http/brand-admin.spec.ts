@@ -435,6 +435,17 @@ medusaIntegrationTestRunner({
         });
         expect(failed.status).toBe(400);
 
+        // Issue 2336: a save that also changes the title fails on the brand before anything is
+        // written, so the same value still saves, with no 409 in between.
+        const failedWithTitle = await post(path, {
+          title: "Not written",
+          additional_data: { expected_updated_at: seen, brand_id: "brand_missing" },
+        });
+        expect(failedWithTitle.status).toBe(400);
+        const after = (await get(`${path}?fields=title,updated_at`)).data.product;
+        expect(after.title).not.toBe("Not written");
+        expect(after.updated_at).toBe(seen);
+
         const first = await save("First", seen);
         expect([first.status, first.data.product.title]).toEqual([200, "First"]);
         expect(first.data.product.updated_at).not.toBe(seen);
