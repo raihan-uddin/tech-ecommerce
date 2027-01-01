@@ -10,13 +10,13 @@ import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { NEW_PRODUCT, PRODUCTS } from "../../lib/messages.ts";
 import { canCreateProducts } from "../../lib/new-product.ts";
+import { categoryOptions } from "../../lib/product.ts";
 import {
   DEFAULTS,
   PAGE_SIZE,
   STOCK_FILTERS,
   TABS,
   batchBody,
-  categoryParents,
   categoryTree,
   isFiltered,
   overviewPath,
@@ -424,9 +424,10 @@ function Filters({
     // `go` reads the URL itself; only the text and the URL's search matter here.
   }, [text, params.q]);
 
-  const parents = categoryParents(categories);
-  const categoryOptions = categoryTree(categories).map((c) => {
-    const where = parents.get(c.id);
+  // "Security › Cameras › Dome": the name to pick, and where it sits beside it.
+  const paths = new Map(categoryOptions(categories).map((c) => [c.id, c.label]));
+  const categoryList = categoryTree(categories).map((c) => {
+    const where = paths.get(c.id)?.split(" › ").slice(0, -1).join(" › ");
     return { value: c.id, label: c.name, meta: where ? PRODUCTS.categoryIn(where) : undefined };
   });
 
@@ -457,7 +458,7 @@ function Filters({
         <Combobox
           label={T.category}
           placeholder={T.categoryAll}
-          options={categoryOptions}
+          options={categoryList}
           value={params.category || null}
           onChange={(id) => id !== params.category && go({ category: id ?? "", subcats: true })}
           recentKey="products-filter-category"
