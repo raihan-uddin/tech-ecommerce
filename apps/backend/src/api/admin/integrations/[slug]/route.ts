@@ -2,7 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { syncAccessGroup } from "../../../../lib/staff/cf-access";
-import { connectorChanges } from "../../../../lib/connector-changes";
+import { riskyEmailChanges } from "../../../../lib/connector-changes";
 import { auditActor } from "../../../../lib/audit/actor";
 import { withConnectorLock } from "../../../../lib/connector-lock";
 import { connectorView, refreshStorefront } from "../../../../lib/integrations/admin";
@@ -62,7 +62,7 @@ export async function POST(
       const after = withPatch(before, settings);
       await tellOwnersBefore(
         req.scope,
-        connectorChanges(slug, before, after, Object.keys(secrets)),
+        riskyEmailChanges(before, after, Object.keys(secrets)),
         auditActor(req).user_id,
       );
     }

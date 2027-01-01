@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import { OUTDATED_ID, SKIPPED_ID } from "../lib/email/interrupted";
+import { WENT_OUT } from "../lib/email/interrupted";
 import {
   EMAIL_RETRY_WINDOW_MS,
   MAX_EMAIL_ATTEMPTS,
@@ -51,8 +51,7 @@ async function toldBefore(container: MedusaContainer, template: string, now: Dat
             max(data->>'until') filter (where went_out) as until,
             bool_or(status <> 'success' and created_at > ?
                     and coalesce((data->>'_attempts')::int, 1) < ?) as waiting
-       from (select *, status = 'success' and data->>'_test' is null
-                       and coalesce(external_id, '') <> all(?) as went_out
+       from (select *, ${WENT_OUT} as went_out
                from notification
               where channel = 'email' and template = ? and created_at >= ?
                 and deleted_at is null) n
@@ -60,7 +59,6 @@ async function toldBefore(container: MedusaContainer, template: string, now: Dat
     [
       new Date(+now - EMAIL_RETRY_WINDOW_MS),
       MAX_EMAIL_ATTEMPTS,
-      [SKIPPED_ID, OUTDATED_ID],
       template,
       new Date(+now - MONTH_MS),
     ],
@@ -92,10 +90,11 @@ const untilOf = (now: Date) =>
 const BEFORE_MS = 5000;
 
 /**
- * Right before a change to the email connector (`changes`: lib/connector-changes.ts) is saved, the
- * Owners hear of it over the connection as it is now, with all they were not told yet. The same
- * kind of change makes one email in half an hour. Never throws, and the save goes on after
- * BEFORE_MS whatever happens: the job tells them later.
+ * Right before a change to the email connector (`riskyEmailChanges` in lib/connector-changes.ts) is
+ * saved, the Owners hear of it over the connection as it is now, with all they were not told yet.
+ * The same kind of change by the same person makes one email in half an hour. Never throws, and the
+ * save goes on after BEFORE_MS whatever happens. The job tells them again after the save: the
+ * connection as it was may have been failing.
  */
 export async function tellOwnersBefore(
   container: MedusaContainer,
@@ -108,6 +107,9 @@ export async function tellOwnersBefore(
     if (!(await emailIsOn(container))) return;
     const told = await toldBefore(container, STAFF_SETTINGS_CHANGED, now);
     const turn = Math.floor(+now / GAP_MS);
+    // At most six emails in half an hour: with a weightier change, the details make no other one.
+    const weighty = changes.filter((c) => !c.endsWith(":details"));
+    const kind = (weighty.length ? weighty : changes).join();
     await Promise.all(
       (await ownersOf(container)).map(({ email: to }) =>
         queueEmail(container, {
@@ -118,7 +120,7 @@ export async function tellOwnersBefore(
             until: untilOf(now),
             coming: { by, at: now.toISOString(), changes },
           },
-          idempotency_key: `${STAFF_SETTINGS_CHANGED}:${changes.join()}:${turn}:${to.toLowerCase()}`,
+          idempotency_key: `${STAFF_SETTINGS_CHANGED}:${kind}:${by}:${turn}:${to.toLowerCase()}`,
           trigger: "settings-notice",
         }),
       ),
@@ -138,10 +140,11 @@ export async function tellOwnersBefore(
 
 /**
  * One email to every active Owner about the changed settings (lib/settings-notice.ts), and one to
- * an address that was taken off the order alert list or an Owner whose access ended. On its own, after the save: whatever goes
- * wrong here or at the email service, the save is done. The last email that really went out to an
- * address says how far it was told (`data.until`), at most 30 days back; `retry-failed-emails`
- * repeats a failed one. While email is off nothing is queued. Returns how many were queued.
+ * an address that was taken off the order alert list or to an Owner whose access ended. On its own,
+ * after the save: whatever goes wrong here or at the email service, the save is done. The last
+ * email that really went out to an address says how far it was told (`data.until`), at most 30
+ * days back; `retry-failed-emails` repeats a failed one. While email is off nothing is queued.
+ * Returns how many were queued.
  */
 export async function sendSettingsNotices(container: MedusaContainer, now = new Date()) {
   if (!(await emailIsOn(container))) return 0;
@@ -218,17 +221,19 @@ export async function sendSettingsNotices(container: MedusaContainer, now = new 
       .resolve(Modules.USER)
       .listUsers(
         { id: ended.map((e) => e.user_id) },
-        { select: ["id", "email"], take: ended.length },
+        { select: ["id", "email"], take: ended.length, withDeleted: true },
       );
     for (const { id, user_id, action, created_at } of ended) {
       const to = users.find((u) => u.id === user_id)?.email;
-      const last = to && before.get(to.toLowerCase());
-      if (!to || (last && +now - +new Date(last.tried) < DAY_MS)) continue;
-      if (last && last.sent && new Date(last.sent) > new Date(created_at)) continue;
+      // Somebody who was deleted and invited again as an Owner has another account.
+      if (!to || owners.some((o) => o.email.toLowerCase() === to.toLowerCase())) continue;
+      const last = before.get(to.toLowerCase());
+      if (last && +now - +new Date(last.tried) < DAY_MS) continue;
+      if (last?.sent && new Date(last.sent) > new Date(created_at)) continue;
       await queueEmail(container, {
         to,
         template: STAFF_OWNER_ENDED,
-        ref: { user_id, how: action === "user.disable" ? "off" : "role" },
+        ref: { user_id, how: action === "role.change" ? "role" : "off" },
         idempotency_key: `${STAFF_OWNER_ENDED}:${id}`,
         trigger: "settings-notice",
       });

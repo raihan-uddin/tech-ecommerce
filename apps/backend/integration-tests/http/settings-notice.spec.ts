@@ -53,6 +53,11 @@ medusaIntegrationTestRunner({
                  to_jsonb(to_char(((data->>'until')::timestamptz ${ago}) at time zone 'UTC',
                                   'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))) else data end`,
           );
+          await trx.raw(
+            `update notification set data = jsonb_set(data, '{coming,at}',
+                 to_jsonb(((data->'coming'->>'at')::timestamptz ${ago})::text))
+               where jsonb_exists(data, 'coming')`,
+          );
         });
       };
       const run = async (min: number) => {
@@ -213,7 +218,7 @@ medusaIntegrationTestRunner({
         expect(html).toMatch(/<td>[^<]*→ 01711111111/);
         expect(text).toContain("→ 01711111111");
         expect(text).toMatch(/Google Maps link: .* → maps\. example\. com \(https: /);
-        expect(text).toContain("the part after the “?” is not shown");
+        expect(text).toContain("the end of the link is not shown here: see the settings");
         expect(text).not.toContain("secret-part");
       });
 
@@ -258,7 +263,7 @@ medusaIntegrationTestRunner({
         expect(await run(6)).toBe(2);
         const { text, html } = brevo.sent[0]!;
         expect(text).toContain(
-          "Integration: bKash (tokenised checkout): keys or account details changed, put in test mode, switched on",
+          "Integration: bKash (tokenised checkout): account details changed, keys changed, put in test mode, switched on",
         );
         expect(text + html).not.toMatch(/shop-user|1234567890|abcdef|9876543210|Steadfast/);
         await pass(31);
@@ -267,37 +272,62 @@ medusaIntegrationTestRunner({
         const res = await api.delete("/admin/integrations/bkash/secrets/app_key", { headers });
         expect(res.status).toBe(200);
         expect(await run(6)).toBe(2);
-        expect(brevo.sent[0]!.text).toContain("switched off, keys or account details changed");
+        expect(brevo.sent[0]!.text).toContain("switched off, keys changed");
       });
 
       it("a change to the email service is told before it is saved, with what was not told yet", async () => {
         await business({ hotline: "01711111111" });
         await pass(2);
+        await business({ whatsapp: "01733333333" }); // a moment before
         await connector("email", { from_name: "" }); // a required box: no email from now on
         expect(to()).toEqual(OWNERS);
         const { text } = brevo.sent[0]!;
         expect(text).toContain(
-          "Integration: Transactional email (Brevo): switched off, keys or account details changed (this email was sent just before the change)",
+          "Integration: Transactional email (Brevo): switched off, account details changed (this email was sent just before the change)",
         );
         expect(text).toContain("→ 01711111111");
+        expect(text).toContain("→ 01733333333");
+        expect(text).toContain(
+          "After this change, the shop's emails may no longer arrive. Look for later changes in the activity log.",
+        );
+        expect(text).toContain(
+          "এই বদলের পরে শপের ইমেইল আর নাও আসতে পারে। পরে আর কিছু বদলেছে কি না, অ্যাক্টিভিটি লগে দেখুন।",
+        );
         expect(text).toContain(`Changed by: ${OWNERS[0]}`);
         expect(await run(60)).toBe(0);
         await connector("email", { from_name: "Shop" });
         expect(await run(6)).toBe(2);
-        expect(brevo.sent.at(-1)!.text).toContain("keys or account details changed, switched on");
+        expect(brevo.sent.at(-1)!.text).toContain("account details changed, switched on");
         expect(brevo.sent.at(-1)!.text).not.toContain("01711111111"); // told already
       });
 
-      it("the same change to the email service again and again makes one email, and a save never waits long", async () => {
-        for (const name of ["A", "B", "C"]) await connector("email", { from_name: name });
-        expect(brevo.sent.length).toBeLessThanOrEqual(4); // two Owners; a new half hour may start
+      it("a new key is told over the old connection, whoever changed something else before it", async () => {
+        const key = (n: number) => ({ api_key: `test-key-${n}-000000000000` });
+        await connector("email", { from_name: "Other" }); // harmless: told later
+        expect(brevo.sent).toEqual([]);
+        await connector("email", { from_email: "a@example.test" });
+        await connector("email", key(1));
+        expect(brevo.sent).toHaveLength(4);
+        await connector("email", { ...key(2), from_name: "Again" }); // the same kind, the same person
+        expect(brevo.sent).toHaveLength(4);
+        const other = await staffUser(getContainer(), "owner");
+        const mine = headers;
+        headers = other.headers;
+        await connector("email", key(3));
+        headers = mine;
+        const texts = brevo.sent.slice(4).map((m) => m.text);
+        expect(texts).toHaveLength(3); // three Owners now
+        expect(texts[0]).toContain(other.user.email);
+        expect(texts[0]).toContain("keys changed");
+        expect(texts[0]).not.toMatch(/test-key/);
+      });
+
+      it("a save never waits for the email service", async () => {
         brevo.down = true;
         await connector("email", { mode: "sandbox" });
-        expect(
-          (await api.get("/admin/integrations/email", { headers })).data.integration.fields.find(
-            (f: { key: string }) => f.key === "mode",
-          ).value,
-        ).toBe("sandbox");
+        const { data } = await api.get("/admin/integrations/email", { headers });
+        const mode = data.integration.fields.find((f: { key: string }) => f.key === "mode");
+        expect(mode.value).toBe("sandbox");
       });
 
       it("somebody whose Owner access ends gets a short email, unless they are an Owner again", async () => {
@@ -328,11 +358,42 @@ medusaIntegrationTestRunner({
       it("an Owner whose account is deleted hears it too", async () => {
         const container = getContainer();
         const other = (await container.resolve(Modules.USER).listUsers({ email: OWNERS[1]! }))[0]!;
+        await configureEmail(container, "sandbox");
         expect((await api.delete(`/admin/users/${other.id}`, { headers })).status).toBe(200);
-        for (let i = 0; i < 50 && !brevo.sent.length; i++)
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        for (let i = 0; i < 50; i++) {
+          const { rows } = await pg.raw(
+            "select 1 from audit_entry where action = 'user.owner_deleted'",
+          );
+          if (rows.length) break;
           await new Promise((r) => setTimeout(r, 100));
-        expect(to()).toEqual([OWNERS[1]]);
-        expect(brevo.sent[0]!.text).toContain("You can no longer sign in");
+        }
+        expect(await run(25 * 60)).toBe(0); // in test mode nobody is told
+        await configureEmail(container, "live");
+        expect(await run(1)).toBe(2); // the other Owner hears about the test mode
+        expect(to()).toEqual(OWNERS);
+        expect(brevo.sent.find((m) => m.to === OWNERS[1])!.text).toContain(
+          "You can no longer sign in",
+        );
+        brevo.sent.length = 0;
+        await run(25 * 60);
+        expect(to()).toEqual([OWNERS[0]]); // about the email service; the other one is not told twice
+      });
+
+      it("the email after a change to the email service says that it may be known already", async () => {
+        const again = "You may already have an email about the change to the email service.";
+        await connector("email", { api_key: "test-key-4-000000000000" });
+        expect(brevo.sent[0]!.text).not.toContain(again);
+        await business({ hotline: "01711111111" });
+        brevo.sent.length = 0;
+        expect(await run(31)).toBe(2);
+        expect(brevo.sent[0]!.text).toContain(again);
+        expect(brevo.sent[0]!.text).toContain("→ 01711111111");
+        brevo.sent.length = 0;
+        await connector("email", { from_name: "Other" }); // not told before the save
+        await connector("bkash", { mode: "sandbox" });
+        expect(await run(31)).toBe(2);
+        expect(brevo.sent[0]!.text).not.toContain(again);
       });
 
       it("an email that was sent in test mode does not count as told", async () => {

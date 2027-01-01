@@ -1,8 +1,6 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
-import { Modules } from "@medusajs/framework/utils";
-import { queueEmail } from "../lib/email/order-emails";
-import { STAFF_OWNER_ENDED } from "../lib/email/templates";
 import { OWNER_ROLE } from "../lib/rbac/matrix";
+import { OWNER_DELETED, OWNER_ENDED } from "../lib/rbac/owner-ended";
 import { recordAuditWithRetry } from "../lib/audit/record";
 import { STAFF_RBAC_MODULE } from "../modules/staff-rbac";
 import type StaffRbacModuleService from "../modules/staff-rbac/service";
@@ -36,16 +34,14 @@ export default async function staffUserDeleted({
   const rows = await rbac.listUserRoles({ user_id: data.id });
   if (rows.length) await rbac.deleteUserRoles(rows.map((r) => r.id));
   if (!wasOwner) return;
-  const [user] = await container
-    .resolve(Modules.USER)
-    .listUsers({ id: data.id }, { select: ["id", "email"], withDeleted: true });
-  if (!user) return;
-  await queueEmail(container, {
-    to: user.email,
-    template: STAFF_OWNER_ENDED,
-    ref: { user_id: data.id, how: "off" },
-    idempotency_key: `${STAFF_OWNER_ENDED}:${data.id}:deleted`,
-    trigger: "user.deleted",
+  // The job `settings-notice` tells them, also when email is off now.
+  await recordAuditWithRetry(container, {
+    actor: { user_id: null, role: null },
+    action: OWNER_DELETED,
+    entity_type: "user",
+    entity_id: data.id,
+    after: { deleted: true, _changed: [OWNER_ENDED] },
+    source: "system",
   });
 }
 

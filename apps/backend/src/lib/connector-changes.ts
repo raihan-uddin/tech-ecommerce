@@ -9,10 +9,8 @@ const KINDS = {
   off: { en: "switched off", bn: "বন্ধ করা হয়েছে" },
   sandbox: { en: "put in test mode", bn: "টেস্ট মোডে নেওয়া হয়েছে" },
   live: { en: "put in live mode", bn: "লাইভ মোডে নেওয়া হয়েছে" },
-  details: {
-    en: "keys or account details changed",
-    bn: "কী বা অ্যাকাউন্টের তথ্য বদলানো হয়েছে",
-  },
+  keys: { en: "keys changed", bn: "গোপন কী বদলানো হয়েছে" },
+  details: { en: "account details changed", bn: "অ্যাকাউন্টের তথ্য বদলানো হয়েছে" },
 };
 type Kind = keyof typeof KINDS;
 
@@ -41,8 +39,26 @@ export function connectorChanges(
   const other = def.fields.some(
     (f) => !f.secret && !["enabled", "mode"].includes(f.key) && old[f.key] !== after[f.key],
   );
-  if (keys.length || other) kinds.push("details");
+  if (keys.length) kinds.push("keys");
+  if (other) kinds.push("details");
   return kinds.map((kind) => `${slug}:${kind}`);
+}
+
+/**
+ * The changes to the email connector after which an email may not arrive any more. Only another
+ * sender name or reply-to address is none: the emails go out as before.
+ */
+export function riskyEmailChanges(
+  before: Values,
+  after: Values,
+  keys: readonly string[],
+): string[] {
+  const changes = connectorChanges("email", before, after, keys);
+  const harmless =
+    changes.join() === "email:details" &&
+    before.from_email === after.from_email &&
+    before.provider === after.provider;
+  return harmless ? [] : changes;
 }
 
 /** One row of the email for each connector; the changes in the order they come in. */

@@ -20,7 +20,7 @@ import {
 import { shownReference } from "../payments/check-payments";
 import { GATEWAYS } from "../payments/gateways";
 import { stillOpen } from "../payments/payment-checks";
-import { settingsChange } from "../settings-notice";
+import { emailChangeTold, settingsChange } from "../settings-notice";
 import { unfinishedBetween } from "../unfinished-orders";
 import {
   renderAlertsStopped,
@@ -141,10 +141,17 @@ async function paymentChecks(container: MedusaContainer, { check_ids }: Data): P
   });
 }
 
-async function settingsChanged(container: MedusaContainer, data: Data): Promise<Message> {
+async function settingsChanged(
+  container: MedusaContainer,
+  data: Data,
+  to: string,
+): Promise<Message> {
   if (!data.since || !data.until) throw new Error("Email has no time window");
-  const change = await settingsChange(container, new Date(data.since), new Date(data.until));
   const { coming } = data;
+  // Up to the change itself. `until` stays a little earlier: a save that was being written then is
+  // in the next email.
+  const until = new Date(coming?.at ?? data.until);
+  const change = await settingsChange(container, new Date(data.since), until);
   if (!change && !coming) throw new NothingToTell();
   const [by] = coming?.by
     ? await container
@@ -160,6 +167,8 @@ async function settingsChanged(container: MedusaContainer, data: Data): Promise<
     who: [...new Set([...(change?.who ?? []), ...(by ? [by.email] : [])])],
     when: { en: when("en"), bn: when("bn") },
     parts: [...connectorParts(coming?.changes ?? [], true), ...(change?.parts ?? [])],
+    last: !!coming,
+    again: !coming && (await emailChangeTold(container, to, new Date(data.since), until)),
     url: adminAppUrl(process.env, "/settings/activity-log"),
   });
 }

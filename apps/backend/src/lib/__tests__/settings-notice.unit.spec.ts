@@ -90,12 +90,22 @@ describe("which parts of a setting an Owner hears about", () => {
     );
     expect(en).toMatch(/^other\. ?example\. com \(https: /);
     expect(en).toContain("→ maps. example. com (");
-    expect(en).toContain("; the part after the “?” is not shown)");
-    expect(bn).toContain("; “?”-এর পরের অংশ দেখানো হয়নি)");
+    expect(en).toContain("; the end of the link is not shown here: see the settings)");
+    expect(bn).toContain("; লিংকের শেষের অংশ এখানে দেখানো হয়নি: সেটিংসে দেখুন)");
     expect(en).not.toMatch(/https:\/\/|example\.com/);
-    expect(fromTo("a@shop.test", "b@example.com", once).en).not.toContain("@");
+    expect(fromTo("a@shop.test", "b.com@mail.example.com", once).en).toBe(
+      "a@shop. test → b. com@mail. example. com",
+    );
+    expect(fromTo(null, "ftp://www.example.com/a", once).en).toMatch(
+      /^empty → www\. example\. com \(ftp: /,
+    );
     const same = "https://maps.example.com/url?…";
-    expect(fromTo(same, same, once).en).toMatch(/only the part after the “\?” was changed$/);
+    expect(fromTo(same, same, once).en).toMatch(/only the end of the link was changed$/);
+    // Another link in between, and then perhaps another end: not "set back".
+    const again = fromTo(same, same, { saves: 2, values: ["https://x.example.com/"], more: 0 });
+    expect(again.en).toContain(": changed; the part shown here is now as before (saved 2 times). ");
+    expect(again.bn).toContain(": বদলানো হয়েছে; এখানে দেখানো অংশটি এখন আগের মতোই আছে (2 বার ");
+    expect(again.en).not.toContain("set back");
     const longest = `https://example.com/${"a".repeat(480)}`;
     expect(fromTo(null, longest, once).en).toContain("a".repeat(480));
   });

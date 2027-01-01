@@ -1310,6 +1310,10 @@ export function renderSettingsChanged(data: {
   who: string[];
   when: Pair;
   parts: { label: Pair; value: Pair }[];
+  /** Sent before a change to the email service: it may be the last one that arrives. */
+  last?: boolean;
+  /** The change to the email service in it was told before it was saved. */
+  again?: boolean;
   url: string | null;
 }): Pick<EmailMessage, "subject" | "html" | "text"> {
   const words = {
@@ -1318,6 +1322,8 @@ export function renderSettingsChanged(data: {
       body: "Did nobody in the shop do this? First switch off the account under “Changed by”, in Settings → Roles & staff. Is it your own account? Then press “Reset” on the sign-in page and choose a new password. After that, put the settings right.",
       who: "Changed by",
       when: "Time",
+      last: "After this change, the shop's emails may no longer arrive. Look for later changes in the activity log.",
+      again: "You may already have an email about the change to the email service.",
       link: "Open the activity log",
       nobody: "The system (no staff account)",
     },
@@ -1326,6 +1332,8 @@ export function renderSettingsChanged(data: {
       body: "শপের কেউ এটা করেননি? তাহলে আগে Settings → Roles & staff-এ গিয়ে “কে বদলেছেন”-এর পাশে লেখা অ্যাকাউন্টটি বন্ধ করুন। সেটি আপনার নিজের অ্যাকাউন্ট হলে লগইন পেজে “Reset” চেপে নতুন পাসওয়ার্ড দিন। তারপর সেটিংস ঠিক করুন।",
       who: "কে বদলেছেন",
       when: "সময়",
+      last: "এই বদলের পরে শপের ইমেইল আর নাও আসতে পারে। পরে আর কিছু বদলেছে কি না, অ্যাক্টিভিটি লগে দেখুন।",
+      again: "ইমেইল সার্ভিসের বদলের কথা জানিয়ে একটি ইমেইল আপনি হয়তো আগেই পেয়েছেন।",
       link: "অ্যাক্টিভিটি লগ খুলুন",
       nobody: "সিস্টেম (কোনো স্টাফ অ্যাকাউন্ট নয়)",
     },
@@ -1343,6 +1351,8 @@ export function renderSettingsChanged(data: {
           ...data.parts.map((p): [string, string] => [p.label[l], p.value[l]]),
         ],
       },
+      ...(data.again ? [{ p: words[l].again }] : []),
+      ...(data.last ? [{ p: words[l].last }] : []),
       ...(data.url ? [{ link: { label: words[l].link, href: data.url } }] : []),
     ]),
     data.store,
@@ -1379,21 +1389,25 @@ export function renderOwnerEnded(data: {
 }): Pick<EmailMessage, "subject" | "html" | "text"> {
   const { name } = data.store;
   const role = data.how === "role";
+  const words = {
+    en: "If you did not expect this, call another Owner whom you know. Is there none? Then call our support, the people who look after this admin.",
+    bn: "এটি আপনার জানা না থাকলে আপনার পরিচিত অন্য কোনো মালিককে ফোন করুন। এমন কেউ না থাকলে আমাদের সাপোর্টকে ফোন করুন, যারা এই অ্যাডমিনের দেখাশোনা করে।",
+  };
   return render(
     "en",
     `${name}: you are no longer an Owner · আপনি আর মালিক নন`,
     [
-      { h: role ? "You are no longer an Owner" : "Your Owner account was switched off" },
+      { h: role ? "You are no longer an Owner" : "Your Owner account no longer works" },
       {
         p: role
-          ? `Your account in the admin of ${name} no longer has the Owner role. If you did not expect this, call another Owner of the shop.`
-          : `You can no longer sign in to the admin of ${name}. If you did not expect this, call another Owner of the shop.`,
+          ? `Your account in the admin of ${name} no longer has the Owner role. ${words.en}`
+          : `You can no longer sign in to the admin of ${name}. ${words.en}`,
       },
-      { h: role ? "আপনি আর মালিক নন" : "আপনার মালিক অ্যাকাউন্টটি বন্ধ করা হয়েছে" },
+      { h: role ? "আপনি আর মালিক নন" : "আপনার মালিক অ্যাকাউন্টটি আর চালু নেই" },
       {
         p: role
-          ? `${name}-এর অ্যাডমিনে আপনার অ্যাকাউন্টে আর মালিকের রোল নেই। এটি আপনার জানা না থাকলে শপের অন্য কোনো মালিককে ফোন করুন।`
-          : `আপনি আর ${name}-এর অ্যাডমিনে লগইন করতে পারবেন না। এটি আপনার জানা না থাকলে শপের অন্য কোনো মালিককে ফোন করুন।`,
+          ? `${name}-এর অ্যাডমিনে আপনার অ্যাকাউন্টে আর মালিকের রোল নেই। ${words.bn}`
+          : `আপনি আর ${name}-এর অ্যাডমিনে লগইন করতে পারবেন না। ${words.bn}`,
       },
     ],
     data.store,

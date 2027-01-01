@@ -5,6 +5,8 @@ import { AUDIT_LOG_MODULE } from "../modules/audit-log";
 import type AuditLogModuleService from "../modules/audit-log/service";
 import { LEFT_OUT } from "./audit/record";
 import { connectorParts } from "./connector-changes";
+import { WENT_OUT } from "./email/interrupted";
+import { STAFF_SETTINGS_CHANGED } from "./email/templates";
 import { courierName } from "./couriers";
 import { eventLabels, unlinked } from "./notifications/gate";
 
@@ -173,10 +175,10 @@ const PHONE_LABELS: Record<string, Pair | undefined> = {
 /** As long as a link can be (packages/clients/src/settings.ts). */
 const MAX_TEXT = 500;
 const short = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text);
-const LINK = /^https?:/i;
+const LINK = /^[a-z][a-z\d+.-]*:\/\//i;
 const NOT_SHOWN: Pair = {
-  en: "the part after the “?” is not shown",
-  bn: "“?”-এর পরের অংশ দেখানো হয়নি",
+  en: "the end of the link is not shown here: see the settings",
+  bn: "লিংকের শেষের অংশ এখানে দেখানো হয়নি: সেটিংসে দেখুন",
 };
 const EMPTY: Pair = { en: "empty", bn: "ফাঁকা" };
 
@@ -193,13 +195,20 @@ function link(text: string, locale: keyof Pair): string {
   return `${website} (${short(url)}${cut ? `; ${NOT_SHOWN[locale]}` : ""})`;
 }
 
+/** "a@shop.com" → "a@shop. com": the "@" stays, so that an Owner can compare it. */
+const email = (local: string, domain: string) =>
+  `${unlinked(local)}@${domain.replaceAll(".", ". ")}`;
+
 /** No app makes a link of it: it may be somebody else's. */
 function shown(value: unknown, locale: keyof Pair): string {
   const label = (v: unknown) => PHONE_LABELS[String(v)]?.[locale] ?? String(v);
   const text = Array.isArray(value)
     ? value.map((p) => `${label(object(p).label)}: ${object(p).number}`).join(", ")
     : String(value ?? "");
-  return unlinked(LINK.test(text) ? link(text, locale) : short(text)) || EMPTY[locale];
+  if (LINK.test(text)) return unlinked(link(text, locale));
+  const [, local, domain] = /^([^\s@]+)@([^\s@]+)$/.exec(text) ?? [];
+  if (local && domain) return email(local, domain);
+  return unlinked(short(text)) || EMPTY[locale];
 }
 const TOO_LONG: Pair = {
   en: "changed (too long for this email: look in the settings)",
@@ -217,21 +226,56 @@ export function fromTo(old: unknown, now: unknown, { saves, values, more }: Mean
   }
   if (values.length) {
     const between = pair((l) => values.map((v) => shown(v, l)).join("; "));
+    // The end of the link may be another one now: the log leaves it out.
+    const back = String(now).endsWith(LEFT_OUT)
+      ? {
+          en: "changed; the part shown here is now as before",
+          bn: "বদলানো হয়েছে; এখানে দেখানো অংশটি এখন আগের মতোই আছে",
+        }
+      : { en: "changed and set back", bn: "বদলে আবার আগের মতো করা হয়েছে" };
     return {
-      en: `${shown(now, "en")}: changed and set back (saved ${saves} times). In between: ${between.en}${more ? `; and ${more} more` : ""}`,
-      bn: `${shown(now, "bn")}: বদলে আবার আগের মতো করা হয়েছে (${saves} বার সেভ হয়েছে)। মাঝখানে ছিল: ${between.bn}${more ? `; এবং আরও ${more}টি` : ""}`,
+      en: `${shown(now, "en")}: ${back.en} (saved ${saves} times). In between: ${between.en}${more ? `; and ${more} more` : ""}`,
+      bn: `${shown(now, "bn")}: ${back.bn} (${saves} বার সেভ হয়েছে)। মাঝখানে ছিল: ${between.bn}${more ? `; এবং আরও ${more}টি` : ""}`,
     };
   }
   // The log has the same each time, so the change is in what it leaves out.
   return LINK.test(String(now))
     ? {
-        en: `${shown(now, "en")}: only the part after the “?” was changed`,
-        bn: `${shown(now, "bn")}: শুধু “?”-এর পরের অংশ বদলানো হয়েছে`,
+        en: `${shown(now, "en")}: only the end of the link was changed`,
+        bn: `${shown(now, "bn")}: শুধু লিংকের শেষের অংশ বদলানো হয়েছে`,
       }
     : {
         en: `${shown(now, "en")}: changed and set back`,
         bn: `${shown(now, "bn")}: বদলে আবার আগের মতো করা হয়েছে`,
       };
+}
+
+/**
+ * Whether an email to `to` before the save (`tellOwnersBefore`) had a change to the email service
+ * that is in [since, until): the same kind of change, by the same person, saved right after it.
+ */
+export async function emailChangeTold(
+  container: MedusaContainer,
+  to: string,
+  since: Date,
+  until: Date,
+): Promise<boolean> {
+  const { rows } = await pgOf(container).raw(
+    `select 1
+       from audit_entry a
+       join (select data->'coming' as coming from notification
+              where channel = 'email' and template = ? and lower("to") = lower(?)
+                and ${WENT_OUT} and jsonb_typeof(data->'coming') = 'object') n
+         on a.created_at >= (n.coming->>'at')::timestamptz
+        and a.created_at < (n.coming->>'at')::timestamptz + interval '1 minute'
+        and a.actor_user_id is not distinct from n.coming->>'by'
+        and a.after->'_changed' = n.coming->'changes'
+      where a.action = 'integration.update' and a.entity_id = 'email'
+        and a.created_at >= ? and a.created_at < ?
+      limit 1`,
+    [STAFF_SETTINGS_CHANGED, to, since, until],
+  );
+  return rows.length > 0;
 }
 
 export type SettingsChange = {

@@ -1,4 +1,4 @@
-import { connectorChanges, connectorParts } from "../connector-changes";
+import { connectorChanges, connectorParts, riskyEmailChanges } from "../connector-changes";
 
 describe("what the Owners hear about a payment gateway or the email service", () => {
   it("names the kind of change, and nothing when nothing changed", () => {
@@ -11,8 +11,8 @@ describe("what the Owners hear about a payment gateway or the email service", ()
     ]);
     expect(connectorChanges("bkash", off, { ...off, mode: "live" }, [])).toEqual(["bkash:live"]);
     expect(connectorChanges("bkash", on, { ...on, username: "x" }, [])).toEqual(["bkash:details"]);
-    expect(connectorChanges("bkash", on, on, ["app_key"])).toEqual(["bkash:details"]);
-    expect(connectorChanges("bkash", null, {}, ["app_key"])).toEqual(["bkash:details"]);
+    expect(connectorChanges("bkash", on, on, ["app_key"])).toEqual(["bkash:keys"]);
+    expect(connectorChanges("bkash", null, {}, ["app_key"])).toEqual(["bkash:keys"]);
   });
 
   it("email without a required box is off", () => {
@@ -23,6 +23,17 @@ describe("what the Owners hear about a payment gateway or the email service", ()
     expect(connectorChanges("email", email, { ...email, mode: "sandbox" }, [])).toEqual([
       "email:sandbox",
     ]);
+  });
+
+  it("tells before the save what may stop the emails, not another sender name", () => {
+    const email = { provider: "brevo", mode: "live", from_email: "a@shop.test", from_name: "S" };
+    const risky = (change: object, keys: string[] = []) =>
+      riskyEmailChanges(email, { ...email, ...change }, keys);
+    expect(risky({ from_name: "T", reply_to: "b@shop.test" })).toEqual([]);
+    expect(risky({ from_name: "T" }, ["api_key"])).toEqual(["email:keys", "email:details"]);
+    expect(risky({ from_email: "b@shop.test" })).toEqual(["email:details"]);
+    expect(risky({ from_name: "" })).toEqual(["email:off", "email:details"]);
+    expect(risky({ mode: "sandbox" })).toEqual(["email:sandbox"]);
   });
 
   it("leaves the other integrations out", () => {
