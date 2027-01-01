@@ -496,8 +496,26 @@ function hasPiiKey(body: unknown): boolean {
 /** The request body as it may be stored: field names only for personal data. */
 export function auditBody(path: string, body: unknown): unknown {
   return NAMES_ONLY.some((p) => matches(p, path)) || hasPiiKey(body)
-    ? { fields: fieldNames(body) }
+    ? shortNames(fieldNames(body))
     : body;
+}
+
+const MAX_NAME = 100;
+/** Of all names together, in JSON characters: one entry holds `MAX_STORED_JSON`. */
+const MAX_NAMES = 3_000;
+
+/** No real body has that many names, or so long: what is left out is counted. */
+function shortNames(names: string[]) {
+  const fields: string[] = [];
+  let size = 0;
+  for (const name of names) {
+    const short = name.replace(/\p{Cc}/gu, " ").slice(0, MAX_NAME);
+    size += JSON.stringify(short).length + 1;
+    if (size > MAX_NAMES) break;
+    fields.push(short);
+  }
+  const left = names.length - fields.length;
+  return { fields, ...(left ? { fields_left_out: left } : {}) };
 }
 
 /** `orders.cancel`, `products.update`, `customers.export` … from the method and path. */

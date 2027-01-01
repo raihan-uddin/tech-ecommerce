@@ -424,17 +424,29 @@ export async function checkOrderPrices(
 type Locals = { belowMarginReason?: string; typedPrices?: TypedPrices };
 
 const LOG_ITEMS = 50;
+const LOG_PRODUCTS = 20; // places kept for products, whatever else was typed
 const LOG_TITLE = 200;
 /** Below what one log entry holds (`MAX_STORED_JSON`), with room for the rest of it. */
 const LOG_SIZE = 12_000;
 
-/** What fits in the log: first the items named as a product, then the products, then the rest. */
+/**
+ * What fits in the log: products, items named as one, the other products, the rest. Of each kind the
+ * lowest price first.
+ */
 export function forLog(typed: TypedPrice[]): TypedPrices | undefined {
   if (!typed.length) return undefined;
-  const rank = (t: TypedPrice) => (t.named_as_product ? 0 : t.variant_id ? 1 : 2);
+  const sorted = [...typed].sort((a, b) => a.paid_each - b.paid_each);
+  const products = sorted.filter((t) => t.variant_id);
+  const byHand = sorted.filter((t) => !t.variant_id);
+  const inOrder = [
+    ...products.slice(0, LOG_PRODUCTS),
+    ...byHand.filter((t) => t.named_as_product),
+    ...products.slice(LOG_PRODUCTS),
+    ...byHand.filter((t) => !t.named_as_product),
+  ];
   const typed_prices: TypedPrice[] = [];
   let size = 0;
-  for (const t of [...typed].sort((a, b) => rank(a) - rank(b)).slice(0, LOG_ITEMS)) {
+  for (const t of inOrder.slice(0, LOG_ITEMS)) {
     const title = t.title?.replace(/\p{Cc}/gu, " ").slice(0, LOG_TITLE);
     const kept = title === undefined ? t : { ...t, title };
     size += JSON.stringify(kept).length + 1;

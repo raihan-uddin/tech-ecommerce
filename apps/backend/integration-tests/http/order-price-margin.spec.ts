@@ -1036,6 +1036,31 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("the log keeps places for products, the lowest price of each kind first", async () => {
+        const { id, edit } = await draft();
+        const named = Array.from({ length: 70 }, (_, n) => ({
+          title: "Dome camera",
+          quantity: 1,
+          unit_price: 100 - n,
+        }));
+        // Each price of its own: 1400 down to 1376.
+        const cameras = Array.from({ length: 25 }, (_, n) => item(1400 - n).items[0]!);
+        expect((await post(`${edit}/items`, { items: named }, manager)).status).toBe(200);
+        for (const camera of cameras) {
+          expect((await post(`${edit}/items`, { items: [camera] }, manager)).status).toBe(200);
+        }
+        expect(answer(await post(`${edit}/confirm`, {}, manager))).toEqual(SAVED);
+        const after = (await entry(id)) as {
+          typed_prices: { variant_id?: string; now: number }[];
+          typed_items_left_out: number;
+        };
+        const kept = (product: boolean) =>
+          after.typed_prices.filter((t) => !!t.variant_id === product).map((t) => t.now);
+        expect(kept(true)).toEqual(Array.from({ length: 20 }, (_, n) => 1376 + n));
+        expect(kept(false)).toEqual(Array.from({ length: 30 }, (_, n) => 31 + n));
+        expect(after.typed_items_left_out).toBe(45);
+      });
+
       it("claims and exchanges: an item for nothing stays possible", async () => {
         for (const [path, out] of [
           ["/admin/claims", "outbound/items"],
