@@ -8,7 +8,7 @@ import {
   RULED_PRICE,
   TOO_MANY_PRICES,
 } from "../../src/lib/price-margin-text";
-import { SPECIAL_PRICE_STAYS } from "../../src/lib/special-prices";
+import { specialPriceMessage } from "../../src/lib/special-prices";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -448,12 +448,18 @@ medusaIntegrationTestRunner({
         for (const [path, body] of routes([{ ...bdt(1400), id: normal.id }])) {
           for (const [by, extra] of [
             [manager, {}],
+            [pricer, {}],
             [owner, { below_margin_reason: REASON }],
           ] as [Headers, object][]) {
             const res = await post(path, { ...body, ...extra }, by);
             expect([res.status, res.data]).toEqual([
               409,
-              { type: "not_allowed", code: "special_price", message: SPECIAL_PRICE_STAYS },
+              {
+                type: "not_allowed",
+                code: "special_price",
+                // Only the variant that has one, the same for a role without costs.
+                message: specialPriceMessage("Dome camera (CAM-A)"),
+              },
             ]);
           }
           expect(await stored()).toEqual(before);

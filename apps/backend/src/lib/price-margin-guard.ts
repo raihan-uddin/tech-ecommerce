@@ -136,7 +136,7 @@ export async function variantNames(
 }
 
 /** The names staff know: three products, then how many more. */
-async function namesOf(container: MedusaContainer, ids: string[]): Promise<string> {
+export async function namesOf(container: MedusaContainer, ids: string[]): Promise<string> {
   const names = (await variantNames(container, ids.slice(0, 3))).map((v) =>
     [v.product, v.sku && `(${v.sku})`].filter(Boolean).join(" "),
   );

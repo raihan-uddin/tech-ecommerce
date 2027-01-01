@@ -5,6 +5,7 @@ import { listDealPrices, soldOutPrices, type FlashList } from "./flash-deal";
 import {
   checkMargin,
   MarginReason,
+  namesOf,
   variantNames,
   type PriceChange,
   type SellingPrice,
@@ -26,7 +27,7 @@ import {
 } from "./rbac/product-write";
 import { matches } from "./rbac/route-table";
 import { CURRENCY } from "./seed-store";
-import { losesSpecialPrice, SPECIAL_PRICE_STAYS } from "./special-prices";
+import { losesSpecialPrice, specialPriceMessage } from "./special-prices";
 import { untilAnswered } from "./stock-lock-middleware";
 import { withVariantPriceLock } from "./variant-price-lock";
 
@@ -100,13 +101,13 @@ async function decideLocked(
   ids: string[],
   changes: () => Promise<PriceChange[]>,
   /** What else the changes are refused for, whatever the margin. */
-  refuse?: (changes: PriceChange[]) => object | null,
+  refuse?: (changes: PriceChange[]) => Promise<object | null>,
 ) {
   let entered = false;
   try {
     await withVariantPriceLock(req.scope, ids, async () => {
       const found = await changes();
-      const refusal = refuse?.(found);
+      const refusal = await refuse?.(found);
       if (refusal) {
         res.status(409).json(refusal);
         return;
@@ -178,11 +179,13 @@ async function variantChanges(
   });
 }
 
-/** Special prices stay, whoever saves (lib/special-prices.ts). */
-const keepSpecialPrices = (changes: PriceChange[]) =>
-  losesSpecialPrice(changes)
-    ? { type: "not_allowed", code: "special_price", message: SPECIAL_PRICE_STAYS }
-    : null;
+/** Special prices stay, whoever saves (lib/special-prices.ts). Says nothing about costs. */
+async function keepSpecialPrices(req: MedusaRequest, changes: PriceChange[]) {
+  const losing = changes.filter(losesSpecialPrice).map((c) => c.variant_id);
+  if (!losing.length) return null;
+  const message = specialPriceMessage(await namesOf(req.scope, losing));
+  return { type: "not_allowed", code: "special_price", message };
+}
 
 /** Product and variant saves that send prices. */
 const variantMarginGuard =
@@ -199,7 +202,7 @@ const variantMarginGuard =
       next,
       sent.map((v) => v.id),
       () => variantChanges(req, sent),
-      keepSpecialPrices,
+      (changes) => keepSpecialPrices(req, changes),
     );
   };
 export const productMarginGuard = variantMarginGuard((b, p) => productEdit(b, p.id!));
