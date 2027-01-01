@@ -1,7 +1,5 @@
 "use client";
 
-import { Input } from "@technova/ui";
-import { charCount } from "@technova/clients/content-rules";
 import { useMutation } from "@tanstack/react-query";
 import { useId, useRef, useState, type Ref } from "react";
 import { PRODUCT } from "../../lib/messages.ts";
@@ -14,13 +12,18 @@ import {
   type Basics,
   type BasicsErrors,
 } from "../../lib/product.ts";
+import { Textarea, TextField } from "../ui/index.ts";
 import { Card } from "./card.tsx";
+import { PhotoStrip } from "./photos-card.tsx";
 import { PriceTiles } from "./price-tiles.tsx";
 import { useProduct } from "./context.ts";
 
 const T = PRODUCT.basics;
 
-/** Photo, name, description and the page address; one Save for all three. */
+/**
+ * B06 Basics (149:2614): the photo strip, name, description and page address (one Save, shown
+ * only while one of the three changed), then the price tiles.
+ */
 export function BasicsCard() {
   const { product, rights, save } = useProduct();
   const [saved, setSaved] = useState<Basics>(() => basicsOf(product));
@@ -37,11 +40,12 @@ export function BasicsCard() {
       setSaved({ ...form, title: form.title.trim(), handle: form.handle.trim() });
     },
   });
+  const dirty = Object.keys(basicsChanges(saved, form)).length > 0;
 
   function change(field: keyof Basics, value: string) {
     setForm((f) => ({ ...f, [field]: value }));
     if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
-    if (mutation.isSuccess) mutation.reset();
+    if (mutation.isSuccess || mutation.isError) mutation.reset();
   }
 
   function onSave() {
@@ -53,7 +57,7 @@ export function BasicsCard() {
       fields[first].current?.focus();
       return;
     }
-    if (!Object.keys(basicsChanges(saved, form)).length) return;
+    if (!dirty) return;
     mutation.mutate();
   }
 
@@ -62,27 +66,19 @@ export function BasicsCard() {
     <Card
       title={T.title}
       save={{ ...mutation, saved: mutation.isSuccess }}
+      dirty={dirty}
       onSave={rights.text ? onSave : undefined}
+      before={<PhotoStrip />}
       after={<PriceTiles />}
     >
-      {product.thumbnail ? (
-        <img
-          src={product.thumbnail}
-          alt={PRODUCT.photoAlt(product.title)}
-          className="size-24 rounded-lg border border-line-default bg-surface-page object-contain"
-        />
-      ) : (
-        <div className="flex size-24 items-center justify-center rounded-lg border border-dashed border-line-strong bg-surface-page p-2 text-center text-caption text-fg-muted">
-          {PRODUCT.noPhoto}
-        </div>
-      )}
-      <Input
+      <TextField
         label={T.name}
         ref={fields.title}
         value={form.title}
         required
+        maxLength={NAME_MAX}
         disabled={!rights.text}
-        onChange={(e) => change("title", e.target.value)}
+        onValueChange={(v) => change("title", v)}
         error={
           errors.title === "required"
             ? T.nameRequired
@@ -90,25 +86,26 @@ export function BasicsCard() {
               ? PRODUCT.tooLong(NAME_MAX)
               : undefined
         }
-        helper={PRODUCT.count(charCount(form.title), NAME_MAX)}
       />
-      <TextArea
+      <Textarea
         label={T.description}
         ref={fields.description}
         value={form.description}
+        minRows={4}
+        maxLength={DESCRIPTION_MAX}
         disabled={!rights.text}
-        onChange={(v) => change("description", v)}
-        helper={`${T.descriptionHelp} ${PRODUCT.count(charCount(form.description), DESCRIPTION_MAX)}`}
+        onValueChange={(v) => change("description", v)}
+        helper={T.descriptionHelp}
         error={errors.description ? PRODUCT.tooLong(DESCRIPTION_MAX) : undefined}
       />
-      <Input
+      <TextField
         label={T.handle}
         ref={fields.handle}
         value={form.handle}
         required
         // The address is not content: the route table asks catalogue.edit for it.
         disabled={!rights.edit}
-        onChange={(e) => change("handle", e.target.value)}
+        onValueChange={(v) => change("handle", v)}
         error={errors.handle ? T.handleRequired : undefined}
         helper={handleChanged ? T.handleChanged(saved.handle) : T.handleHelp}
       />

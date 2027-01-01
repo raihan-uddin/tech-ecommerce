@@ -5,14 +5,17 @@ import {
   basicsErrors,
   categoryOptions,
   DESCRIPTION_MAX,
+  firstWord,
   gapsOf,
   livePageHref,
   matches,
   NAME_MAX,
+  nameInTitle,
   oldAdminHref,
   productPath,
   skusOf,
   statusOf,
+  suggestedCategories,
   withExpected,
   type Product,
 } from "../src/lib/product.ts";
@@ -155,5 +158,31 @@ describe("statusOf", () => {
   it("treats every status but published as a draft", () => {
     expect(statusOf("published")).toBe("published");
     for (const s of ["draft", "proposed", "rejected", ""]) expect(statusOf(s)).toBe("draft");
+  });
+});
+
+describe("suggestions from the name", () => {
+  it("finds a brand or category named in the product's name, plurals and case aside", () => {
+    expect(nameInTitle("Acme Vision", "ACME VISION Dome Camera 4MP")).toBe(true);
+    expect(nameInTitle("Cameras", "Dome Camera 4MP")).toBe(true);
+    expect(nameInTitle("Acme Vision", "Acme Dome")).toBe(false);
+    expect(nameInTitle("", "Anything")).toBe(false);
+    expect(nameInTitle("ক্যামেরা", "ডোম ক্যামেরা")).toBe(true);
+  });
+
+  it("searches brands by the first word", () => {
+    expect(firstWord("  Acme Vision Dome ")).toBe("Acme");
+    expect(firstWord("")).toBe("");
+  });
+
+  it("suggests the deepest categories named in the name", () => {
+    const options = [
+      { id: "a", label: "Security" },
+      { id: "b", label: "Security › Cameras" },
+      { id: "c", label: "Security › Cameras › Dome" },
+      { id: "d", label: "Networking" },
+    ];
+    expect(suggestedCategories("Dome Camera 4MP", options)).toEqual(["c", "b"]);
+    expect(suggestedCategories("Dome Camera 4MP", options, 1)).toEqual(["c"]);
   });
 });

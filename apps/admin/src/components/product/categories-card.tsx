@@ -1,11 +1,11 @@
 "use client";
 
-import { Checkbox, Input } from "@technova/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { PRODUCT } from "../../lib/messages.ts";
-import { categoryOptions, matches, type Category } from "../../lib/product.ts";
+import { categoryOptions, suggestedCategories, type Category } from "../../lib/product.ts";
+import { Combobox } from "../ui/index.ts";
 import { QueryView } from "../screen-state.tsx";
 import { Card } from "./card.tsx";
 import { useProduct } from "./context.ts";
@@ -14,20 +14,34 @@ const T = PRODUCT.categories;
 // The whole tree, to show each category under its parents.
 const LIST = "/admin/product-categories?fields=id,name,parent_category_id&limit=1000";
 
-/** The categories, several allowed, saved as `categories` on the core product route. */
+/**
+ * The categories as a multi picker with chips ("Parent › Child"), several allowed, saved as
+ * `categories` on the core product route. Categories named in the product's name are suggested.
+ */
 export function CategoriesCard() {
   const { product, rights, save } = useProduct();
   const [saved, setSaved] = useState<string[]>(() => (product.categories ?? []).map((c) => c.id));
   const [chosen, setChosen] = useState<string[]>(saved);
-  const [search, setSearch] = useState("");
   const categories = useQuery({
     queryKey: ["categories"],
     queryFn: () => adminFetch<{ product_categories: Category[] }>(LIST),
     enabled: rights.edit,
   });
   const options = useMemo(
-    () => categoryOptions(categories.data?.product_categories ?? []),
+    () =>
+      categoryOptions(categories.data?.product_categories ?? []).map((o) => ({
+        value: o.id,
+        label: o.label,
+      })),
     [categories.data],
+  );
+  const suggested = useMemo(
+    () =>
+      suggestedCategories(
+        product.title,
+        options.map((o) => ({ id: o.value, label: o.label })),
+      ),
+    [product.title, options],
   );
   const mutation = useMutation({
     mutationFn: async () => {
@@ -37,8 +51,8 @@ export function CategoriesCard() {
   });
   const changed = chosen.length !== saved.length || chosen.some((id) => !saved.includes(id));
 
-  function toggle(id: string, on: boolean) {
-    setChosen((c) => (on ? [...c, id] : c.filter((x) => x !== id)));
+  function pick(next: string[]) {
+    setChosen(next);
     if (mutation.isSuccess || mutation.isError) mutation.reset();
   }
 
@@ -46,45 +60,36 @@ export function CategoriesCard() {
     <Card
       title={T.title}
       save={{ ...mutation, saved: mutation.isSuccess }}
+      dirty={changed}
       onSave={rights.edit ? () => changed && mutation.mutate() : undefined}
     >
       {rights.edit ? (
-        <>
-          <p className="text-body-sm text-fg-secondary">
-            {T.help} {T.chosen(chosen.length)}
-          </p>
-          <Input
-            type="search"
-            label={T.search}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <QueryView query={categories}>
-            {() => {
-              const shown = options.filter((o) => matches(o.label, search));
-              return (
-                <fieldset className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-                  <legend className="sr-only">{T.title}</legend>
-                  {shown.map((o) => (
-                    <Checkbox
-                      key={o.id}
-                      checked={chosen.includes(o.id)}
-                      onChange={(e) => toggle(o.id, e.target.checked)}
-                      label={o.label}
-                    />
-                  ))}
-                  {shown.length === 0 ? (
-                    <p className="text-body-sm text-fg-muted">{T.noMatch}</p>
-                  ) : null}
-                </fieldset>
-              );
-            }}
-          </QueryView>
-        </>
+        <QueryView query={categories}>
+          {() => (
+            <Combobox
+              multiple
+              label={T.search}
+              hideLabel
+              placeholder={chosen.length ? T.addMore : T.placeholder}
+              options={options}
+              value={chosen}
+              onChange={pick}
+              recentKey="product-categories"
+              suggested={suggested}
+              noMatch={T.noMatch}
+              helper={`${T.help} ${T.chosen(chosen.length)}`}
+            />
+          )}
+        </QueryView>
       ) : (product.categories ?? []).length ? (
-        <ul className="flex flex-col gap-1 text-body text-fg-primary">
+        <ul className="flex flex-wrap gap-1.5">
           {(product.categories ?? []).map((c) => (
-            <li key={c.id}>{c.name}</li>
+            <li
+              key={c.id}
+              className="rounded-full bg-brand-primary-soft px-2.5 py-0.5 text-body-sm text-fg-primary"
+            >
+              {c.name}
+            </li>
           ))}
         </ul>
       ) : (

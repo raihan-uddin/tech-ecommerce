@@ -1,6 +1,7 @@
 "use client";
 
-import { ButtonLink } from "@technova/ui";
+import { ButtonLink, cx } from "@technova/ui";
+import { IconEye } from "@technova/ui/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
@@ -16,13 +17,13 @@ import {
   type Product,
 } from "../../lib/product.ts";
 import { EmptyState, ErrorState, LoadingState } from "../screen-state.tsx";
+import { PageHeader, pillClass } from "../ui/index.ts";
 import { BanglaCard } from "./bangla-card.tsx";
 import { BasicsCard } from "./basics-card.tsx";
 import { BrandCard } from "./brand-card.tsx";
 import { CategoriesCard } from "./categories-card.tsx";
 import { NextSteps } from "./next-steps.tsx";
 import { ProductContext, type Rights } from "./context.ts";
-import { PhotosCard } from "./photos-card.tsx";
 import { DetailsCard, SpecsCard } from "./specs-card.tsx";
 import { StatusCard } from "./status-card.tsx";
 
@@ -139,43 +140,75 @@ function Loaded({ id, rights, storeHost }: { id: string; rights: Rights; storeHo
   return (
     <ProductContext.Provider value={{ product, rights, save, send, reload }}>
       <main className="flex flex-col gap-4">
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-h2 break-words text-fg-primary">{product.title}</h1>
-            <p className="text-body-sm text-fg-secondary">
-              {published ? PRODUCT.status.published : PRODUCT.status.draft}
-              {" · "}
-              {PRODUCT.skus}: {skus.length ? skus.join(", ") : PRODUCT.noSku}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {old ? (
-              <ButtonLink href={old} variant="ghost" target="_blank" rel="noreferrer">
-                {PRODUCT.oldAdmin}
-                <span className="sr-only">{PRODUCT.newTab}</span>
-              </ButtonLink>
-            ) : null}
-            {preview ? (
-              <ButtonLink href={preview} variant="secondary" target="_blank" rel="noreferrer">
-                {PRODUCT.preview}
-                <span className="sr-only">{PRODUCT.newTab}</span>
-              </ButtonLink>
-            ) : null}
-          </div>
-        </header>
+        {/* B06 149:2604, kept in view while the cards scroll (from md: on a phone it would
+            take half the screen). */}
+        <div className="z-30 -mx-1 bg-surface-page px-1 pb-1 md:sticky md:top-(--admin-bar)">
+          <PageHeader
+            title={product.title}
+            meta={
+              <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span
+                  className={cx(
+                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-body-sm font-semibold",
+                    published
+                      ? "bg-status-success-soft text-status-success-text"
+                      : "bg-surface-tile text-fg-secondary",
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className={cx(
+                      "size-1.5 rounded-full",
+                      published ? "bg-status-success" : "bg-fg-muted",
+                    )}
+                  />
+                  {published ? PRODUCT.status.published : PRODUCT.status.draft}
+                </span>
+                <span>
+                  {PRODUCT.skus}: {skus.length ? skus.join(", ") : PRODUCT.noSku}
+                </span>
+              </span>
+            }
+            actions={
+              <>
+                {old ? (
+                  <a href={old} target="_blank" rel="noreferrer" className={pillClass("ghost")}>
+                    {PRODUCT.oldAdmin}
+                    <span className="sr-only">{PRODUCT.newTab}</span>
+                  </a>
+                ) : null}
+                {preview ? (
+                  <a
+                    href={preview}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={pillClass("secondary")}
+                  >
+                    <IconEye size={16} aria-hidden />
+                    {PRODUCT.preview}
+                    <span className="sr-only">{PRODUCT.newTab}</span>
+                  </a>
+                ) : null}
+              </>
+            }
+          />
+        </div>
         {rights.text || rights.edit ? null : (
           <p className="text-body text-fg-secondary">{PRODUCT.readOnly}</p>
         )}
         <NextSteps />
-        <div key={round} className="grid items-start gap-4 lg:grid-cols-3">
-          <div className="flex flex-col gap-4 lg:col-span-2">
+        {/* B06 149:2612: the cards, and a narrow column on the right from lg. */}
+        <div
+          key={round}
+          className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_--spacing(80)] xl:grid-cols-[minmax(0,1fr)_--spacing(95)]"
+        >
+          <div className="flex min-w-0 flex-col gap-4">
             <BasicsCard />
-            <PhotosCard />
             <SpecsCard oldAdmin={old} />
             <DetailsCard />
             <BanglaCard />
           </div>
-          <div className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             <StatusCard />
             <BrandCard />
             <CategoriesCard />
