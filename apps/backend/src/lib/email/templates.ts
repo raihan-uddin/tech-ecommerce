@@ -1,5 +1,6 @@
 import { formatPrice } from "./format";
 import type { EmailMessage } from "./brevo";
+import type { OrderInstallation } from "../order-installation";
 import type { MissingProduct } from "../stock-short";
 import type { LineChange, OrderEdit } from "./order-edit";
 
@@ -27,6 +28,11 @@ export type OrderEmailData = {
   order: {
     id: string;
     display_id: number;
+    /**
+     * It has no number yet (issue 2271), and `display_id` is not to be shown: named by its time and
+     * the link to it. Emails to staff only; a customer's email is never built for such an order.
+     */
+    unnumbered?: { placed: string; url: string | null };
     /** null: the customer gave none (issue 2135). */
     email: string | null;
     customer_name: string | null;
@@ -69,6 +75,8 @@ export type OrderEmailData = {
     customer_cancel?: { reason: string | null; outcome: "cancelled" | "requested" } | null;
     /** Locks asked for but not enough in stock (issue 609), staff email only. */
     missing_locks?: { title: string; quantity: number }[];
+    /** The installation of the order's builder packages (issue 2106); in none of the amounts. */
+    installations?: OrderInstallation[];
   };
   shipment?: { courier: string | null; tracking_number: string; tracking_url: string | null };
   /** The shop's own people bring the parcel: it has no `shipment`. */
@@ -165,6 +173,11 @@ const T = {
     deliveryCharge: "Delivery charge",
     free: "Free",
     paymentFee: "Payment fee",
+    // The cart's words (cart.packageInstallationNote, builder.installationPhone).
+    installation: "Installation",
+    installationPhone: "Price confirmed over the phone",
+    installationSurvey: "Quoted after a site survey",
+    installationPaidThere: "Paid at installation. Not part of this order.",
     total: "Total",
     deliveryMethod: "Delivery method",
     homeDelivery: "Home delivery",
@@ -337,6 +350,10 @@ const T = {
     deliveryCharge: "ডেলিভারি চার্জ",
     free: "ফ্রি",
     paymentFee: "পেমেন্ট ফি",
+    installation: "ইনস্টলেশন",
+    installationPhone: "দাম ফোনে নিশ্চিত করা হবে",
+    installationSurvey: "সাইট সার্ভের পর দাম",
+    installationPaidThere: "ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।",
     total: "মোট",
     deliveryMethod: "ডেলিভারি পদ্ধতি",
     homeDelivery: "হোম ডেলিভারি",
@@ -498,6 +515,23 @@ function customerRow(o: OrderEmailData["order"]): [string, string][] {
   return who ? [["Customer", who]] : [];
 }
 
+/** The number; an order without one: its time, and the link to it (staff only). */
+function orderNumber(t: Strings, o: OrderEmailData["order"]): Block[] {
+  if (!o.unnumbered) return [{ rows: [[t.orderNumber, `#${o.display_id}`]] }];
+  const { placed, url } = o.unnumbered;
+  return [
+    {
+      rows: [
+        [t.orderNumber, NO_NUMBER],
+        ["Placed", placed],
+      ],
+    },
+    ...(url ? [{ link: { label: `Open order of ${placed}`, href: url } }] : []),
+  ];
+}
+
+const NO_NUMBER = "No number yet";
+
 function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   const items: [string, string][] = o.items.map((i) => [
     `${i.title} × ${i.quantity}` +
@@ -550,12 +584,24 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
       ? ([[t.paymentMethod, o.payment === "cod" ? t.cod : t.showroom]] as [string, string][])
       : []),
   ];
-  return [
-    { rows: [[t.orderNumber, `#${o.display_id}`]] },
-    { rows: items },
-    { rows: totals },
-    { rows: method },
-  ];
+  return [...orderNumber(t, o), { rows: items }, { rows: totals }, { rows: method }];
+}
+
+/**
+ * Under the summary of a new order (issue 2106): what is said about the installation of each
+ * builder package, never in the totals. In the email's own language: a staff email is English.
+ */
+function installation(t: Strings, o: OrderEmailData["order"]): Block[] {
+  const lang = t === T.bn ? "bn" : "en";
+  const rows = (o.installations ?? []).map(({ label, price, amount }): [string, string] => [
+    label[lang] ? `${t.installation} (${label[lang]})` : t.installation,
+    price === "phone"
+      ? t.installationPhone
+      : price === "survey"
+        ? t.installationSurvey
+        : [amount && formatPrice(amount), t.installationPaidThere].filter(Boolean).join(" · "),
+  ]);
+  return rows.length ? [{ rows }] : [];
 }
 
 /** The sentence about paying, from the payment method (gateways need none). */
@@ -632,6 +678,8 @@ export function renderEmail(
   const locale: Locale = template.startsWith("staff-") || data.locale !== "bn" ? "en" : "bn";
   const t = T[locale];
   const o = data.order;
+  /** For staff. */
+  const no = o.unnumbered ? "(no number yet)" : `#${o.display_id}`;
   const part =
     data.parcel && (data.parcel.count > 1 || data.parcel.partial) ? data.parcel : undefined;
   switch (template) {
@@ -659,6 +707,7 @@ export function renderEmail(
                 },
               ]),
           ...summary(t, o),
+          ...installation(t, o),
           ...contact(t, data.store, o.fulfilment === "pickup"),
         ],
         data.store,
@@ -767,9 +816,9 @@ export function renderEmail(
     case "staff-new-order":
       return render(
         "en",
-        `New order #${o.display_id}: ${formatPrice(o.total)}, ${o.payment === "cod" ? "COD" : o.payment === "showroom" ? "pay at showroom" : "paid online"}`,
+        `New order ${no}: ${formatPrice(o.total)}, ${o.payment === "cod" ? "COD" : o.payment === "showroom" ? "pay at showroom" : "paid online"}`,
         [
-          { h: `New order #${o.display_id}` },
+          { h: `New order ${no}` },
           {
             p:
               o.fulfilment === "delivery"
@@ -786,6 +835,7 @@ export function renderEmail(
             ],
           },
           ...summary(t, o),
+          ...installation(t, o),
         ],
         data.store,
       );
@@ -794,13 +844,13 @@ export function renderEmail(
       return render(
         "en",
         asked
-          ? `Order #${o.display_id}: the customer asks to cancel (paid online)`
-          : `Order #${o.display_id} cancelled by the customer`,
+          ? `Order ${no}: the customer asks to cancel (paid online)`
+          : `Order ${no} cancelled by the customer`,
         [
           {
             h: asked
-              ? `The customer asks to cancel order #${o.display_id}`
-              : `Order #${o.display_id} cancelled by the customer`,
+              ? `The customer asks to cancel order ${no}`
+              : `Order ${no} cancelled by the customer`,
           },
           {
             p: asked
@@ -818,9 +868,9 @@ export function renderEmail(
     case "staff-stock-short":
       return render(
         "en",
-        `Order #${o.display_id}: paid online, but too little stock`,
+        `Order ${no}: paid online, but too little stock`,
         [
-          { h: `Order #${o.display_id} is paid, but part of it is not in stock` },
+          { h: `Order ${no} is paid, but part of it is not in stock` },
           {
             p: "The last pieces were sold while the customer was paying. Get the missing products, or call the customer to agree on something else. Nothing is refunded by itself.",
           },
@@ -841,9 +891,9 @@ export function renderEmail(
     case "staff-return-request":
       return render(
         "en",
-        `Order #${o.display_id}: the customer asks to return items`,
+        `Order ${no}: the customer asks to return items`,
         [
-          { h: `The customer asks to return items from order #${o.display_id}` },
+          { h: `The customer asks to return items from order ${no}` },
           {
             p: 'Nothing was confirmed or refunded. Open the order in the admin: under "Return initiated", choose Continue to see the items, the reason and the customer\'s note. Confirm the return to accept it, or cancel it and tell the customer. Until then no other change can be made to the order.',
           },
@@ -1121,7 +1171,8 @@ export function renderProductRequests(data: {
 export function renderUnfinishedOrders(data: {
   store: OrderEmailData["store"];
   count: number;
-  orders: { number: string; placed: string; url: string | null }[];
+  /** `number`: null = it has none yet (issue 2271). */
+  orders: { number: string | null; placed: string; url: string | null }[];
 }): Pick<EmailMessage, "subject" | "html" | "text"> {
   const { count, orders } = data;
   const subject = count === 1 ? "1 order was not finished" : `${count} orders were not finished`;
@@ -1136,12 +1187,14 @@ export function renderUnfinishedOrders(data: {
       },
       {
         rows: [
-          ...orders.map((o): [string, string] => [o.number, o.placed]),
+          ...orders.map((o): [string, string] => [o.number ?? NO_NUMBER, o.placed]),
           ...(more > 0 ? [[`and ${more} more`, ""] as [string, string]] : []),
         ],
       },
       ...orders.flatMap((o) =>
-        o.url ? [{ link: { label: `Open order ${o.number}`, href: o.url } }] : [],
+        o.url
+          ? [{ link: { label: `Open order ${o.number ?? `of ${o.placed}`}`, href: o.url } }]
+          : [],
       ),
     ],
     data.store,

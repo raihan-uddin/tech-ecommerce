@@ -16,7 +16,7 @@ import type IntegrationsModuleService from "../../modules/integrations/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import { accountOff } from "../../modules/staff-rbac/service";
-import { adminAppUrl } from "./invite-email";
+import { adminAppUrl } from "./admin-url";
 import { loginUserOf } from "./login-lockout";
 
 /** Core's reset token lasts 15 minutes (generate-reset-password-token workflow). */

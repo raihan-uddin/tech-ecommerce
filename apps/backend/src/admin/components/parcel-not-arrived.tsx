@@ -51,7 +51,7 @@ export function ParcelNotArrived({
           bn: "সেভ হয়েছে। অর্ডারটি আবার প্যাক করুন বা বাতিল করুন। গ্রাহককে কল করুন।",
         }),
       );
-      for (const key of ["order-helper", "orders", "order-packing", "stock-by-location"]) {
+      for (const key of ["orders", "stock-by-location"]) {
         void qc.invalidateQueries({ queryKey: [key] });
       }
     },

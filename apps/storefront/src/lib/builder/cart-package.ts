@@ -90,6 +90,36 @@ export function groupCartLines(items: readonly CartLineView[]): CartEntry[] {
   return entries;
 }
 
+export interface OrderInstallation {
+  id: string;
+  label: { en: string; bn: string };
+  price: "phone" | "survey" | "paid_there";
+  amount?: number;
+}
+
+/**
+ * What an order says about the installation of its packages (issue 2106), once per package, as the
+ * cart does: `price` is how it is priced, `amount` what the backend kept with the order (taka, for
+ * a package paid at the installation). Nothing when the shop does not install.
+ */
+export function orderInstallations(items: readonly { metadata?: unknown }[]): OrderInstallation[] {
+  const packages = new Map(
+    items.flatMap((i) => {
+      const pkg = packageMeta(i.metadata);
+      return pkg ? [[pkg.id, { pkg, metadata: i.metadata }] as const] : [];
+    }),
+  );
+  return [...packages.values()].flatMap(
+    ({ pkg: { id, label, install }, metadata }): OrderInstallation[] => {
+      if (install === "phone" || install === "survey") return [{ id, label, price: install }];
+      if (install !== "band" && install !== "per_door") return [];
+      const amount = (metadata as { package: { install_amount?: unknown } }).package.install_amount;
+      const known = typeof amount === "number" && amount > 0;
+      return [{ id, label, price: "paid_there", ...(known && { amount }) }];
+    },
+  );
+}
+
 /**
  * The installation amount to show for a cart package priced by bands (issue 592): the engine's
  * own amount (band plus the above-15-ft extra) for the package's state, priced again now, so the
