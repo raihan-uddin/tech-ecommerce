@@ -19,6 +19,7 @@ type List = {
   starts_at: string | null;
   ends_at: string | null;
   updated_at: string;
+  created_at?: string;
   metadata: Record<string, unknown>;
 };
 let list: List;
@@ -36,8 +37,18 @@ const flags = {
   flashWarn: false,
   failOn: false,
   loseAnswer: false,
+  /** The create is made, its answer lost (issue 2429). */
+  loseCreate: false,
+  /** No answer, and the create lands only when `land()` is called (issue 2429). */
+  lateCreate: false,
+  /** Switching on is saved, its answer lost (issue 2429). */
+  loseOn: false,
 };
 let v = 0;
+/** Other price lists in the shop: a colleague's, for example. */
+let others: List[] = [];
+/** A create that has not landed yet. */
+let late: Record<string, unknown> | null = null;
 const bump = () => {
   list.updated_at = `v${++v}`;
 };
@@ -62,6 +73,15 @@ async function fakeFetch(path: string, init?: { method?: string; body?: unknown 
       },
     };
   }
+  if (clean === "/admin/price-lists" && method === "GET") {
+    const q = new URLSearchParams(path.split("?")[1]).get("q") ?? "";
+    return { price_lists: structuredClone([...others, list].filter((l) => l.title.includes(q))) };
+  }
+  if (clean === "/admin/price-lists" && method === "POST" && flags.lateCreate) {
+    flags.lateCreate = false;
+    late = body;
+    throw new ApiError(503);
+  }
   if (clean === "/admin/price-lists" && method === "POST") {
     list = {
       ...list,
@@ -71,9 +91,14 @@ async function fakeFetch(path: string, init?: { method?: string; body?: unknown 
       status: body.status as string,
       starts_at: (body.starts_at as string | null) ?? null,
       ends_at: (body.ends_at as string | null) ?? null,
-      metadata: {},
+      metadata: (body.metadata as Record<string, unknown>) ?? {},
+      created_at: new Date().toISOString(),
     };
     bump();
+    if (flags.loseCreate) {
+      flags.loseCreate = false;
+      throw new ApiError(503);
+    }
     return { price_list: structuredClone(list) };
   }
   if (clean === `/admin/price-lists/${list.id}/campaign`) {
@@ -104,6 +129,10 @@ async function fakeFetch(path: string, init?: { method?: string; body?: unknown 
       if (flags.failOn && body.status === "active") throw new ApiError(500);
       Object.assign(list, body);
       bump();
+      if (flags.loseOn && body.status === "active") {
+        flags.loseOn = false;
+        throw new ApiError(503);
+      }
       if (flags.loseAnswer) {
         flags.loseAnswer = false;
         throw new ApiError(503);
@@ -120,6 +149,23 @@ vi.mock("../src/lib/admin-fetch.ts", () => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
+
+/** The create that had no answer lands now, as the server would have made it. */
+function land() {
+  const body = late!;
+  late = null;
+  list = {
+    ...list,
+    id: "plist_01JG3Z8Q4W5E6R7T8Y9W0V0999",
+    title: body.title as string,
+    description: body.description as string,
+    status: body.status as string,
+    starts_at: null,
+    ends_at: null,
+    metadata: (body.metadata as Record<string, unknown>) ?? {},
+  };
+  bump();
+}
 
 const { CampaignEditor } = await import("../src/components/promotions/campaign-editor.tsx");
 
@@ -173,7 +219,12 @@ beforeEach(() => {
     flashWarn: false,
     failOn: false,
     loseAnswer: false,
+    loseCreate: false,
+    lateCreate: false,
+    loseOn: false,
   });
+  others = [];
+  late = null;
   list = {
     id: "plist_01JG3Z8Q4W5E6R7T8Y9W0V0001",
     title: "Eid sale",
@@ -371,5 +422,86 @@ describe("a new campaign whose first save stops part way goes on as that list's 
     toggle("Switched on");
     await go2();
     await waitFor(() => expect(list.status).toBe("draft"));
+  });
+});
+
+describe("follow-ups after the re-review (issue 2429)", () => {
+  it("1: paused by this save, changed elsewhere meanwhile: says so, and shows it is off", async () => {
+    await loaded();
+    percent("10");
+    flags.failFill = true;
+    meanwhile = () => {
+      list.title = "Renamed elsewhere";
+      bump();
+    };
+    await go2();
+    await screen.findByText(/while your save ran/);
+    expect(screen.getByText(/switched off now/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing was saved/)).toBeNull();
+    expect(screen.getByText(/· Off/)).toBeInTheDocument();
+    expect(screen.queryByText(/· Running/)).toBeNull();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("2: a create without an answer, then a retry: one list, finished", async () => {
+    await newCampaign();
+    flags.loseCreate = true;
+    await go2();
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    const creates = calls.filter((c) => c.path === "/admin/price-lists");
+    expect(creates).toHaveLength(1);
+  });
+
+  it("2: a colleague's switched-off list of the same name is never taken for this page's", async () => {
+    const colleague = {
+      ...list,
+      id: "plist_01JG3Z8Q4W5E6R7T8Y9W0V0777",
+      title: "New sale",
+      status: "draft",
+      metadata: {},
+      created_at: new Date().toISOString(),
+    };
+    others = [colleague];
+    await newCampaign();
+    flags.lateCreate = true; // no answer, and nothing made
+    await go2();
+    late = null; // it never lands
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    expect(others[0]).toEqual(colleague);
+    expect(calls.filter((c) => c.path.startsWith(`/admin/price-lists/${colleague.id}`))).toEqual(
+      [],
+    );
+  });
+
+  it("2: a create that lands after the first look is found when the retry starts", async () => {
+    await newCampaign();
+    flags.lateCreate = true;
+    await go2();
+    land();
+    await go2();
+    await waitFor(() => expect(list.status).toBe("active"));
+    expect(calls.filter((c) => c.path === "/admin/price-lists")).toHaveLength(1);
+    expect((list.metadata.price_campaign as { value: number }).value).toBe(10);
+  });
+
+  it("3: after a part-way first save, the address and the title are the list's", async () => {
+    window.history.replaceState(null, "", "/promotions/campaigns/new");
+    await newCampaign();
+    flags.failFill = true;
+    await go2();
+    await waitFor(() => expect(window.location.pathname).toBe(`/promotions/campaigns/${list.id}`));
+    expect(screen.getByRole("heading", { level: 1, name: "New sale" })).toBeInTheDocument();
+  });
+
+  it("4: only the last answer lost: the campaign is saved, and the page says so", async () => {
+    await loaded();
+    percent("10");
+    flags.loseOn = true;
+    await go2();
+    await screen.findByText("Campaign saved");
+    expect(list.status).toBe("active");
+    expect(alerts().filter((a) => !/Campaign saved/.test(a.textContent ?? ""))).toEqual([]);
   });
 });

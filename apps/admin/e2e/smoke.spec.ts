@@ -165,7 +165,9 @@ test("sign-in and sign-out take JSON from this app's own pages only", async ({ r
       expect(res.status(), `${path} ${JSON.stringify(headers)}`).toBe(403);
     }
   }
-  expect((await log()).filter((line) => line !== "GET /log")).toEqual([]);
+  // Nothing reached the API's sign-in (issue 2418: other lines, like another run's health check,
+  // are not this test's).
+  expect((await log()).filter((line) => / \/auth\//.test(line))).toEqual([]);
 });
 
 test("a stale token is refreshed before the page loads", async ({ page, context }) => {

@@ -18,6 +18,7 @@ import { dayLine, greeting } from "../../lib/home.ts";
 import { HOME } from "../../lib/messages.ts";
 import { canCreateProducts } from "../../lib/new-product.ts";
 import { readStaff } from "../../lib/staff.ts";
+import { SessionEnded } from "../../components/session-ended.tsx";
 
 export const metadata = { title: HOME.title };
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ const ATTENTION = [
 export default async function HomePage() {
   const staff = await readStaff();
   if (staff.kind === "anonymous") redirect("/login");
-  if (staff.kind === "gone") redirect("/api/session/clear");
+  if (staff.kind === "gone") return <SessionEnded />;
   // The layout says the API is down.
   if (staff.kind === "down") return null;
   const { role, permissions } = staff.permissions;
