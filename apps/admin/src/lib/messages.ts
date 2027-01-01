@@ -1180,7 +1180,7 @@ export const PRICE_TABLE = {
     removeFor: (name: string) => `Remove the card price of ${name} instead`,
     removed: "Removed when you save",
   },
-  cfpOnWarning: "Switching it on deletes the cash price when you save.",
+  cfpOnWarning: "Switching it on deletes the cash price and any special prices when you save.",
   rowErrors: {
     required: "Type a price, or switch call for price on.",
     whole: "Whole taka above 0 only.",
