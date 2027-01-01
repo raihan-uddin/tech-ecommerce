@@ -79,17 +79,23 @@ export function suggestQuantities(previous: number | null): number[] {
 
 /**
  * Prices worth offering in a row: 2, 5 and 10 % below the price above it, rounded down to whole
- * tens from ৳1,000 up. None that would fall under cost plus the minimum margin (`floor`).
+ * tens from ৳1,000 up. None that would fall under cost plus the minimum margin (`floor`): the
+ * lowest price that keeps it (up to whole tens) is offered instead, while it is below the one above.
  */
 export function suggestAmounts(previous: number | null, floor: number | null = null): number[] {
   if (previous === null || previous < 2) return [];
   const out: number[] = [];
+  let underFloor = false;
   for (const pct of [2, 5, 10]) {
     const raw = Math.floor((previous * (100 - pct)) / 100);
     const value = previous >= 1000 ? Math.floor(raw / 10) * 10 : raw;
     if (value < 1 || value >= previous) continue;
-    if (floor !== null && value < floor) continue;
-    if (!out.includes(value)) out.push(value);
+    if (floor !== null && value < floor) underFloor = true;
+    else if (!out.includes(value)) out.push(value);
+  }
+  if (underFloor && floor !== null) {
+    const kept = previous >= 1000 ? Math.ceil(floor / 10) * 10 : floor;
+    if (kept < previous && !out.includes(kept)) out.push(kept);
   }
   return out;
 }

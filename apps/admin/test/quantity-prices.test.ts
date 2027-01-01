@@ -59,10 +59,13 @@ describe("suggestions", () => {
     expect(suggestQuantities(5000)).toEqual([]);
   });
 
-  it("prices: 2, 5 and 10 % below, whole tens from ৳1,000, never under the margin floor", () => {
+  it("prices: 2, 5 and 10 % below, whole tens from ৳1,000, the margin floor instead of less", () => {
     expect(suggestAmounts(18500)).toEqual([18130, 17570, 16650]);
     expect(suggestAmounts(500)).toEqual([490, 475, 450]);
-    expect(suggestAmounts(18500, 17000)).toEqual([18130, 17570]);
+    expect(suggestAmounts(18500, 17000)).toEqual([18130, 17570, 17000]);
+    expect(suggestAmounts(18000, 17778)).toEqual([17780]);
+    // The floor is not offered when it is not below the price above.
+    expect(suggestAmounts(17700, 17778)).toEqual([]);
     expect(suggestAmounts(null)).toEqual([]);
     expect(suggestAmounts(1)).toEqual([]);
   });
