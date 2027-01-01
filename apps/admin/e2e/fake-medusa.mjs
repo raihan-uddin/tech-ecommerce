@@ -1657,12 +1657,13 @@ async function seoRoute(req, url, body, res) {
 // --- Quantity prices of the product screen (issue 2366) ---
 // GET/POST /admin/variants/:id/quantity-prices as the real route (issue 905): `enabled` is the
 // shop's flag, tiers are checked as assertSaneTiers against the variant's own shop price.
-// `/fake/quantity-prices {enabled?, variant?, tiers?}` sets them (someone else changes them).
+// `/fake/quantity-prices {enabled?, restricted?, variant?, tiers?}` sets them (someone else changes them).
 let quantity = freshQuantity();
 function freshQuantity() {
   return {
     enabled: true,
     delayMs: 0,
+    restricted: false,
     tiers: new Map([[VARIANT_ID, [{ min_quantity: 5, amount: 18000 }]]]),
   };
 }
@@ -1673,6 +1674,7 @@ function quantityView(id) {
       enabled: quantity.enabled,
       amount: v.shop,
       tiers: quantity.tiers.get(id) ?? [],
+      restricted: quantity.restricted,
     },
   };
 }
@@ -1699,6 +1701,7 @@ function saneTiers(tiers, base) {
 function quantityPricesRoute(req, url, body, res) {
   if (req.method === "POST" && url.pathname === "/fake/quantity-prices") {
     if (typeof body.enabled === "boolean") quantity.enabled = body.enabled;
+    if (typeof body.restricted === "boolean") quantity.restricted = body.restricted;
     if (typeof body.delayMs === "number") quantity.delayMs = body.delayMs;
     if (body.tiers) quantity.tiers.set(body.variant ?? VARIANT_ID, body.tiers);
     send(res, 204);
@@ -1715,6 +1718,11 @@ function quantityPricesRoute(req, url, body, res) {
   }
   if (req.method === "POST") {
     if (!can("prices.edit")) return (refused(res, ["prices.edit"]), true);
+    if (quantity.restricted) {
+      const message = "Nothing was saved. At least one bulk price is for one group only.";
+      send(res, 409, { type: "not_allowed", code: "restricted_prices", message });
+      return true;
+    }
     if (!quantity.enabled) {
       return (send(res, 400, { type: "not_allowed", message: "Bulk prices are off." }), true);
     }

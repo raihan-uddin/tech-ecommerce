@@ -10,3 +10,11 @@ export const MAX_PRICES = 50;
 export const TOO_MANY_PRICES = `Nothing was saved. One variant can have at most ${MAX_PRICES} prices of its own, and at most ${MAX_PRICES} in one price list.`;
 export const PRICE_NOT_HERE =
   "Nothing was saved. One of these prices is not there any more, or belongs to something else. Load the page again.";
+
+/** A price with a rule, changed on Medusa's page of a price list: that page leaves the rule out. */
+export const RULED_PRICE =
+  "Nothing was saved. You changed a price that is for one customer group or one region only. Such a price cannot be changed here, only removed. Load the page again to see the saved prices. To keep a price for one group, ask the Owner or our support.";
+
+/** A bulk price with a rule: it stays as it is, the card has no place for it. */
+export const RESTRICTED_PRICES =
+  "Nothing was saved. At least one bulk price of this variant is for one customer group or one region only. Load the page again: the card then tells you what to do.";

@@ -208,6 +208,20 @@ test("a failed Load again keeps the typing and the conflict notice", async ({ pa
   expect(await writes()).toEqual([]);
 });
 
+test("a price for one group or region only: shown, not changed here, also when it came meanwhile", async ({
+  page,
+}) => {
+  await open(page, owner);
+  await amount(page, 1).fill("17,900");
+  await fakePost("/fake/quantity-prices", { restricted: true });
+  await save(page).click();
+  await card(page).getByRole("button", { name: "Load again" }).click();
+  await expect(card(page).getByText(/for one customer group or one region only/)).toBeVisible();
+  await expect(card(page).getByText("৳18,000")).toBeVisible();
+  await expect(card(page).getByRole("textbox")).toHaveCount(0);
+  await expect(card(page).getByRole("button")).toHaveCount(0);
+});
+
 test("removing a row moves focus to the row above, or to Add", async ({ page }) => {
   await open(page, owner);
   await card(page).getByRole("button", { name: "Add a quantity price" }).click();

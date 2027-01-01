@@ -573,7 +573,7 @@ export const SALE = {
   refused400:
     "The shop did not take this sale. The card now shows the normal price: check the sale price and the dates, then save again.",
   listChanged:
-    "This sale was changed in the old admin (other products or customer groups were added). Change it there.",
+    "This sale was changed in the old admin: it now has other products, or a price for one customer group or one region only. It cannot be changed here. End or cancel it here, then start a new sale. If that does not work: open the sale’s price list in the old admin, press “Edit”, set “Status” to “Draft” and press “Save”. This stops the sale for every product in that list.",
   busy: "Another price save of this product is still running. Try again in a moment.",
   changed:
     "The sale changed while you were editing. Load it again: what you typed here is replaced.",
@@ -1968,4 +1968,6 @@ export const QUANTITY_PRICES = {
   staleBody: "The price of one piece and the rows may be old. What you typed stays. Try again.",
   retry: "Retry",
   readOnly: "Your role can see quantity prices but not change them.",
+  restricted:
+    "At least one of these prices is for one customer group or one region only, so they cannot be changed here. To keep that price, or if you are not sure which one it is, remove nothing and ask the Owner or our support. To remove it, in the old admin: open “Bulk pricing” under Price Lists and press “Edit prices” in the Products box. Press the small icon in the price cell of the variant, remove the row with its X and press “Save”, then save the page too. After that you can change the prices here again. Prices in this card are for every customer: do not type the price of one group here.",
 } as const;

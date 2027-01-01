@@ -109,6 +109,12 @@ export function soldOutPrices(metadata: FlashList["metadata"]): Record<string, S
   );
 }
 
+/** A price kept aside for a sold-out product that is for a customer group or region only. */
+export const keptForSome = (list: FlashList) =>
+  Object.values(soldOutPrices(list.metadata))
+    .flat()
+    .some((p) => Object.keys(p?.rules ?? {}).length > 0);
+
 /** How long a claimed count is reused (the Store route is public and cached by the storefront). */
 export const CLAIMED_TTL_MS = 30_000;
 const claimedCache = new Map<string, { at: number; claimed: Record<string, number> }>();
