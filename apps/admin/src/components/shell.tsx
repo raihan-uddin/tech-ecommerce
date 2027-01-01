@@ -20,7 +20,7 @@ export function Shell({
   children: ReactNode;
 }) {
   const editor = siteEditorHref(storeHost);
-  const items: RailItem[] = visibleRail(hidden).map((item) =>
+  const items: RailItem[] = visibleRail(hidden, permissions).map((item) =>
     item.id === "site-editor" && editor ? { ...item, href: editor, external: true } : item,
   );
   return (
@@ -31,6 +31,7 @@ export function Shell({
       >
         {SHELL.skip}
       </a>
+      {/* No overflow clipping on any ancestor: the rail, the top bar and tables' headers stick. */}
       <Rail items={items} mark={mark} />
       <div className="flex min-w-0 flex-1 flex-col gap-4.5">
         <TopBar

@@ -142,7 +142,7 @@ test("on a phone the rail is a bottom bar and search opens full screen", async (
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Admin" });
   await expect(nav).toBeVisible();
-  await expect(nav.getByRole("link")).toHaveText(["Home", "Orders", "Catalogue", "Promotions"]);
+  await expect(nav.getByRole("link")).toHaveText(["Home", "Orders", "Catalogue", "Prices"]);
   await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await shot(page, "home-390");
   // No sideways scrolling.
@@ -163,4 +163,27 @@ test("on a phone the rail is a bottom bar and search opens full screen", async (
   await shot(page, "palette-390");
   await palette(page).getByRole("button", { name: "Close" }).click();
   await expect(palette(page)).toBeHidden();
+});
+
+test("the rail and the top bar stay in view while a long list scrolls", async ({ page }) => {
+  for (const [width, height] of [
+    [1440, 900],
+    [768, 1024],
+    [1280, 640],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await as(page, OWNER);
+    await page.goto("/catalogue");
+    await expect(page.locator("tbody tr")).toHaveCount(50);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.getByRole("link", { name: "Page 2" })).toBeInViewport();
+    const rail = page.getByRole("navigation", { name: "Admin" });
+    await expect(rail).toBeInViewport({ ratio: 0.95 });
+    await expect(page.getByRole("button", { name: /Ask or jump anywhere/ })).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Account" })).toBeInViewport();
+    // On a short screen the rail scrolls inside itself to its last item.
+    await rail.getByRole("link", { name: "Settings" }).scrollIntoViewIfNeeded();
+    await expect(rail.getByRole("link", { name: "Settings" })).toBeInViewport();
+    await expect(page.getByRole("button", { name: /Ask or jump anywhere/ })).toBeInViewport();
+  }
 });

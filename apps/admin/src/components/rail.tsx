@@ -7,6 +7,7 @@ import {
   IconGift,
   IconGrid,
   IconHome,
+  IconList,
   IconMenu,
   IconMonitor,
   IconPackage,
@@ -19,12 +20,13 @@ import {
 import { usePathname } from "next/navigation";
 import { useState, type ComponentType } from "react";
 import { SHELL } from "../lib/messages.ts";
-import type { RailItem } from "../lib/nav.ts";
+import { currentItem, type RailItem } from "../lib/nav.ts";
 
 export const ICONS: Record<string, ComponentType<IconProps>> = {
   home: IconHome,
   orders: IconPackage,
   catalogue: IconGrid,
+  prices: IconList,
   promotions: IconGift,
   automations: IconBolt,
   "site-editor": IconEdit,
@@ -34,11 +36,6 @@ export const ICONS: Record<string, ComponentType<IconProps>> = {
   apps: IconPlug,
   settings: IconWrench,
 };
-
-function isCurrent(item: RailItem, path: string): boolean {
-  if (item.external) return false;
-  return item.href === "/" ? path === "/" : path === item.href || path.startsWith(`${item.href}/`);
-}
 
 function RailLink({ item, current, wide }: { item: RailItem; current: boolean; wide?: boolean }) {
   const Icon = ICONS[item.id] ?? IconHome;
@@ -69,18 +66,18 @@ function RailLink({ item, current, wide }: { item: RailItem; current: boolean; w
 
 /** B · Modern's icon rail (149:2436), from md up. */
 export function Rail({ items, mark }: { items: RailItem[]; mark: string }) {
-  const path = usePathname();
+  const currentId = currentItem(items, usePathname());
   return (
     <div className="hidden shrink-0 self-stretch md:block">
       <nav
         aria-label={SHELL.railLabel}
-        className="sticky top-4 flex max-h-[calc(100dvh-(--spacing(8)))] min-h-[calc(100dvh-(--spacing(8)))] w-22 flex-col items-center gap-1.5 overflow-y-auto rounded-rail bg-surface-dark px-3 py-4 focus-inverse"
+        className="sticky top-4 flex h-[calc(100dvh-(--spacing(8)))] w-22 flex-col items-center gap-1.5 overflow-y-auto rounded-rail bg-surface-dark px-3 py-4 focus-inverse"
       >
         <span className="mb-3 flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary text-h3 font-extrabold text-brand-on-primary">
           {mark || "A"}
         </span>
         {items.map((item) => (
-          <RailLink key={item.id} item={item} current={isCurrent(item, path)} />
+          <RailLink key={item.id} item={item} current={item.id === currentId} />
         ))}
       </nav>
     </div>
@@ -94,10 +91,10 @@ const PHONE_BAR = 4;
  * place in a drawer (issue 2360, owner: responsive).
  */
 export function PhoneNav({ items }: { items: RailItem[] }) {
-  const path = usePathname();
+  const currentId = currentItem(items, usePathname());
   const [open, setOpen] = useState(false);
   const bar = items.slice(0, PHONE_BAR);
-  const moreCurrent = items.slice(PHONE_BAR).some((item) => isCurrent(item, path));
+  const moreCurrent = items.slice(PHONE_BAR).some((item) => item.id === currentId);
   return (
     <>
       <nav
@@ -105,7 +102,7 @@ export function PhoneNav({ items }: { items: RailItem[] }) {
         className="fixed inset-x-2 bottom-2 z-40 grid grid-cols-5 gap-1 rounded-rail bg-surface-dark p-1.5 pb-[max(--spacing(1.5),env(safe-area-inset-bottom))] shadow-overlay focus-inverse md:hidden"
       >
         {bar.map((item) => (
-          <RailLink key={item.id} item={item} current={isCurrent(item, path)} />
+          <RailLink key={item.id} item={item} current={item.id === currentId} />
         ))}
         <button
           type="button"
@@ -132,7 +129,7 @@ export function PhoneNav({ items }: { items: RailItem[] }) {
           className="flex flex-col gap-1 rounded-rail bg-surface-dark p-2 focus-inverse"
         >
           {items.map((item) => (
-            <RailLink key={item.id} item={item} current={isCurrent(item, path)} wide />
+            <RailLink key={item.id} item={item} current={item.id === currentId} wide />
           ))}
         </nav>
       </Drawer>
