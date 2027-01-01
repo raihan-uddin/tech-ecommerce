@@ -521,6 +521,67 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("a failed fill logged late, after a newer fill, says when it was checked", async () => {
+        const id = await newList();
+        const fill = (value: number) =>
+          post(`price-lists/${id}/campaign`, { campaign: { ...scope(), value } });
+        expect((await fill(20)).status).toBe(200);
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = (action: string) =>
+          audit.listAuditEntries(
+            { entity_id: id, action: `price_list.campaign.${action}` },
+            { order: { created_at: "ASC" } },
+          );
+        // Away once the next fill has started; then only for its late entry.
+        let log: "up" | "away" | "late" = "up";
+        const real = audit.createAuditEntries.bind(audit);
+        const write = jest.spyOn(audit, "createAuditEntries").mockImplementation(((
+          data: { action: string } | { action: string }[],
+        ) => {
+          const { action } = [data].flat()[0]!;
+          if (log === "away" || (log === "late" && action === "price_list.campaign.failed")) {
+            return Promise.reject(new Error("audit down"));
+          }
+          if (log === "up" && action === "price_list.campaign.started") log = "away";
+          return real(data as never);
+        }) as never);
+        // The undo fails too, so the prices are logged as well.
+        const restore = jest
+          .spyOn(container.resolve(Modules.PRICING), "restorePrices")
+          .mockRejectedValue(new Error("restore failed") as never);
+        try {
+          expect((await fill(10)).status).toBeGreaterThanOrEqual(400);
+          restore.mockRestore();
+          await new Promise((r) => setTimeout(r, 500));
+          log = "late";
+          expect((await fill(15)).status).toBe(200);
+          const newer = new Date((await entries("update")).at(-1)!.created_at);
+          expect(await entries("failed")).toEqual([]);
+          log = "up";
+
+          const late = async () => [
+            ...(await entries("failed")),
+            ...(await entries("prices")).filter(
+              (e) => (e.after as { state?: string }).state === "after_failed_fill",
+            ),
+          ];
+          const until = Date.now() + 10_000;
+          while ((await late()).length < 2 && Date.now() < until) {
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          const logged = await late();
+          expect(logged).toHaveLength(2);
+          for (const e of logged) {
+            expect(new Date(e.created_at).getTime()).toBeGreaterThan(newer.getTime());
+            const { checked_at } = e.after as { checked_at: string };
+            expect(new Date(checked_at).getTime()).toBeLessThan(newer.getTime());
+          }
+        } finally {
+          write.mockRestore();
+          restore.mockRestore();
+        }
+      });
+
       it("never touches the bulk prices, a customer group's prices or a hand-priced list", async () => {
         const pricing = container.resolve(Modules.PRICING);
         const made = async (title: string, more: object) => {

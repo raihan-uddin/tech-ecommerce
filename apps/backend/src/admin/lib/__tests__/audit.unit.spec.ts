@@ -80,6 +80,10 @@ describe("diffRows", () => {
     ]);
     expect(show("in_hand", "not counted")).toBe("not counted");
   });
+  it("shows times in Dhaka time", () => {
+    expect(show("checked_at", "2026-12-31T18:05:00.000Z")).toBe("1 Jan 2027, 00:05");
+    expect(show("checked_at", "not known")).toBe("not known");
+  });
   it("shows lists as JSON and blanks as a dash", () => {
     expect(show("tags", ["a"])).toBe('["a"]');
     expect(show("note", "")).toBe("—");

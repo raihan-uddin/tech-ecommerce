@@ -1,3 +1,4 @@
+import { shortDate } from "./dates";
 import type { Text } from "./i18n";
 import { formatTaka } from "./money";
 
@@ -131,10 +132,13 @@ function flatten(v: unknown, prefix = "", out: Record<string, unknown> = {}) {
 /** Money by its name; whole names, since other entries count things ("total" of a list). */
 const MONEY = /amount|price|cost|^(total|expected|in_hand|difference)$/;
 
-/** Shown value: money fields as ৳, objects/arrays as JSON, empty as "—". */
+/** Shown value: money fields as ৳, times in Dhaka time, objects/arrays as JSON, empty as "—". */
 export function show(key: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
   if (typeof v === "number" && MONEY.test(key)) return formatTaka(v);
+  if (typeof v === "string" && key.endsWith("_at") && !Number.isNaN(Date.parse(v))) {
+    return shortDate(v);
+  }
   return typeof v === "object" ? JSON.stringify(v) : String(v);
 }
 
