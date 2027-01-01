@@ -12,6 +12,7 @@ import { sendBrevoEmail, type BrevoConfig } from "./email/brevo";
 import { storeInfo } from "./email/order-emails";
 import { renderEmailAddressConfirm } from "./email/templates";
 import { digest, hit, unhit } from "./rate-limit";
+import { failureOf } from "./db-failure";
 
 /**
  * The confirmed flag of a customer's email (issue 1588, from the security review of PR 1575).
@@ -285,7 +286,7 @@ export async function sendEmailConfirmation(
   } catch (err) {
     // Nothing went out: the count is given back. Brevo's error carries no address or key
     // (brevo.ts).
-    logger.warn(`customer email confirmation: link not sent: ${(err as Error).message}`);
+    logger.warn(`customer email confirmation: link not sent: ${failureOf(err)}`);
     await giveBackEmailLink(address);
     throw unavailable();
   }

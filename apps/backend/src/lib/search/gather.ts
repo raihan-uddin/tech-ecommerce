@@ -5,6 +5,7 @@ import { revalidateProducts } from "../storefront-revalidate";
 import { dirtyProducts, type DirtyProducts } from "./dirty";
 import { MeiliError, meiliConfig, noAnswer, searchHealthy } from "./meili";
 import { syncSearchProducts } from "./sync";
+import { failureOf } from "../db-failure";
 
 /**
  * Works off the products that events marked (issue 2105), beside the event queue and never in
@@ -122,7 +123,7 @@ async function run(container: MedusaContainer, set: DirtyProducts) {
     }
   } catch (err) {
     reached = false;
-    logger.warn(`[search] gathering stopped: ${(err as Error).message}`);
+    logger.warn(`[search] gathering stopped: ${failureOf(err)}`);
     // The pause can last an hour: the pages of everything that still waits are refreshed now.
     await pagesOf(container, await set.ids().catch(() => [])).catch(() => {});
   } finally {
