@@ -38,6 +38,8 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET", "POST"], path: "/admin/products/:product" },
   { methods: ["POST"], path: "/admin/products/:product/details" },
   { methods: ["GET", "POST"], path: "/admin/products/:product/attributes" },
+  // Search appearance (issue 2362).
+  { methods: ["POST"], path: "/admin/products/:product/seo" },
   { methods: ["POST"], path: "/admin/products/:product/variants/:variant" },
   // Prices (R1-5, R1-9).
   { methods: ["GET", "POST"], path: "/admin/variants/:variant/pricing" },
