@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Select, Toggle } from "@technova/ui";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PROMOTIONS } from "../../lib/messages.ts";
@@ -63,10 +63,22 @@ function Editor({ saved }: { saved: Promotion | null }) {
   const toast = useToast();
   const now = useNow();
   const initial = useMemo(() => (saved ? draftOfCoupon(saved) : emptyCoupon()), [saved]);
-  const [draft, setDraft] = useState<CouponDraft>(initial);
-  const [showErrors, setShowErrors] = useState(false);
-  // A new coupon whose later step failed comes here saved, with `?failed=below|partly`.
+  // A new coupon whose later step failed comes here saved, with `?failed=below|partly`, and the
+  // form as it was typed (kept for this page only).
   const failedBefore = useSearchParams().get("failed");
+  const [draft, setDraft] = useState<CouponDraft>(() =>
+    saved && failedBefore ? (takeTyped(saved.id) ?? initial) : initial,
+  );
+  const [showErrors, setShowErrors] = useState(false);
+  useEffect(() => {
+    if (saved) {
+      try {
+        sessionStorage.removeItem(typedKey(saved.id));
+      } catch {
+        // Nothing kept.
+      }
+    }
+  }, [saved]);
   const [failure, setFailure] = useState<Failure | null>(
     saved && failedBefore === "below"
       ? { text: T.belowMargin, below: true }
@@ -101,15 +113,29 @@ function Editor({ saved }: { saved: Promotion | null }) {
   const done = async (id: string) => {
     toast({ variant: "success", message: T.saved });
     await qc.invalidateQueries({ queryKey: ["coupons"] });
-    if (!saved) router.replace(`/promotions/coupons/${id}`);
-    else await qc.invalidateQueries({ queryKey: ["coupon", id] });
+    // A new coupon's page, or this one without `?failed=` (what it said is no longer true).
+    if (!saved || failedBefore) router.replace(`/promotions/coupons/${id}`);
+    if (saved) await qc.invalidateQueries({ queryKey: ["coupon", id] });
   };
 
   const save = useMutation({
     mutationFn: async (): Promise<string> => {
       let promotion = saved;
       let stage: Stage = saved ? "change" : "create";
+      let wrote = false;
+      const setStatus = async () => {
+        stage = "status";
+        await adminFetch(`/admin/promotions/${promotion!.id}`, {
+          method: "POST",
+          body: { status: draft.status },
+        });
+        wrote = true;
+      };
+      const statusChanges = draft.status !== (saved?.status ?? "draft");
+      // Switching off goes first: a coupon being stopped never runs with the new values.
+      const offFirst = saved?.status === "active" && draft.status !== "active";
       try {
+        if (offFirst) await setStatus();
         const batch = minimumBatch(saved, draft.minimum);
         const writeMinimum = async () => {
           if (batch) {
@@ -127,13 +153,17 @@ function Editor({ saved }: { saved: Promotion | null }) {
           });
           promotion = made.promotion;
           stage = "change";
+          wrote = true;
           await writeMinimum();
         } else {
           // A stricter minimum goes first, so a bigger discount never meets the old minimum.
           const before = minimumOf(promotion);
           const after = draft.minimum.trim() ? Number(draft.minimum.trim()) : null;
           const stricter = after !== null && (before === null || after > before);
-          if (stricter) await writeMinimum();
+          if (stricter) {
+            await writeMinimum();
+            wrote = true;
+          }
           await adminFetch(`/admin/promotions/${promotion.id}`, {
             method: "POST",
             body: {
@@ -146,26 +176,22 @@ function Editor({ saved }: { saved: Promotion | null }) {
               metadata: { ...(promotion.metadata ?? {}), show_on_offers: draft.offersPage },
             },
           });
+          wrote = true;
           if (!stricter) await writeMinimum();
           if (!datesLocked) await saveDates(promotion, draft);
         }
-        if (draft.status !== (saved?.status ?? "draft")) {
-          stage = "status";
-          await adminFetch(`/admin/promotions/${promotion.id}`, {
-            method: "POST",
-            body: { status: draft.status },
-          });
-        }
+        if (statusChanges && !offFirst) await setStatus();
         return promotion.id;
       } catch (err) {
         throw Object.assign(err instanceof Error ? err : new Error(String(err)), {
           savedId: promotion?.id,
           stage,
+          wrote,
         });
       }
     },
     onSuccess: done,
-    onError: (err: Error & { savedId?: string; stage?: Stage }) => {
+    onError: (err: Error & { savedId?: string; stage?: Stage; wrote?: boolean }) => {
       const status = err instanceof ApiError ? err.status : 0;
       const taken =
         status === 422 ||
@@ -173,6 +199,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
       const below = status === 409 && err.stage === "status";
       // A new coupon that exists already: its own page, saying what went wrong.
       if (!saved && err.savedId) {
+        keepTyped(err.savedId, draft);
         router.replace(`/promotions/coupons/${err.savedId}?failed=${below ? "below" : "partly"}`);
         return;
       }
@@ -183,7 +210,7 @@ function Editor({ saved }: { saved: Promotion | null }) {
             ? { text: T.belowMargin, below: true }
             : status === 409
               ? { text: T.belowMarginEdit }
-              : { text: T.failed },
+              : { text: err.wrote ? T.partly : T.failed },
       );
     },
   });
@@ -346,6 +373,25 @@ function Editor({ saved }: { saved: Promotion | null }) {
       </fieldset>
     </main>
   );
+}
+
+/** The form as typed, for the new coupon's own page after a failed later step (this tab only). */
+const typedKey = (id: string) => `technova.coupon-typed.${id}`;
+function keepTyped(id: string, draft: CouponDraft) {
+  try {
+    sessionStorage.setItem(typedKey(id), JSON.stringify(draft));
+  } catch {
+    // Storage full or off: the page shows the saved values.
+  }
+}
+/** Read in the state's first value (React may call it twice); dropped once shown (an effect). */
+function takeTyped(id: string): CouponDraft | null {
+  try {
+    const raw = sessionStorage.getItem(typedKey(id));
+    return raw ? (JSON.parse(raw) as CouponDraft) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The coupon's dates live in its Medusa campaign: changed there, or a campaign made for them. */

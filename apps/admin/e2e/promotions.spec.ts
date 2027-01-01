@@ -190,7 +190,7 @@ test("a Manager makes a campaign from a brand: live preview, margin left out, sa
   expect(writes.at(-1)).toMatch(/^POST \/admin\/price-lists\/plist_\w+$/);
   const made = (await state()).lists.find((l) => l.title === "Acme week")!;
   expect(made.products).toEqual([BULLET]);
-  expect(made.metadata?.campaign).toMatchObject({
+  expect(made.metadata?.price_campaign).toMatchObject({
     brand_ids: ["brand_01JG3Z8Q4W5E6R7T8Y9W0V1B01"],
     type: "percentage",
     value: 10,
@@ -226,7 +226,7 @@ test("the Owner includes products below the margin with a reason, and makes it a
   expect(made.metadata).toMatchObject({
     flash_deal: true,
     flash_quantities: { [DOME]: 20 },
-    campaign: { include_below_margin: true, type: "amount", value: 12000 },
+    price_campaign: { include_below_margin: true, type: "amount", value: 12000 },
   });
   // Read back: the chosen product by name, the deal and its quantity.
   await expect(page.getByText("Acme Dome 4MP").first()).toBeVisible();
@@ -260,7 +260,7 @@ test("prices.view with cost.view reads campaigns only; without cost.view the scr
   await expect(page.getByText("Your role does not allow this")).toBeVisible();
 });
 
-test("editing a running campaign: new prices before new dates, no fill for a new name", async ({
+test("editing a running campaign: switched off, new prices, then on again; a new name alone stays on", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -273,18 +273,70 @@ test("editing a running campaign: new prices before new dates, no fill for a new
   await expect(page.getByRole("heading", { name: "Eid camera sale 2", level: 1 })).toBeVisible();
   expect((await state()).writes).toEqual([`POST /admin/price-lists/${EID}`]);
 
-  // 5% → 10% and a later end: confirmed, then the fill, then the dates.
+  // 5% → 10% and a later end: confirmed; off with the dates, the fill, on again.
   await page.getByRole("textbox", { name: "Percent off (1–90)" }).fill("10");
   await page.getByLabel("Ends (Dhaka time)").fill("2027-03-01T23:59");
   await expect(
     page.getByRole("region", { name: "Live preview" }).getByText("1 product on sale"),
   ).toBeVisible();
   await save.click();
-  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/switched off for a moment/)).toBeVisible();
+  await expect(dialog.getByText(/also any added to it in the old admin/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Save" }).click();
   await expect
     .poll(async () => (await state()).writes.slice(1))
-    .toEqual([`POST /admin/price-lists/${EID}/campaign`, `POST /admin/price-lists/${EID}`]);
-  expect((await state()).lists.find((l) => l.id === EID)!.products).toEqual([BULLET]);
+    .toEqual([
+      `POST /admin/price-lists/${EID}`,
+      `POST /admin/price-lists/${EID}/campaign`,
+      `POST /admin/price-lists/${EID}`,
+    ]);
+  const list = (await state()).lists.find((l) => l.id === EID)!;
+  expect([list.status, list.products]).toEqual(["active", [BULLET]]);
+});
+
+test("a failed preview offers Try again; Save waits for it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const EID = "plist_01JG3Z8Q4W5E6R7T8Y9W0V0001";
+  await open(page, manager, `/promotions/campaigns/${EID}`);
+  await fetch(`${fake}/fake/promotions`, {
+    method: "POST",
+    body: JSON.stringify({ failPreview: true }),
+  });
+  await page.getByRole("textbox", { name: "Percent off (1–90)" }).fill("10");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+  await fetch(`${fake}/fake/promotions`, {
+    method: "POST",
+    body: JSON.stringify({ failPreview: false }),
+  });
+  await retry.click();
+  await expect(
+    page.getByRole("region", { name: "Live preview" }).getByText("1 product on sale"),
+  ).toBeVisible();
+  await expect(retry).toBeHidden();
+});
+
+test("a flash deal's one quantity caps the products a fill adds", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const MIDNIGHT = "plist_01JG3Z8Q4W5E6R7T8Y9W0V0002";
+  await open(page, owner, `/promotions/campaigns/${MIDNIGHT}`);
+  await expect(page.getByRole("textbox", { name: "Deal quantity per product" })).toHaveValue("50");
+  await page.getByRole("radio", { name: "% off" }).click();
+  await page.getByRole("textbox", { name: "Percent off (1–90)" }).fill("5");
+  await page.getByRole("combobox", { name: "Brands" }).click();
+  await page.getByRole("option", { name: "Acme Vision" }).click();
+  await expect(
+    page.getByRole("region", { name: "Live preview" }).getByText("2 products on sale"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Save campaign" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(
+      async () => (await state()).lists.find((l) => l.id === MIDNIGHT)!.metadata?.flash_quantities,
+    )
+    .toEqual({ [BULLET]: 50, [DOME]: 50 });
+  expect((await state()).lists.find((l) => l.id === MIDNIGHT)!.status).toBe("active");
 });
 
 test("a failed fill keeps the form, the new list stays off, and the retry uses it", async ({
@@ -394,11 +446,35 @@ test("a coupon follows chapter 6: minimum order for an amount off, no usage limi
   await page.getByRole("button", { name: "Save coupon" }).click();
   await expect(page).toHaveURL(/\/promotions\/coupons\/promo_\w+\?failed=below/);
   await expect(page.getByText(/Not switched on/)).toBeVisible();
+  // The form as typed, not the draft the server kept.
+  await expect(page.getByRole("combobox", { name: "Status" })).toHaveValue("active");
   await page.getByRole("textbox", { name: "Why (goes to the activity log)" }).fill("Launch day");
   await page.getByRole("button", { name: "Switch on anyway" }).click();
   await expect
     .poll(async () => (await state()).promotions.find((p) => p.code === "BIG45")?.status)
     .toBe("active");
+  // What it said is no longer true: the page drops `?failed=`.
+  await expect(page).toHaveURL(/\/promotions\/coupons\/promo_\w+$/);
+});
+
+test("switching a coupon off goes first, so its new discount never runs", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const WELCOME = "promo_01JG3Z8Q4W5E6R7T8Y9W0V0001";
+  await open(page, owner, `/promotions/coupons/${WELCOME}`);
+  // 45% would be refused while switched on (the margin guard); switched off first, it is not.
+  await page.getByRole("textbox", { name: "Percent off (1–90)" }).fill("45");
+  await page.getByRole("combobox", { name: "Status" }).selectOption("inactive");
+  await page.getByRole("button", { name: "Save coupon" }).click();
+  await expect
+    .poll(async () => (await state()).promotions.find((p) => p.id === WELCOME)?.status)
+    .toBe("inactive");
+  const coupon = (await state()).promotions.find((p) => p.id === WELCOME)!;
+  expect(coupon.application_method).toMatchObject({ value: 45 });
+  expect((await state()).writes.slice(0, 2)).toEqual([
+    `POST /admin/promotions/${WELCOME}`,
+    `POST /admin/promotions/${WELCOME}`,
+  ]);
+  await expect(page.getByRole("alert").filter({ hasText: /coupon|margin/i })).toHaveCount(0);
 });
 
 test("fits a phone: 390 wide, tables as cards, no sideways scroll", async ({ page }) => {

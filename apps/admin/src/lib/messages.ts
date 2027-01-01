@@ -894,6 +894,17 @@ export const PROMOTIONS = {
     partly:
       "Only part of the change was saved. Nothing was switched on that you did not confirm. Save again to finish.",
     needPreview: "Wait for the preview: saving needs the prices worked out for what you chose.",
+    retry: "Try again",
+    partlyOff:
+      "The campaign is switched off for now: its new prices could not all be saved. Save again to finish and switch it back on.",
+    confirmNone: "No product would get the discount. Change the products or the discount first.",
+    confirmReplaces:
+      "Saving replaces every price in this campaign, also any added to it in the old admin.",
+    confirmPause: "It is switched off for a moment while the new prices are saved, then on again.",
+    mixedNew:
+      "The products have different deal quantities, so products new to this campaign get none. Type one number to cap them all.",
+    overrideByOwner:
+      "The Owner included products below the margin in this campaign. This preview leaves them out: saving a new scope or discount drops them.",
     confirmTitle: "Save this campaign?",
     confirmBody: (products: number, discount: string) =>
       `${products === 1 ? "1 product gets" : `${products} products get`} ${discount}.`,

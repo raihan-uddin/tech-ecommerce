@@ -21,6 +21,7 @@ import {
   type Promotion,
   isSaleForEveryone,
   campaignSteps,
+  statusDuringSave,
   flashQuantity,
   needsFill,
   promotionRights,
@@ -119,7 +120,7 @@ describe("campaign editor", () => {
       starts_at: "2027-01-05T04:00:00.000Z",
       ends_at: null,
       metadata: {
-        campaign: { type: "amount", value: 300, brand_ids: ["b1"], category_ids: ["c1"] },
+        price_campaign: { type: "amount", value: 300, brand_ids: ["b1"], category_ids: ["c1"] },
         flash_deal: true,
       },
     };
@@ -135,9 +136,9 @@ describe("campaign editor", () => {
     });
     expect(draftOfList(list, { enabled: true, quantities: [20, 5] }).quantity).toBe("");
     expect(campaignOf({ id: "plist_2", title: "Old", metadata: {} })).toBeNull();
-    expect(campaignOf({ id: "plist_3", title: "Bad", metadata: { campaign: { type: "x" } } })).toBe(
-      null,
-    );
+    expect(
+      campaignOf({ id: "plist_3", title: "Bad", metadata: { price_campaign: { type: "x" } } }),
+    ).toBe(null);
   });
 
   it("adds up claimed units over the products with a quantity", () => {
@@ -253,6 +254,10 @@ describe("which price lists are campaigns (issue 2391 review)", () => {
   });
   it("never the bulk prices, a customer group's prices or an override", () => {
     expect(isSaleForEveryone({ ...sale, metadata: { bulk_pricing: true } })).toBe(false);
+    // One product's own sale (issue 2390) is changed on the product screen.
+    expect(isSaleForEveryone({ ...sale, metadata: { single_sale: { variant_id: "v1" } } })).toBe(
+      false,
+    );
     expect(isSaleForEveryone({ ...sale, rules: { "customer.groups.id": ["cg_1"] } })).toBe(false);
     expect(isSaleForEveryone({ ...sale, price_list_rules: [{}] })).toBe(false);
     expect(isSaleForEveryone({ ...sale, rules_count: 1 })).toBe(false);
@@ -325,8 +330,17 @@ describe("saving a campaign (review of PR 2396)", () => {
       "fill",
       "flash",
     ]);
-    // Running, 50% → 10% with new dates: the new prices first.
-    expect(campaignSteps(base)).toEqual(["fill", "fields", "flash"]);
+    // Running, 50% → 10% with new dates: off (with the dates), the new prices, on again.
+    expect(campaignSteps(base)).toEqual(["fields", "fill", "flash", "on"]);
+    expect(campaignSteps({ ...base, fields: false, flash: false })).toEqual([
+      "fields",
+      "fill",
+      "on",
+    ]);
+    expect(statusDuringSave({ wasActive: true, active: true, fill: true })).toBe(false);
+    // Running, a new name only: no fill, stays on.
+    expect(campaignSteps({ ...base, fill: false, flash: false })).toEqual(["fields"]);
+    expect(statusDuringSave({ wasActive: true, active: true, fill: false })).toBe(true);
     // Switching off never waits for the fill.
     expect(campaignSteps({ ...base, active: false })).toEqual(["fields", "fill", "flash"]);
     // Switching on is last.

@@ -19,6 +19,11 @@ export function RadioPills<V extends string>({
   onChange: (value: V) => void;
 }) {
   const group = useRef<HTMLDivElement>(null);
+  // One tab stop: the chosen pill, or the first when none is chosen.
+  const stop = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
   function onKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
     const step =
       e.key === "ArrowRight" || e.key === "ArrowDown"
@@ -40,7 +45,7 @@ export function RadioPills<V extends string>({
           type="button"
           role="radio"
           aria-checked={value === o.value}
-          tabIndex={value === o.value ? 0 : -1}
+          tabIndex={i === stop ? 0 : -1}
           onClick={() => onChange(o.value)}
           onKeyDown={(e) => onKeyDown(e, i)}
           className={cx(

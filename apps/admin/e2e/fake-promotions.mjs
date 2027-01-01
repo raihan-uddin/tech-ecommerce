@@ -23,15 +23,19 @@ let made = 0;
 let writes = [];
 /** `/fake/promotions {failFill: true}`: the next campaign fills answer 500. */
 let failFill = false;
+/** `/fake/promotions {failPreview: true}`: previews answer 500 until set back. */
+let failPreview = false;
 
 export function setPromotionsFake(body) {
   if ("failFill" in body) failFill = !!body.failFill;
+  if ("failPreview" in body) failPreview = !!body.failPreview;
 }
 
 export function resetPromotions() {
   made = 0;
   writes = [];
   failFill = false;
+  failPreview = false;
   lists = [
     {
       id: ulid("plist", 1),
@@ -41,7 +45,7 @@ export function resetPromotions() {
       starts_at: iso(-24),
       ends_at: iso(24 * 5),
       metadata: {
-        campaign: {
+        price_campaign: {
           brand_ids: ["brand_01JG3Z8Q4W5E6R7T8Y9W0V1B01"],
           category_ids: [],
           product_ids: [],
@@ -63,7 +67,7 @@ export function resetPromotions() {
       metadata: {
         flash_deal: true,
         flash_quantities: { prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2C: 50 },
-        campaign: {
+        price_campaign: {
           brand_ids: [],
           category_ids: [],
           product_ids: ["prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2C"],
@@ -166,11 +170,15 @@ export function resetPromotions() {
 }
 resetPromotions();
 
-const view = (list) => {
+const view = (list, seesCost = true) => {
   const { products, claimed, ...rest } = list;
   void products;
   void claimed;
-  return rest;
+  if (seesCost || !rest.metadata?.price_campaign) return rest;
+  // As the API: campaign settings only for roles that can use campaigns.
+  const { price_campaign, ...metadata } = rest.metadata;
+  void price_campaign;
+  return { ...rest, metadata };
 };
 const forbidden = [403, { type: "not_allowed", message: "Not allowed" }];
 const notFound = [404, { type: "not_found", message: "not found" }];
@@ -307,7 +315,10 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
     const [, id, sub] = m;
     if (!can(req.method === "GET" ? "prices.view" : "prices.edit")) return forbidden;
     if (!id) {
-      if (req.method === "GET") return [200, { price_lists: lists.map(view), count: lists.length }];
+      if (req.method === "GET") {
+        const seen = lists.map((l) => view(l, can("cost.view")));
+        return [200, { price_lists: seen, count: lists.length }];
+      }
       const list = {
         id: ulid("plist", 100 + ++made),
         type: body.type ?? "sale",
@@ -332,7 +343,7 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
           if (k in body) list[k] = body[k];
         }
       }
-      return [200, { price_list: view(list) }];
+      return [200, { price_list: view(list, can("cost.view")) }];
     }
     if (sub === "flash-deal") {
       if (req.method === "POST") {
@@ -363,7 +374,7 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
       meta.bulk_pricing ||
       meta.single_sale ||
       Object.keys(list.rules ?? {}).length ||
-      (!meta.campaign && list.products.length)
+      (!meta.price_campaign && list.products.length)
     ) {
       return invalid("This price list cannot be a campaign.");
     }
@@ -376,13 +387,14 @@ export function promotionsRoute(req, url, body, { me, catalogue }) {
     list.products = [...new Set(p.lines.map((l) => l.product_id))];
     list.metadata = {
       ...(list.metadata ?? {}),
-      campaign: { ...body.campaign, include_below_margin: !!body.below_margin_reason },
+      price_campaign: { ...body.campaign, include_below_margin: !!body.below_margin_reason },
     };
     return [200, { campaign: answer(p, can("cost.view")) }];
   }
   if (path === "/admin/price-campaigns/preview" && req.method === "POST") {
     if (!can("prices.view") || !can("cost.view")) return forbidden;
     if (body.include_below_margin === true && !owner) return forbidden;
+    if (failPreview) return [500, { message: "preview failed" }];
     const problem = validScope(body);
     if (problem) return invalid(problem);
     return [

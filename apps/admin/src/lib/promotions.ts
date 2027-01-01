@@ -101,7 +101,8 @@ export type PriceList = {
 
 /** The campaign saved on a price list (its metadata), or null for a list made elsewhere. */
 export function campaignOf(list: PriceList): CampaignMeta | null {
-  const raw = list.metadata?.campaign as Partial<CampaignMeta> | undefined;
+  // The API returns it only to roles that can use campaigns (backend rbac/guard.ts COST_FIELDS).
+  const raw = list.metadata?.price_campaign as Partial<CampaignMeta> | undefined;
   if (!raw || (raw.type !== "percentage" && raw.type !== "amount")) return null;
   if (!Number.isInteger(raw.value)) return null;
   const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
@@ -121,11 +122,14 @@ export const isBulkList = (list: PriceList) => list.metadata?.bulk_pricing === t
 
 /**
  * A list this screen shows (and the API lets a campaign fill): a Sale list for every shopper.
- * Never the shop's bulk prices, never a customer group's prices (rules), never an override.
+ * Never the shop's bulk prices, one product's own sale, a customer group's prices (rules), or an
+ * override.
  */
 export const isSaleForEveryone = (list: PriceList) =>
   list.type === "sale" &&
   !isBulkList(list) &&
+  // One product's own sale: changed on the product screen (issue 2390).
+  !list.metadata?.single_sale &&
   !Object.keys(list.rules ?? {}).length &&
   !(list.price_list_rules ?? []).length &&
   !Number(list.rules_count ?? 0);
@@ -286,10 +290,10 @@ export function needsFill(
 export type CampaignStep = "create" | "fields" | "fill" | "flash" | "on";
 
 /**
- * The order of a campaign's writes, so the shop never sells at a price staff did not confirm:
- * a new list is made switched off; the prices are filled before anything switches it on; the
- * flash deal comes after the prices; switching on is last. Switching off is first and never
- * waits for the fill.
+ * The order of a campaign's writes, so the shop never sells at a price or dates staff did not
+ * confirm: a new list is made switched off; a running campaign that gets new prices is switched
+ * off first (with its new name and dates), filled, and switched on again last; switching off
+ * never waits for the fill. The flash deal comes after the prices.
  */
 export function campaignSteps(o: {
   /** No list yet (a failed first save keeps the list it made: then false). */
@@ -304,9 +308,10 @@ export function campaignSteps(o: {
   const then = (...steps: (CampaignStep | false)[]) =>
     steps.filter((x): x is CampaignStep => x !== false);
   if (o.isNew) return then("create", o.fill && "fill", o.flash && "flash", o.active && "on");
-  // Switching off: at once, with the other fields; what follows can fail without selling.
-  if (o.wasActive && !o.active) return then("fields", o.fill && "fill", o.flash && "flash");
-  // Otherwise the new prices come first: new dates never run the old prices longer.
+  // Running and switched off, or running and new prices: off first, with the other fields.
+  if (o.wasActive && (!o.active || o.fill)) {
+    return then("fields", o.fill && "fill", o.flash && "flash", o.active && "on");
+  }
   return then(
     o.fill && "fill",
     o.fields && "fields",
@@ -314,6 +319,10 @@ export function campaignSteps(o: {
     o.active && !o.wasActive && "on",
   );
 }
+
+/** The status the "fields" step writes: on only for a running campaign that keeps its prices. */
+export const statusDuringSave = (o: { wasActive: boolean; active: boolean; fill: boolean }) =>
+  o.wasActive && o.active && !o.fill;
 
 /** What the preview and the fill answer (apps/backend/src/lib/price-campaign.ts). */
 export type CampaignAnswer = {

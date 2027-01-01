@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Checkbox, Modal, Toggle, formatPrice } from "@technova/ui";
+import { Checkbox, Modal, Toggle, cx, formatPrice } from "@technova/ui";
 import { IconBolt } from "@technova/ui/icons";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -19,6 +19,7 @@ import {
   isSaleForEveryone,
   listBody,
   needsFill,
+  statusDuringSave,
   runState,
   scopeBody,
   type CampaignAnswer,
@@ -120,7 +121,11 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   // What the fill would do with products below the margin: the Owner chooses; anybody else's
   // fill leaves them out (warned in the confirmation).
   const includeBelow = rights.owner && override;
-  const fill = needsFill(saved, draft, rights.owner ? override : savedOverride);
+  const wasActive = loaded?.list.status === "active";
+  // Switching a saved campaign on refills it: its prices are those of the preview staff confirm.
+  const fill =
+    needsFill(saved, draft, rights.owner ? override : savedOverride) ||
+    (loaded !== null && draft.active && !wasActive);
   const losesOverride = fill && savedOverride && !rights.owner;
   const dirty = isDirty(initial, draft) || override !== savedOverride;
   useLeaveWarning(dirty);
@@ -210,11 +215,14 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
   const valid = !Object.keys(errors).length;
   const waitsForPreview = valid && fill && !fresh;
 
-  const wasActive = loaded?.list.status === "active";
+  // New products of a flash deal get the one quantity shown; with different ones, staff are told.
+  const capsNew = draft.flash && fill && !mixed && draft.quantity.trim() !== "";
+  const mixedNew = draft.flash && fill && mixed && draft.quantity === initial.quantity;
   const save = useMutation({
     mutationFn: async () => {
       let id = loaded?.list.id ?? createdId;
       let wrote = false;
+      let switchedOff = false;
       const steps = campaignSteps({
         isNew: id === null,
         wasActive,
@@ -226,7 +234,8 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
           draft.ends !== initial.ends,
         fill,
         flash:
-          draft.flash !== initial.flash || (draft.flash && draft.quantity !== initial.quantity),
+          draft.flash !== initial.flash ||
+          (draft.flash && (draft.quantity !== initial.quantity || fill)),
       });
       try {
         for (const step of steps) {
@@ -239,11 +248,13 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             id = made.price_list.id;
             setCreatedId(id);
           } else if (step === "fields") {
+            const on = statusDuringSave({ wasActive, active: draft.active, fill });
             await adminFetch(`/admin/price-lists/${id}`, {
               method: "POST",
-              body: listBody(draft, wasActive && draft.active),
+              body: listBody(draft, on),
             });
             wrote = true;
+            switchedOff = wasActive && !on;
           } else if (step === "fill") {
             await adminFetch(`/admin/price-lists/${id}/campaign`, {
               method: "POST",
@@ -254,9 +265,10 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             });
             wrote = true;
           } else if (step === "flash") {
-            // Quantities only when staff typed one: caps set per product stay otherwise.
+            // Quantities when staff typed one, or after a fill with one quantity for all (new
+            // products get it too); caps set per product stay otherwise.
             let quantities: Record<string, number | null> | undefined;
-            if (draft.flash && draft.quantity !== initial.quantity) {
+            if (draft.flash && (draft.quantity !== initial.quantity || capsNew)) {
               const q = draft.quantity.trim() ? Number(draft.quantity.trim()) : null;
               const deal = await adminFetch<FlashAnswer>(`/admin/price-lists/${id}/flash-deal`);
               quantities = Object.fromEntries(deal.flash_deal.products.map((p) => [p.id, q]));
@@ -275,7 +287,10 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
           }
         }
       } catch (err) {
-        throw Object.assign(err instanceof Error ? err : new Error(String(err)), { wrote });
+        throw Object.assign(err instanceof Error ? err : new Error(String(err)), {
+          wrote,
+          switchedOff,
+        });
       }
       return id!;
     },
@@ -287,13 +302,15 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
       else await qc.invalidateQueries({ queryKey: ["campaign", id] });
     },
     // The form stays as typed, on this page, with what went wrong.
-    onError: (err: Error & { wrote?: boolean }) => {
+    onError: (err: Error & { wrote?: boolean; switchedOff?: boolean }) => {
       const nothing =
         !err.wrote &&
         err instanceof ApiError &&
         err.status === 400 &&
         /No product/.test(err.detail ?? "");
-      setFailure(nothing ? T.nothing : err.wrote ? T.partly : T.failed);
+      setFailure(
+        nothing ? T.nothing : err.switchedOff ? T.partlyOff : err.wrote ? T.partly : T.failed,
+      );
     },
   });
 
@@ -483,7 +500,13 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             loading={preview.isFetching}
             failed={preview.isError}
             ready={body !== null && hasScope}
+            onRetry={() => void preview.refetch()}
           />
+          {savedOverride && !rights.owner ? (
+            <p role="note" className={cx(cardClass, "text-body-sm text-fg-secondary")}>
+              {T.overrideByOwner}
+            </p>
+          ) : null}
           {rights.owner && canEdit && (below > 0 || override) ? (
             <section className={cardClass} aria-label={T.override}>
               <Checkbox
@@ -523,6 +546,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
             <button
               type="button"
               className={pillClass("primary")}
+              disabled={!answer?.products}
               onClick={() => {
                 setConfirming(false);
                 save.mutate();
@@ -535,7 +559,20 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
       >
         <div className="flex flex-col gap-3 text-body text-fg-primary">
           {answer && scope ? (
-            <p>{T.confirmBody(answer.products, discountText(scope.type, scope.value))}</p>
+            <p>
+              {answer.products
+                ? T.confirmBody(answer.products, discountText(scope.type, scope.value))
+                : T.confirmNone}
+            </p>
+          ) : null}
+          <p className="text-body-sm text-fg-secondary">{T.confirmReplaces}</p>
+          {wasActive && draft.active ? (
+            <p className="text-body-sm text-fg-secondary">{T.confirmPause}</p>
+          ) : null}
+          {mixedNew ? (
+            <p className="rounded-xl bg-status-warning-soft px-3.5 py-2.5 text-body-sm">
+              {T.mixedNew}
+            </p>
           ) : null}
           {!draft.active ? <p className="text-fg-secondary">{T.confirmOff}</p> : null}
           {losesOverride ? (
@@ -578,11 +615,13 @@ function Preview({
   loading,
   failed,
   ready,
+  onRetry,
 }: {
   answer: CampaignAnswer | undefined;
   loading: boolean;
   failed: boolean;
   ready: boolean;
+  onRetry: () => void;
 }) {
   const skips = answer
     ? (Object.entries(answer.skipped) as [keyof CampaignAnswer["skipped"], number][]).filter(
@@ -604,8 +643,13 @@ function Preview({
       <div role="status" className="flex flex-col gap-3">
         {!ready ? (
           <p className="text-body-sm text-fg-muted">{T.previewEmpty}</p>
-        ) : failed && !answer ? (
-          <p className="text-body-sm text-status-danger-text">{T.previewFailed}</p>
+        ) : failed && !loading ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-body-sm text-status-danger-text">{T.previewFailed}</p>
+            <button type="button" className={pillClass("secondary")} onClick={onRetry}>
+              {T.retry}
+            </button>
+          </div>
         ) : !answer ? (
           <p className="text-body-sm text-fg-muted">{T.previewLoading}</p>
         ) : (
