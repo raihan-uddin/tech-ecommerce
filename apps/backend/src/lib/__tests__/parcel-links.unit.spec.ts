@@ -22,12 +22,13 @@ describe("what staff type for one parcel", () => {
   it.each([
     "https://track.example.test",
     "https://TRACK.example.test/p?id=1#a",
-    "https://go.redx.test/1",
+    "https://redx.test/1",
   ])("takes %s", (link) => expect(isCourierLink(link, HOSTS)).toBe(true));
 
   it.each([
     "http://redx.test/1",
     "https://example.test/1",
+    "https://go.redx.test/1",
     "https://myredx.test/1",
     "https://redx.test.other.test/1",
     "https://redx.test@other.test/1",

@@ -25,10 +25,10 @@ export const courierHosts = (templates: Record<string, string>): string[] =>
     return URL.canParse(url) ? [new URL(url).hostname.toLowerCase()] : [];
   });
 
-/** https on one of `hosts` or a part of it ("go.courier.example"), without a user name or port. */
+/** https on exactly one of `hosts`, without a user name, a port or a backslash. */
 export function isCourierLink(link: string, hosts: readonly string[]): boolean {
-  const host = /^https:\/\/([a-z\d.-]+)(?:[/?#][^\s\\]*)?$/i.exec(link)?.[1]?.toLowerCase();
-  return !!host && hosts.some((h) => host === h || host.endsWith(`.${h}`));
+  if (!/^https:\/\/[a-z\d.-]+(?:[/?#][^\s\\]*)?$/i.test(link) || !URL.canParse(link)) return false;
+  return hosts.includes(new URL(link).hostname);
 }
 
 /** The links that were typed; Medusa's own form sends "#" for an empty one. */

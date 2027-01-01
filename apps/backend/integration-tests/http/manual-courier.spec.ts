@@ -186,6 +186,7 @@ medusaIntegrationTestRunner({
         for (const headers of [manager.headers, owner.headers]) {
           for (const [change, courier, message] of [
             [{ tracking_url: "https://other.example.test/1" }, "pathao", PARCEL_LINK_REFUSED],
+            [{ tracking_url: "https://go.track.example.test/1" }, "pathao", PARCEL_LINK_REFUSED],
             [{ tracking_url: "http://track.example.test/1" }, "pathao", PARCEL_LINK_REFUSED],
             [{ label_url: "https://other.example.test/1" }, "Other van", PARCEL_LINK_REFUSED],
             [{ tracking_number: "other.test/PA1234" }, "pathao", PARCEL_NUMBER_ADDRESS],
