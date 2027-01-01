@@ -8,15 +8,17 @@ const rem = (px: number) => `${+(px / 16).toFixed(4)}rem`;
 export { rem };
 
 export const FONT = {
-  sans: '"Inter", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif',
+  sans: '"Inter", "Hind Siliguri", "Hind Siliguri Fallback", ui-sans-serif, system-ui, sans-serif',
   /** Theme display font (G6). Inter at launch; a theme can override --tn-font-display. */
   display: "var(--tn-font-sans)",
-  bangla: '"Hind Siliguri", "Inter", ui-sans-serif, system-ui, sans-serif',
+  bangla:
+    '"Hind Siliguri", "Hind Siliguri Fallback", "Inter", ui-sans-serif, system-ui, sans-serif',
   /**
    * Bangla UI labels shown on English pages (the "বাং" / "বাংলা" language switch): a tiny subset
    * family first, so English pages never download the full Bengali file (see fonts.ts).
    */
-  banglaUi: '"Hind Siliguri UI", "Hind Siliguri", "Inter", ui-sans-serif, system-ui, sans-serif',
+  banglaUi:
+    '"Hind Siliguri UI", "Hind Siliguri", "Hind Siliguri Fallback", "Inter", ui-sans-serif, system-ui, sans-serif',
   mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
 } as const;
 
