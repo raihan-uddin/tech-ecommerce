@@ -262,11 +262,11 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 
 **Exchange accepted after packing, but before the first parcel was sent or booked from our admin?** With cash on delivery, the courier then collects the money for the new product, the other products of the order and delivery with the first parcel, but not for the old product. The replacement parcel collects nothing. Tell the customer the amount after **Cash to collect** on the order page, not the total of the order: that still contains the old product until it is back. Was the order already paid? Then only the difference is collected, plus the delivery charge if you added one for the exchange, or nothing. Did you already print the label of the first parcel? Print it again. Was the first parcel already booked from our admin, and did the amount change? Then the labels of both parcels say **Check with the office**: ask the Owner before one leaves. If the amount is the same, the first label stays right and the replacement says **Collect no cash**.
 
-**The label of the replacement parcel says "Check with the office"?** Then the shop cannot work out the amount by itself. This happens when the first parcel brought cash. Do not send the parcel yet:
+**The label of the replacement parcel says "Check with the office"?** Then the shop cannot work out the amount by itself. This happens when the first parcel brought cash that is not recorded yet. Do not send the parcel yet:
 
 1. Is the cash of the first parcel recorded? If not, and the money is in the shop, record it now with **Cash received** (see "When the parcel is delivered" above). The money is not in the shop yet? Wait until it is.
 2. Load the order page again. Does it now show an amount, or **Collect no cash**? Then print the label again and send the parcel as usual.
-3. Does it still say **check with the office**? With a dearer product that is normal. Work out the difference yourself, and write it in a note on the order.
+3. Does it still say **check with the office**? Work out the difference yourself, and write it in a note on the order.
 4. Book the parcel on the courier's own website or app with that amount, not from our admin. Your own people bring it? Tell them the amount.
 5. The button **Cash received** asks for the difference only after the replacement parcel is delivered. Press it when the money is in the shop.
 

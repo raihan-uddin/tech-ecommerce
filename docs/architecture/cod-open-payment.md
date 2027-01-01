@@ -116,8 +116,9 @@ the old one off only when it arrives. The goods still on their way count as give
 (`balanceOf` in `lib/courier-api/booking.ts`: price after the discount of the order's present version × units still to come, on lines of an
 exchange's or claim's return that is `requested` or `partially_received`). So an equal price opens no
 payment and closes the collection Medusa left waiting, and a dearer product opens the difference. When the
-goods arrive nothing changes. A plain return keeps the rule above. A dearer product after a first parcel
-that brought cash still says "Check": which parcel the rest belongs to is not known.
+goods arrive nothing changes. A plain return keeps the rule above. The next parcel collects the difference
+once the cash of the delivered one is recorded (`deliveredCash` is 0), also when it is the same amount. Before
+that it says "Check", or nothing to collect when all that is open is the first parcel's cash.
 
 **Money for a parcel that is still to come** (#2100). While something of the order is still to be
 delivered, packed or not, the delivered parcels brought in what they were sent out to collect

@@ -775,6 +775,8 @@ export const broughtCash = (order: CodOrder): number | null => brought(order)?.a
  * - A part packed without delivery never collects it when the order has something to deliver
  *   (`canHoldCash`).
  * - One that came back or is lost collects nothing any more.
+ * - Parcels that are delivered and whose cash is all recorded (`deliveredCash`) are settled: what is due
+ *   now is for another one, also when it is the same amount.
  * - What a parcel was sent out with stays with it (`sentCod`). Asked later it says the same, 0
  *   once the money is recorded, or null if the money changed on the way.
  *
@@ -805,9 +807,12 @@ export function parcelCod(order: CodOrder, f: { id: string }, sandbox?: boolean)
   const doubtful = (x: FulfilmentRow) =>
     !!x.canceled_at || !!pendingOf(x) || comingBack(x) || cancelUnclear(x) || otherMode(x);
   if (others.some(doubtful)) return null;
-  const gone = others.filter((x) => handedOver(order, x));
+  const settled = deliveredCash(order) === 0;
+  const unsettled = others.filter((x) => !(settled && x.delivered_at));
+  const gone = unsettled.filter((x) => handedOver(order, x));
   if (gone.length) return gone.length === 1 && sentCod(gone[0]!) === due ? 0 : null;
-  return [own, ...others.filter((x) => canHoldCash(order, x))].sort(oldestFirst)[0]!.id === own.id
+  return [own, ...unsettled.filter((x) => canHoldCash(order, x))].sort(oldestFirst)[0]!.id ===
+    own.id
     ? due
     : 0;
 }

@@ -1438,7 +1438,7 @@ medusaIntegrationTestRunner({
         ["before", 7000, [2000], 2000],
         ["before", 3000, [], 0],
         ["after", 5000, [], 0],
-        ["after", 7000, [2000], null], // the first parcel brought cash: staff check
+        ["after", 7000, [2000], 2000],
         ["after", 3000, [], 0],
       ] as const)(
         "an exchange on an order paid %s its first parcel, new price %s: open %j, the parcel collects %s",
@@ -1808,6 +1808,84 @@ medusaIntegrationTestRunner({
           expect(await audits(id)).toHaveLength(known + 1);
         });
 
+        it.each(["updatePaymentSession", "cancelPayment"] as const)(
+          "the advance stops half way at %s: alert, the log keeps the amount of before, and a second try works",
+          async (step) => {
+            const { id, save } = await start(500, true);
+            await save("returning");
+            const error = jest.spyOn(
+              getContainer().resolve(ContainerRegistrationKeys.LOGGER),
+              "error",
+            );
+            const stop = jest
+              .spyOn(getContainer().resolve(Modules.PAYMENT), step)
+              .mockRejectedValue(new Error("test failure"));
+            expect((await advance(id, 1)).status).toBe(500);
+            stop.mockRestore();
+            const both = await money(id);
+            expect([both.open.sort(), both.recorded]).toEqual([[1500, 2000], 5080]);
+            expect(jobAlerts(error)).toEqual([
+              `[jobs] ALERT cash payment not opened after an order change: ids=${id}`,
+            ]);
+            expect((await dueEntries(id)).at(-1)).toEqual([
+              { owed: 1500, open: 2000 },
+              { owed: 1500, open: 3500, failed: true },
+              owner.user.id,
+            ]);
+            expect((await advance(id, 1)).status).toBe(200);
+            expect(await money(id)).toMatchObject({ open: [1499], recorded: 5081 });
+          },
+        );
+
+        it.each([
+          ["as much as the first parcel brought", 10080, 5080],
+          ["less than it", 7000, 2000],
+        ])(
+          "a replacement that is to collect %s, which is recorded: the label and the courier get its amount",
+          async (_, price, due) => {
+            const id = await paidOrder("after", 1);
+            const x = await exchange(id, 1, price);
+            const parcel = await packLine(id, x.added, 1);
+            expect(await cashOf(id, parcel)).toBe(due);
+            await post(`/admin/orders/${id}/fulfillments/${parcel}/courier-booking`, {
+              courier: FAKE_COURIER,
+            });
+            expect(courier.parcels.map((p) => p.cod_amount)).toEqual([due]);
+            expect(await cashOf(id, parcel)).toBe(due);
+            await post(`/admin/orders/${id}/fulfillments/${parcel}/mark-as-delivered`);
+            // Two parcels brought cash: the order's page says how much to record.
+            expect(await cashRows()).toEqual([[id, null]]);
+            expect((await collected(id, due)).status).toBe(200);
+            expect(await money(id)).toMatchObject({ open: [], recorded: 5080 + due });
+          },
+        );
+
+        it("the first parcel's cash is not recorded yet: the replacement never collects it again", async () => {
+          const id = await newOrder(1);
+          const first = await pack(id, 1);
+          await first.ship();
+          await first.deliver();
+          const same = await exchange(id, 1, 5000);
+          const parcel = await packLine(id, same.added, 1);
+          // 5,080 is open, and the first parcel's courier has it.
+          expect(await cashOf(id, parcel)).toBe(0);
+          expect((await collected(id, 5080)).status).toBe(200);
+          expect(await cashOf(id, parcel)).toBe(0);
+
+          const other = await newOrder(1);
+          const sent = await pack(other, 1);
+          await sent.ship();
+          await sent.deliver();
+          const dearer = await exchange(other, 1, 10080);
+          const next_ = await packLine(other, dearer.added, 1);
+          expect(await cashOf(other, next_)).toBeNull();
+          const res = await send(`/admin/orders/${other}/fulfillments/${next_}/courier-booking`, {
+            courier: FAKE_COURIER,
+          });
+          expect(res.status).toBe(400);
+          expect(courier.parcels).toEqual([]);
+        });
+
         it("the same with the only parcel, before any delivery", async () => {
           const id = await newOrder(2);
           const parcel = await pack(id, 2);
@@ -2020,7 +2098,7 @@ medusaIntegrationTestRunner({
           const x = await exchange(id, 1, 5000, 80);
           expect(await money(id)).toMatchObject({ open: [80], waiting: 0 });
           const parcel = await packLine(id, x.added, 1);
-          expect([when, await cashOf(id, parcel)]).toEqual([when, when === "before" ? 80 : null]);
+          expect([when, await cashOf(id, parcel)]).toEqual([when, 80]);
           const base = `/admin/orders/${id}/fulfillments/${parcel}`;
           await post(`${base}/shipments`, {
             items: [{ id: x.added, quantity: 1 }],

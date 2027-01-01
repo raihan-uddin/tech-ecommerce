@@ -953,6 +953,11 @@ const CLOSE_IT_ONLY: Pair = {
   en: 'If that parcel came back or is lost, press "The parcel came back or is lost" above, under "Courier booking (manual)", and save what happened. Then there is nothing to record here any more. If the customer still has to pay something, it is collected with the next parcel.',
   bn: 'ওই পার্সেলটি ফেরত এলে বা হারিয়ে গেলে ওপরে "কুরিয়ার বুকিং (হাতে)" অংশে "পার্সেল ফেরত এসেছে বা হারিয়ে গেছে" চাপুন এবং কী হয়েছে তা সেভ করুন। তখন এখানে আর কিছু রেকর্ড করতে হবে না। গ্রাহকের আরও টাকা দেওয়ার কথা থাকলে তা পরের পার্সেলের সাথে নেওয়া হবে।',
 };
+/** A parcel is coming back and nothing is owed: closing the parcel also closes the open payment. */
+const NOTHING_TO_COLLECT: Pair = {
+  en: "Nothing is to be collected. When the parcel is back, press “The parcel came back or is lost”.",
+  bn: "কোনো টাকা নিতে হবে না। পার্সেলটি ফেরত এলে “পার্সেল ফেরত এসেছে বা হারিয়ে গেছে” চাপুন।",
+};
 const NO_BUTTON: Pair = {
   en: "Don't have the button? Ask the Manager.",
   bn: "বাটনটি নেই? ম্যানেজারকে বলুন।",
@@ -1107,12 +1112,20 @@ function CashSection({
   });
   if (!due.length) return null;
   if (cash?.record.kind === "ahead" && !cash.waiting) {
-    // Nothing is owed any more: nothing to collect either.
-    if (!cash.record.amount) return null;
+    // Nothing is owed any more, but the payment stays open until staff close the parcel.
+    const nothing = !cash.record.amount;
+    const out = (order.fulfillments ?? []).some(
+      (f) => f.shipped_at && !f.delivered_at && !f.canceled_at,
+    );
+    if (nothing && !out) return null;
     return (
       <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4" data-testid="cash-ahead">
         <Text weight="plus">{t(text.title)}</Text>
-        <Help {...comesLater(formatTaka(cash.record.amount), cash.on_its_way)} />
+        <Help
+          {...(nothing
+            ? NOTHING_TO_COLLECT
+            : comesLater(formatTaka(cash.record.amount), cash.on_its_way))}
+        />
       </div>
     );
   }

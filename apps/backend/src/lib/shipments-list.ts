@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import {
   carriedBy,
   deliveredCod,
+  inShop,
   PARCEL_COD_FIELDS,
   parcelCod,
   parcelOf,
@@ -131,10 +132,12 @@ function cashOf(order: ShipmentOrder, f: ParcelRow): number | null {
 /** One row of the screen for a parcel of an order. */
 export function toShipment(
   order: ShipmentOrder,
-  f: ParcelRow,
+  parcel: ParcelRow,
   templates: Record<string, string>,
   events: CurrentEvents,
 ): ShipmentRow {
+  // A booking that was cancelled before the parcel left says nothing about it any more.
+  const f = inShop(parcel) as ParcelRow;
   const a = order.shipping_address ?? {};
   const booking = carriedBy(f);
   const view = shipmentView(f, templates);
