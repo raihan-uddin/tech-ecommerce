@@ -16,6 +16,7 @@ import { loaded, openScreen, ROLES, staffState } from "../../staff.ts";
 let screens: [screen: string, list: string][];
 let product: { id: string; variants: { id: string }[] };
 let order: { id: string; display_id: number };
+let customerPage: string;
 
 test.beforeAll(async () => {
   test.setTimeout(120_000);
@@ -28,6 +29,15 @@ test.beforeAll(async () => {
   const { customer } = await ok<{ customer: { id: string } }>(
     await owner.post("/admin/customers", {
       data: { email: `screens-${Date.now()}@example.invalid`, first_name: "Test" },
+    }),
+  );
+  customerPage = `/customers/${customer.id}`;
+  const group = await ok<{ customer_group: { id: string } }>(
+    await owner.post("/admin/customer-groups", { data: { name: `Dealers ${Date.now()}` } }),
+  );
+  await ok(
+    await owner.post(`/admin/customer-groups/${group.customer_group.id}/customers`, {
+      data: { add: [customer.id] },
     }),
   );
   const first = async (list: string, key: string) =>
@@ -43,7 +53,7 @@ test.beforeAll(async () => {
     ["/categories", "product-categories"],
     ["/collections", "collections"],
     ["/customers", "customers"],
-    [`/customers/${customer.id}`, "customers"],
+    [customerPage, "customers"],
     ["/customer-groups", "customer-groups"],
     ["/inventory", "inventory-items"],
     [`/inventory/${item}`, "inventory-items"],
@@ -137,4 +147,27 @@ test.describe("what a role may not view", () => {
     await expect(page.getByRole("dialog")).toBeVisible();
     await expect(page).toHaveURL(/\/prices$/);
   });
+
+  for (const [role, may] of [
+    ["manager", false],
+    ["owner", true],
+  ] as const) {
+    test(`${role}: a customer's groups ${may ? "can" : "can't"} be changed there`, async ({
+      browser,
+    }) => {
+      const page = await (await browser.newContext({ storageState: staffState(role) })).newPage();
+      const add = `/app${customerPage}/add-customer-groups`;
+      await page.goto(add, { waitUntil: "domcontentloaded" });
+      await expect(page).toHaveURL(new RegExp(`${may ? add : `/app${customerPage}`}$`));
+      await page.goto(`/app${customerPage}`, { waitUntil: "domcontentloaded" });
+      const row = page.getByRole("row", { name: /Dealers \d+/ });
+      await expect(row).toBeVisible();
+      const shown = may ? 1 : 0;
+      await expect(page.locator(`a[href="${add}"]:visible`)).toHaveCount(shown);
+      await expect(row.getByRole("checkbox")).toHaveCount(shown);
+      await expect(row.getByRole("button")).toHaveCount(shown);
+      // The rest of the page keeps its buttons.
+      await expect(page.locator("main").getByRole("button").first()).toBeVisible();
+    });
+  }
 });

@@ -236,7 +236,7 @@ exports[`admin route table (#284) core Medusa admin routes: mapped requirement o
   "POST /admin/customers/:id": "orders.create",
   "POST /admin/customers/:id/addresses": "orders.create",
   "POST /admin/customers/:id/addresses/:address_id": "orders.create",
-  "POST /admin/customers/:id/customer-groups": "orders.create",
+  "POST /admin/customers/:id/customer-groups": "OWNER",
   "POST /admin/customers/export": "customers.export",
   "POST /admin/draft-orders": "checked per request",
   "POST /admin/draft-orders/:id": "checked per request",

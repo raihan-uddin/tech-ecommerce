@@ -1522,6 +1522,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/email-opt-outs",
     need: all("customers.view", "orders.create"),
   },
+  // A customer's groups: the same change as on /admin/customer-groups below, so the same right.
+  { methods: WRITE, path: "/admin/customers/:id/customer-groups", need: OWNER },
   // Phone and showroom orders need a customer record.
   ...resource("/admin/customers", key("customers.view"), key("orders.create")),
   ...resource("/admin/customer-groups", key("customers.view"), OWNER),

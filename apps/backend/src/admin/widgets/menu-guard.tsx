@@ -3,6 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
+  addGroupsRedirect,
+  CUSTOMER_GROUPS_CSS,
   EDIT_PRICES_CSS,
   editPricesRedirect,
   inviteRedirect,
@@ -30,9 +32,11 @@ const SETTINGS_LINK = 'a[href="/app/settings"]';
 const MenuGuard = () => {
   const { me, can } = usePermissions();
   const noPrices = !!me && !can("prices.edit");
+  const notOwner = !!me && me.role !== "owner";
   const css =
     menuCss([...(me?.hidden_menu ?? []), ...NEVER_OFFERED_MENU]) +
-    (noPrices ? EDIT_PRICES_CSS : "");
+    (noPrices ? EDIT_PRICES_CSS : "") +
+    (notOwner ? CUSTOMER_GROUPS_CSS : "");
   useEffect(() => {
     let style = document.getElementById(STYLE_ID);
     if (!style) {
@@ -68,7 +72,8 @@ const MenuGuard = () => {
     inviteRedirect(pathname) ??
     settingsRedirect(pathname, me?.hidden_menu) ??
     startRedirect(pathname, me?.hidden_menu) ??
-    (noPrices ? editPricesRedirect(pathname) : null);
+    (noPrices ? editPricesRedirect(pathname) : null) ??
+    (notOwner ? addGroupsRedirect(pathname) : null);
   useEffect(() => {
     if (redirect) navigate(redirect, { replace: true });
   }, [pathname, redirect, navigate]);

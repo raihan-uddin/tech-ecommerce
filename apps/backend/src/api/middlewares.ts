@@ -289,6 +289,7 @@ import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
 import { addReservationOrders } from "../lib/reservation-orders";
+import { revokeAtOnceOnly } from "../lib/api-key-revoke";
 import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import {
@@ -1343,6 +1344,7 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    { matcher: "/admin/api-keys/:id/revoke", methods: ["POST"], middlewares: [revokeAtOnceOnly] },
     // An online gateway stays in its region (issue 2174).
     {
       matcher: "/admin/regions/:id",
