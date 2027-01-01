@@ -911,6 +911,15 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it("the export refuses product_id, which it cannot filter by", async () => {
+          const owner = await staffUser(getContainer(), "owner");
+          const res = await api.get(`/admin/audit/export?product_id=${productId}`, {
+            headers: owner.headers,
+            validateStatus: () => true,
+          });
+          expect(res.status).toBe(400);
+        });
+
         it("reorder levels and expected deliveries of its variants show (review)", async () => {
           const owner = await staffUser(getContainer(), "owner");
           const ok = async (path: string, body: object, status = 200) =>
