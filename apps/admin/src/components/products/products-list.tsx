@@ -18,6 +18,7 @@ import {
   overviewPath,
   parseParams,
   toSearch,
+  toggleNeed,
   type Category,
   type ListParams,
   type Overview,
@@ -25,6 +26,7 @@ import {
 } from "../../lib/products-list.ts";
 import { AddProductLink } from "../product/add-product-link.tsx";
 import { EmptyState, ErrorState } from "../screen-state.tsx";
+import { NeedsWorkChips } from "./needs-work-chips.tsx";
 import { ProductsTable, SkeletonTable } from "./products-table.tsx";
 
 const BASE = "/catalogue";
@@ -192,6 +194,16 @@ export function ProductsList({
         go={go}
       />
 
+      <NeedsWorkChips
+        counts={counts}
+        active={params.needs}
+        // From the URL as it is now, so two quick clicks both count (as `go`).
+        onToggle={(need) => {
+          const now = parseParams(new URLSearchParams(window.location.search), canSeeStock);
+          go({ needs: toggleNeed(now.needs, need) });
+        }}
+      />
+
       <Tabs
         variant="chip"
         label={PRODUCTS.tabsLabel}
@@ -324,12 +336,6 @@ function Filters({
           onChange={(e) => go({ stock: e.target.value as StockFilter | "" })}
         />
       ) : null}
-      <Checkbox
-        className="md:min-h-11"
-        label={T.noPrice}
-        checked={params.noPrice}
-        onChange={(e) => go({ noPrice: e.target.checked })}
-      />
       {isFiltered(params) ? (
         <Button variant="ghost" onClick={() => go({ ...DEFAULTS, tab: params.tab })}>
           {T.clear}
