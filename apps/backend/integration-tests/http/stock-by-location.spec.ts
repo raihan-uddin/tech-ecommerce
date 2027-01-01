@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
   createProductsWorkflow,
   linkSalesChannelsToStockLocationWorkflow,
@@ -38,6 +38,7 @@ type Body = {
   count: number;
   offset: number;
   limit: number;
+  product_status?: string;
 };
 
 // Stock by location (issue 315): the matrix is the inventory levels, the low-stock filter is the
@@ -287,6 +288,26 @@ medusaIntegrationTestRunner({
         const audit = await waitForAuditEntries(getContainer(), { action: "stock.adjust" });
         expect(audit).toHaveLength(1);
         expect(audit[0]).toMatchObject({ entity_id: `${items["SBL-A"]}:${own}` });
+      });
+
+      it("one product by its id, whatever its name, with the product's state as the shop shows it (issue 2335)", async () => {
+        const { data } = await getContainer()
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({ entity: "product", fields: ["id", "title"] });
+        const idOf = (title: string) => data.find((p) => p.title === title)!.id;
+        const bravo = await get(`?product_id=${idOf("Bravo camera")}`);
+        expect([skus(bravo), bravo.data.count]).toEqual([["SBL-B"], 1]);
+        expect(bravo.data.product_status).toBe("in");
+        const charlie = await get(`?product_id=${idOf("Charlie recorder")}`, viewer);
+        expect([skus(charlie), charlie.data.product_status]).toEqual([["SBL-C"], "low"]);
+        // Not counted: no row, and the shop sells it.
+        const delta = await get(`?product_id=${idOf("Delta cable")}`);
+        expect([skus(delta), delta.data.product_status]).toEqual([[], "in"]);
+        expect((await get("")).data).not.toHaveProperty("product_status");
+        expect((await get(`?product_id=${idOf("Bravo camera")}`, writer)).status).toBe(403);
+        for (const bad of ["?product_id=", "?product_id=Bravo", "?product_id=variant_01"]) {
+          expect([bad, (await get(bad)).status]).toEqual([bad, 400]);
+        }
       });
 
       describe("a quantity changed in place (issue 1813)", () => {
