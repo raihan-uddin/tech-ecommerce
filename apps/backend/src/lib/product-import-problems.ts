@@ -5,7 +5,10 @@
 
 /** One CSV part at Medusa: a file up to this size is saved completely or not at all. */
 export const MAX_IMPORT_ROWS = 1000;
-/** Most problems, and most names in one problem, that an answer carries. */
+/**
+ * Most problems, and most names in one problem, that an answer carries. Not for "margin": all of
+ * them are listed.
+ */
 export const MAX_IMPORT_PROBLEMS = 100;
 /** Most products named for a missing price column. */
 export const MAX_COLUMN_NAMES = 10;
@@ -84,7 +87,9 @@ export type ImportProblem =
       value: string;
       /** Only for "Variant Id", and not known at the second check. */
       rows?: number[];
-    };
+    }
+  /** Below cost plus the minimum margin (issue 2439). Only for a role that sees cost prices. */
+  | ({ kind: "margin" } & VariantName);
 
 export type ImportRefusal = { problems: ImportProblem[]; more: number };
 
@@ -329,6 +334,11 @@ export function importProblemText(p: ImportProblem): Pair {
             en: `"${p.value}" is in the file more than once under "${p.column}". Every row needs its own.`,
             bn: `"${p.column}" কলামে "${p.value}" একাধিকবার আছে। প্রতিটি সারিতে আলাদা হতে হবে।`,
           };
+    case "margin":
+      return {
+        en: `${nameOf(p)}: the price in the file is below the cost price plus your minimum margin. Type a higher price. Only the Owner can set such a low price, in the box "Price" on the product's page.`,
+        bn: `${nameOf(p)}: ফাইলে দেওয়া দাম কেনা দাম ও ন্যূনতম মার্জিনের নিচে। আরও বেশি দাম লিখুন। এত কম দাম শুধু মালিক দিতে পারেন, পণ্যের পেজের "দাম" বক্সে।`,
+      };
   }
 }
 

@@ -12,6 +12,7 @@ import {
   NEEDS_COST_VIEW,
   TOO_MANY_PRICES,
 } from "./price-margin-text";
+import type { VariantName } from "./product-import-problems";
 import { can } from "./rbac/guard";
 import { OWNER_ROLE } from "./rbac/matrix";
 import { pricingContext } from "./search/documents";
@@ -111,30 +112,47 @@ export type MarginRefusal = {
   lowest_allowed_amount?: number;
 };
 
-/** The names staff know: three products, then how many more. */
-async function namesOf(container: MedusaContainer, ids: string[]): Promise<string> {
+/** In the order of `ids`. */
+export async function variantNames(
+  container: MedusaContainer,
+  ids: string[],
+): Promise<VariantName[]> {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant",
-    fields: ["id", "sku", "product.title"],
-    filters: { id: ids.slice(0, 3) },
+    fields: ["id", "title", "sku", "product.title"],
+    filters: { id: ids },
   });
-  const names = (data as { sku?: string | null; product?: { title?: string } | null }[]).map((v) =>
-    [v.product?.title, v.sku && `(${v.sku})`].filter(Boolean).join(" "),
+  const found = new Map(data.map((v) => [v.id, v]));
+  return ids.map((id) => {
+    const v = found.get(id);
+    return {
+      product: v?.product?.title ?? "",
+      sku: v?.sku ?? undefined,
+      variant: v?.title ?? undefined,
+    };
+  });
+}
+
+/** The names staff know: three products, then how many more. */
+async function namesOf(container: MedusaContainer, ids: string[]): Promise<string> {
+  const names = (await variantNames(container, ids.slice(0, 3))).map((v) =>
+    [v.product, v.sku && `(${v.sku})`].filter(Boolean).join(" "),
   );
   return names.join(", ") + (ids.length > 3 ? ` and ${ids.length - 3} more` : "");
 }
 
 /**
  * Checks the changes. `refusal`: answer 409 with it, save nothing. `approved`: the reason was
- * needed, so it belongs in the audit log. Call it under the lock the save holds.
+ * needed, so it belongs in the audit log. `below`: the variants of a `below_margin` refusal; empty
+ * for `needs_cost_view`, which must not tell them. Call it under the lock the save holds.
  */
 export async function checkMargin(
   container: MedusaContainer,
   access: StaffAccess,
   changes: PriceChange[],
   reason?: string | null,
-): Promise<{ refusal: MarginRefusal | null; approved: boolean }> {
-  const fine = { refusal: null, approved: false };
+): Promise<{ refusal: MarginRefusal | null; approved: boolean; below: string[] }> {
+  const fine = { refusal: null, approved: false, below: [] };
   if (changes.some((c) => c.after.length > MAX_PRICES)) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, TOO_MANY_PRICES);
   }
@@ -161,8 +179,8 @@ export async function checkMargin(
   if (!known.length) return fine;
   if (!can(access, "cost.view")) {
     return {
+      ...fine,
       refusal: { type: "not_allowed", code: "needs_cost_view", message: NEEDS_COST_VIEW },
-      approved: false,
     };
   }
   const below = [
@@ -176,7 +194,7 @@ export async function checkMargin(
     ),
   ];
   if (!below.length) return fine;
-  if (access.role === OWNER_ROLE && reason) return { refusal: null, approved: true };
+  if (access.role === OWNER_ROLE && reason) return { ...fine, approved: true };
   return {
     refusal: {
       type: "not_allowed",
@@ -187,5 +205,6 @@ export async function checkMargin(
         : {}),
     },
     approved: false,
+    below,
   };
 }

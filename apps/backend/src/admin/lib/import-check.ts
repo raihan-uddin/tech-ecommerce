@@ -16,6 +16,9 @@ export const NOTHING_IMPORTED: Text = {
   bn: "কিছুই ইমপোর্ট করা হয়নি।",
 };
 
+/** The codes whose answer has a list of problems; the second is a price below the minimum margin. */
+const LISTED = [IMPORT_REFUSED, "below_margin"];
+
 const PATH = /^\/admin\/products\/imports(\/[^/]+\/confirm)?$/;
 
 /** One of the two calls of the import page: the upload, or "Import". */
@@ -30,7 +33,7 @@ function isImportCall(input: RequestInfo | URL, init?: RequestInit): boolean {
 function noticeOf(body: unknown): ImportNotice | null {
   const { code, problems, more } = (body ?? {}) as Partial<ImportRefusal> & { code?: string };
   if (code === IMPORT_RUNNING) return { running: true };
-  if (code !== IMPORT_REFUSED || !Array.isArray(problems) || !problems.length) return null;
+  if (!LISTED.includes(code!) || !Array.isArray(problems) || !problems.length) return null;
   return { refusal: { problems, more: Number(more) || 0 } };
 }
 

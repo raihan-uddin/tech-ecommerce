@@ -1,7 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
-import { PRICE_NOT_HERE, TOO_MANY_PRICES } from "../../src/lib/price-margin-text";
+import { NEEDS_COST_VIEW, PRICE_NOT_HERE, TOO_MANY_PRICES } from "../../src/lib/price-margin-text";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -13,6 +13,7 @@ import type ShopSettingsModuleService from "../../src/modules/shop-settings/serv
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { loadAllClients } from "../helpers/clients";
+import { endWaitingImports } from "../helpers/imports";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -563,40 +564,48 @@ medusaIntegrationTestRunner({
         expect([on.status, priced.status].sort()).toEqual([200, 409]);
       });
 
+      /** Uploads a product file; gives the path that starts the import. */
+      async function uploadCsv(route: string, rows: string[], headers: Headers) {
+        const csv = [
+          "Product Id,Product Handle,Product Title,Variant Id,Variant Title,Variant Sku,Variant Price BDT",
+          ...rows,
+        ].join("\n");
+        let body: object;
+        if (route.endsWith("import")) {
+          body = new FormData();
+          (body as FormData).append("file", new Blob([csv], { type: "text/csv" }), "p.csv");
+        } else {
+          const file = await getContainer().resolve(Modules.FILE).createFiles({
+            filename: "p.csv",
+            mimeType: "text/csv",
+            content: csv,
+            access: "private",
+          });
+          body = {
+            file_key: file.id,
+            originalname: "p.csv",
+            extension: "csv",
+            size: csv.length,
+            mime_type: "text/csv",
+          };
+        }
+        const res = await post(route, body, headers);
+        expect(res.status).toBe(202);
+        return `${route}/${res.data.transaction_id}/confirm`;
+      }
+
       it.each(["/admin/products/import", "/admin/products/imports"])(
         "the confirm of %s",
         async (route) => {
-          const csvOf = (amount: number) =>
-            [
-              "Product Id,Product Handle,Product Title,Variant Id,Variant Title,Variant Sku,Variant Price BDT",
-              `${productId},dome,Dome camera,${camera},A,CAM-A,${amount}`,
-              `${productId},dome,Dome camera,${other},B,CAM-B,1500`,
-            ].join("\n");
-          const upload = async (amount: number) => {
-            const csv = csvOf(amount);
-            let body: object;
-            if (route.endsWith("import")) {
-              body = new FormData();
-              (body as FormData).append("file", new Blob([csv], { type: "text/csv" }), "p.csv");
-            } else {
-              const file = await getContainer().resolve(Modules.FILE).createFiles({
-                filename: "p.csv",
-                mimeType: "text/csv",
-                content: csv,
-                access: "private",
-              });
-              body = {
-                file_key: file.id,
-                originalname: "p.csv",
-                extension: "csv",
-                size: csv.length,
-                mime_type: "text/csv",
-              };
-            }
-            const res = await post(route, body, manager);
-            expect(res.status).toBe(202);
-            return `${route}/${res.data.transaction_id}/confirm`;
-          };
+          const upload = (amount: number) =>
+            uploadCsv(
+              route,
+              [
+                `${productId},dome,Dome camera,${camera},A,CAM-A,${amount}`,
+                `${productId},dome,Dome camera,${other},B,CAM-B,1500`,
+              ],
+              manager,
+            );
           const written = async (amount: number) => {
             for (let i = 0; i < 100 && !(await amounts()).includes(amount); i++) {
               await new Promise((r) => setTimeout(r, 100));
@@ -617,6 +626,78 @@ medusaIntegrationTestRunner({
           // The same file again, now that the price is there.
           const again = await upload(900);
           expect((await post(again, {}, manager)).status).toBe(202);
+        },
+      );
+
+      it.each(["/admin/products/import", "/admin/products/imports"])(
+        "%s lists every product below the margin, and tells a role without costs nothing (issue 2439)",
+        async (route) => {
+          // More than one page of Medusa's lists.
+          const sizes = Array.from({ length: 30 }, (_, i) => String(i + 1));
+          const { result } = await createProductsWorkflow(getContainer()).run({
+            input: {
+              products: [
+                {
+                  title: "Cable",
+                  handle: "cable",
+                  options: [{ title: "Size", values: sizes }],
+                  variants: sizes.map((size) => ({
+                    title: size,
+                    // The last one has no SKU: its name is given.
+                    sku: size === "30" ? undefined : `CAB-${size}`,
+                    options: { Size: size },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 1500 }],
+                  })),
+                },
+              ],
+            },
+          });
+          const cable = result[0]!;
+          const variants = sizes.map((size) => cable.variants.find((v) => v.title === size)!);
+          await getContainer()
+            .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+            .createVariantCosts(
+              variants.map((v) => ({
+                variant_id: v.id,
+                cost_amount: 800,
+                source: "manual" as const,
+              })),
+            );
+          /** Number 2 gets its own price. */
+          const upload = (amount: number, second = amount) =>
+            uploadCsv(
+              route,
+              variants.map(
+                (v, i) =>
+                  `${cable.id},cable,Cable,${v.id},${v.title},${v.sku ?? ""},${i === 1 ? second : amount}`,
+              ),
+              manager,
+            );
+          const some = await upload(900, 1200);
+          const refused = await post(some, {}, manager);
+          expect(answer(refused)).toEqual(BELOW);
+          expect(refused.data).toMatchObject({
+            problems: sizes
+              .filter((size) => size !== "2")
+              .map((size) => ({
+                kind: "margin",
+                product: "Cable",
+                variant: size,
+                ...(size === "30" ? {} : { sku: `CAB-${size}` }),
+              })),
+            more: 0,
+          });
+          // The same answer whether most, all or none of the new prices are below the margin.
+          const hidden = { type: "not_allowed", code: "needs_cost_view", message: NEEDS_COST_VIEW };
+          for (const file of [some, await upload(900)]) {
+            expect((await post(file, {}, pricer)).data).toEqual(hidden);
+          }
+          const none = await upload(1200);
+          const res = await post(none, {}, pricer);
+          expect([res.status, res.data]).toEqual([409, hidden]);
+          expect((await post(none, {}, manager)).status).toBe(202);
+          await endWaitingImports(getContainer());
         },
       );
     });

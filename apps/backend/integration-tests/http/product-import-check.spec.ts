@@ -5,6 +5,7 @@ import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
+import { endWaitingImports } from "../helpers/imports";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(120 * 1000);
@@ -78,28 +79,7 @@ medusaIntegrationTestRunner({
         });
       });
 
-      // The runner waits for every workflow after a test: end the imports that nobody started.
-      afterEach(async () => {
-        const engine = getContainer().resolve(Modules.WORKFLOW_ENGINE);
-        const runs = await engine.listWorkflowExecutions({
-          workflow_id: ["import-products", "import-products-as-chunks"],
-          state: { $nin: ["done", "failed", "reverted"] },
-        } as never);
-        for (const run of runs) {
-          await engine
-            .setStepFailure({
-              idempotencyKey: {
-                action: "invoke",
-                transactionId: run.transaction_id,
-                stepId: "wait-confirmation-product-import",
-                workflowId: run.workflow_id,
-              },
-              stepResponse: "never started",
-              options: { throwOnError: false },
-            } as never)
-            .catch(() => {});
-        }
-      });
+      afterEach(() => endWaitingImports(getContainer()));
 
       /** The rows of the product in the shop, with every price. */
       const domeRows = (extra: Cells = {}): Cells[] =>

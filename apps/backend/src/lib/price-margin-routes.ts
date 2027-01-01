@@ -5,10 +5,12 @@ import { listDealPrices, soldOutPrices, type FlashList } from "./flash-deal";
 import {
   checkMargin,
   MarginReason,
+  variantNames,
   type PriceChange,
   type SellingPrice,
 } from "./price-margin-guard";
 import { PRICE_NOT_HERE } from "./price-margin-text";
+import type { ImportRefusal } from "./product-import-problems";
 import { deny, requestPath, staffAccess } from "./rbac/guard";
 import { OWNER_ROLE } from "./rbac/matrix";
 import { waitingImport } from "./rbac/product-import";
@@ -71,9 +73,11 @@ async function decide(
   res: MedusaResponse,
   changes: PriceChange[],
   goOn: () => void | Promise<void>,
+  /** More for the answer about the variants that are below. */
+  details?: (below: string[]) => Promise<object>,
 ) {
   const locals = res.locals as Locals;
-  const { refusal, approved } = await checkMargin(
+  const { refusal, approved, below } = await checkMargin(
     req.scope,
     staffAccess(req),
     changes,
@@ -81,7 +85,7 @@ async function decide(
   );
   if (!approved) delete locals.belowMarginReason;
   if (refusal) {
-    res.status(409).json(refusal);
+    res.status(409).json({ ...refusal, ...(below.length ? await details?.(below) : {}) });
     return;
   }
   return goOn();
@@ -184,7 +188,8 @@ export const variantBatchMarginGuard = variantMarginGuard((b) => variantBatch(b)
 
 /**
  * Both confirms of a product import, after `recheckImport`: what the import read from the file. No
- * lock: the import writes in the background, after the answer.
+ * lock: the import writes in the background, after the answer. A `below_margin` answer lists every
+ * product as the other problems of a file are listed (issue 2439).
  */
 export async function importMarginGuard(
   req: MedusaRequest,
@@ -196,7 +201,16 @@ export async function importMarginGuard(
     // Not there (any more): Medusa answers that.
     if (!batches) return next();
     const sent = batches.flatMap((b) => priced(productBatch(b)));
-    await decide(req, res, sent.length ? await variantChanges(req, sent) : [], () => next());
+    await decide(
+      req,
+      res,
+      sent.length ? await variantChanges(req, sent) : [],
+      () => next(),
+      async (below): Promise<ImportRefusal> => ({
+        problems: (await variantNames(req.scope, below)).map((v) => ({ kind: "margin", ...v })),
+        more: 0,
+      }),
+    );
   } catch (err) {
     next(err);
   }

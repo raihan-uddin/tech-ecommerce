@@ -43,6 +43,8 @@ const cases: [ImportProblem, string[]][] = [
   [{ kind: "channel", id: "sc_1", product: "Dome" }, ["sc_1", "Product Sales Channel 1"]],
   [{ kind: "website", product: "Dome", website }, ["Dome", "sc_456", "Web"]],
   [{ kind: "emptied", list: "images", product: "Dome" }, ["Dome", "Product Image 1"]],
+  [{ kind: "margin", product: "Dome", sku: "CAM-1" }, ['"Dome" (SKU CAM-1)']],
+  [{ kind: "margin", product: "Dome", variant: "Black" }, ['"Dome" (Black)']],
   [{ kind: "profile", product: "Dome", profile: "Heavy" }, ["Dome", "Heavy"]],
   [
     { kind: "used", column: "Variant Sku", value: "CAM-2", product: "Dome" },
