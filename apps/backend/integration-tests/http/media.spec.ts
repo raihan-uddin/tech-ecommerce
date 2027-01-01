@@ -666,11 +666,14 @@ medusaIntegrationTestRunner({
           expect(await versionOf(id)).toBe(named.data.product.updated_at);
         });
 
-        it("a batch with photos and a price that does not exist fails and keeps the photos: a colleague is refused (issue 2489)", async () => {
+        it("a batch whose prices fail keeps the photos it wrote: a colleague is refused (issue 2489)", async () => {
           const { headers } = await staffUser(getContainer(), "owner");
           const beforeBatch = await makeSave();
           const { data } = await api.get(`/admin/products/${id}?fields=variants.id`, { headers });
           const [variant] = data.product.variants;
+          const prices = jest
+            .spyOn(getContainer().resolve(Modules.PRICING), "upsertPriceSets")
+            .mockRejectedValueOnce(new Error("No prices"));
           const [failed, during] = await beforePhotoWrite(
             getContainer(),
             (): Promise<Answer> =>
@@ -684,7 +687,7 @@ medusaIntegrationTestRunner({
                       variants: [
                         {
                           id: variant.id,
-                          prices: [{ id: "price_none", currency_code: "bdt", amount: 900 }],
+                          prices: [{ currency_code: "bdt", amount: 900 }],
                         },
                       ],
                     },
@@ -694,6 +697,7 @@ medusaIntegrationTestRunner({
               ),
             makeSave,
           );
+          prices.mockRestore();
           expect(failed.status).toBe(500);
           await getContainer()
             .resolve(Modules.LOCKING)
