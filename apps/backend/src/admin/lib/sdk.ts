@@ -475,15 +475,15 @@ const taka = (amount: string) =>
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   // shopTextRefused in lib/notifications/gate.ts
   [
-    /^Nothing was saved: “(.+)” is not on the shop's own website\. The shop's name and showroom address are in every email to customers, so a web address in them can only be the shop's own\. If you did not mean to write a web address, put a space after the full stop\.$/,
+    /^Nothing was saved: “(.+)” is not on the shop's own website\. The shop's name and showroom address are in every email to customers, so a web address in them can only be the shop's own\. If you did not mean to write a web address, put a space after the full stop\. If it is the shop's own address, put a space before it\.$/,
     (address) =>
-      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। শপের নাম ও শোরুমের ঠিকানা গ্রাহকের প্রতিটি ইমেইলে যায়, তাই সেখানে শুধু শপের নিজের ওয়েব ঠিকানা দেওয়া যায়। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন।`,
+      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। শপের নাম ও শোরুমের ঠিকানা গ্রাহকের প্রতিটি ইমেইলে যায়, তাই সেখানে শুধু শপের নিজের ওয়েব ঠিকানা দেওয়া যায়। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন। এটি শপের নিজের ঠিকানা হলে তার আগে একটি স্পেস দিন।`,
   ],
   // addressRefused in lib/notifications/gate.ts
   [
     /^Nothing was saved: “(.+)” is not on the shop's own website\. In a message to customers,/,
     (address) =>
-      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। গ্রাহককে পাঠানো মেসেজে শুধু শপের নিজের ওয়েব ঠিকানা দিন। অথবা “ভেরিয়েবল” লাইনে { } চিহ্নের ভেতরে _url দিয়ে শেষ হওয়া কোনো লিংক থাকলে সেটি দিন। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন।`,
+      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। গ্রাহককে পাঠানো মেসেজে শুধু শপের নিজের ওয়েব ঠিকানা দিন। অথবা “ভেরিয়েবল” লাইনে { } চিহ্নের ভেতরে _url দিয়ে শেষ হওয়া কোনো লিংক থাকলে সেটি দিন। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন। এটি শপের নিজের ঠিকানা হলে তার আগে একটি স্পেস দিন।`,
   ],
   // lib/erase-refusals.ts
   [

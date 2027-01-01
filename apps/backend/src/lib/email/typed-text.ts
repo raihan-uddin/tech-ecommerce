@@ -30,7 +30,6 @@ export function nameOf(name: string | null | undefined): string | null {
 export const phoneOf = (phone: string | null | undefined): string | null =>
   (phone ?? "")
     .slice(0, 40)
-    .replace(/[,;/|]/g, " ")
-    .replace(/[^\p{Nd}+() -]/gu, "")
+    .replace(/[^\p{Nd}+()-]/gu, " ")
     .replace(/ +/g, " ")
     .trim() || null;
