@@ -1026,7 +1026,8 @@ const server = createServer(async (req, res) => {
   if (other && other[1].endsWith("404")) return send(res, 404, { message: "not found" });
   if (other && req.method === "GET") {
     // The products list's catalogue has titles (the Promotions product picker, issue 2391).
-    const listed = products.find((p) => p.id === other[1]);
+    const listed =
+      url.searchParams.get("fields")?.includes("title") && products.find((p) => p.id === other[1]);
     return send(res, 200, { product: { id: other[1], ...(listed && { title: listed.title }) } });
   }
   if (other && req.method === "POST") {
