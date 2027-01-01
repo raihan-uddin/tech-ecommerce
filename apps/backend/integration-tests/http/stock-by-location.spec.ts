@@ -464,6 +464,70 @@ medusaIntegrationTestRunner({
           }
         });
 
+        /** `POST /admin/products/batch` switching counting on for these variants (issue 2427). */
+        const productsBatch = async (...skus: string[]) => {
+          const vs = await Promise.all(skus.map(variant));
+          return api.post(
+            "/admin/products/batch",
+            {
+              update: [...new Set(vs.map((v) => v.product_id))].map((id) => ({
+                id,
+                variants: vs
+                  .filter((v) => v.product_id === id)
+                  .map((v) => ({ id: v.id, manage_inventory: true })),
+              })),
+            },
+            { headers: owner, ...ok },
+          );
+        };
+        const counted = async (sku: string) => {
+          const { data } = await getContainer()
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({
+              entity: "variant",
+              fields: ["manage_inventory"],
+              filters: { id: (await variant(sku)).id },
+            });
+          return (data[0] as { manage_inventory: boolean }).manage_inventory;
+        };
+
+        it("the products batch route gives variants their items back too (issue 2427)", async () => {
+          const before = [await parts("SBL-A"), await parts("SBL-B")];
+          for (const sku of ["SBL-A", "SBL-B"]) expect((await count(sku, false)).status).toBe(200);
+          const res = await productsBatch("SBL-A", "SBL-B");
+          expect([res.status, res.data.message]).toEqual([200, undefined]);
+          expect([await parts("SBL-A"), await parts("SBL-B")]).toEqual(before);
+          expect((await get("?q=SBL-A")).data.rows[0]).toMatchObject({
+            inventory_item_id: items["SBL-A"],
+            levels: { [own]: { stocked: 10 }, [other]: { stocked: 5 } },
+          });
+          // Already counted with its item: nothing changes.
+          expect((await productsBatch("SBL-A")).status).toBe(200);
+          expect(await parts("SBL-A")).toEqual(before[0]);
+        });
+
+        it("the products batch route refuses half a kit before writing anything (issue 2427)", async () => {
+          // SBL-E made of its own item and SBL-C's, then not counted, then SBL-C's item deleted.
+          const kit = await variant("SBL-E");
+          await getContainer()
+            .resolve(ContainerRegistrationKeys.LINK)
+            .create({
+              [Modules.PRODUCT]: { variant_id: kit.id },
+              [Modules.INVENTORY]: { inventory_item_id: items["SBL-C"]! },
+              data: { required_quantity: 1 },
+            });
+          expect(await parts("SBL-E")).toHaveLength(2);
+          expect((await count("SBL-E", false)).status).toBe(200);
+          await getContainer()
+            .resolve(Modules.INVENTORY)
+            .softDeleteInventoryItems([items["SBL-C"]!]);
+          const res = await productsBatch("SBL-E");
+          expect(res.status).toBe(400);
+          expect(res.data.message).toContain("A part of this kit was deleted");
+          expect(await counted("SBL-E")).toBe(false);
+          expect(await parts("SBL-E")).toEqual([]);
+        });
+
         it("a save that fails later on links nothing either, and the next one still works", async () => {
           const before = await parts("SBL-A");
           expect((await count("SBL-A", false)).status).toBe(200);
