@@ -63,7 +63,7 @@ export type StoredPrice = {
   min_quantity?: unknown;
   max_quantity?: unknown;
   price_list_id?: string | null;
-  price_rules?: { attribute: string; value: string }[] | null;
+  price_rules?: { attribute: string; value: string; operator?: string }[] | null;
 };
 type StoredVariant = {
   id: string;
@@ -87,8 +87,16 @@ function priceKey(p: Fields, rules: Fields) {
   ]);
 }
 
-export const storedRules = (p: Pick<StoredPrice, "price_rules">): Fields =>
-  Object.fromEntries((p.price_rules ?? []).map((r) => [r.attribute, r.value]));
+/** The rules as Medusa takes them: "from an order total of 5000" is not "exactly 5000". */
+export function storedRules({ price_rules }: Pick<StoredPrice, "price_rules">): Fields {
+  const rules: Fields = {};
+  for (const { attribute, value, operator } of price_rules ?? []) {
+    if (!operator || operator === "eq") rules[attribute] = value;
+    // One attribute can have two: from and up to.
+    else rules[attribute] = [...list(rules[attribute]), { operator, value: Number(value) }];
+  }
+  return rules;
+}
 
 /**
  * The prices as the ones sent leave them: a price sent with its id keeps the fields it leaves out.

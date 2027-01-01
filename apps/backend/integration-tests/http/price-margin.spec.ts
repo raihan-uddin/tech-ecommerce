@@ -314,6 +314,39 @@ medusaIntegrationTestRunner({
         expect(answer(await post(box, { amount: 960 }, manager))).toEqual(BELOW);
       });
 
+      it("a group's price in the region and one from an order total stay out of it (issue 2444)", async () => {
+        const box = `/admin/variants/${camera}/shop-price`;
+        const bdt = (amount: number, rules?: object) => ({ currency_code: "bdt", amount, rules });
+        const { data } = await getContainer()
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({
+            entity: "product_variant",
+            fields: ["price_set.id"],
+            filters: { id: camera },
+          });
+        await getContainer()
+          .resolve(Modules.PRICING)
+          .addPrices({
+            priceSetId: (data[0] as unknown as { price_set: { id: string } }).price_set.id,
+            prices: [
+              bdt(950, { region_id: regionId }),
+              // Both below the margin already; no save here touches them.
+              bdt(700, { region_id: regionId, "customer.groups.id": "cusgroup_dealers" }),
+              bdt(900, { item_total: [{ operator: "gte", value: 5000 }] }),
+            ] as never,
+          });
+        // Lower for everyone than the region's price: refused. Higher: a raise.
+        expect(answer(await post(box, { amount: 940, remove_region: true }, manager))).toEqual(
+          BELOW,
+        );
+        expect(answer(await post(box, { amount: 960, remove_region: true }, manager))).toEqual(
+          SAVED,
+        );
+        expect((await amounts()).sort()).toEqual([700, 900, 960]);
+        expect(answer(await post(box, { amount: 970 }, pricer))).toEqual(SAVED);
+        expect(answer(await post(box, { amount: 965 }, manager))).toEqual(BELOW);
+      });
+
       it("a new product or variant has no cost price yet: free", async () => {
         const variant = {
           title: "C",
