@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  aboutIn,
   activityLogHref,
   auditPath,
   diffRows,
   kindOf,
   kindsOf,
   show,
-  variantIn,
   whenOf,
   type AuditEntry,
 } from "../src/lib/activity.ts";
+import { variantStock, type ProductStock } from "../src/lib/stock.ts";
 
 const id = "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2P";
 
@@ -89,7 +90,7 @@ describe("kinds", () => {
   });
 });
 
-describe("variantIn", () => {
+describe("aboutIn", () => {
   const variants = [
     { id: "variant_1", title: "2.8 mm", sku: "CAM-28" },
     { id: "variant_2", title: "4 mm", sku: null },
@@ -97,12 +98,79 @@ describe("variantIn", () => {
   const e = (entity_id: string | null) => ({ entity_id }) as AuditEntry;
 
   it("names the variant of an entry, only where the product has several", () => {
-    expect(variantIn(e("variant_1"), variants)).toBe("2.8 mm · CAM-28");
-    expect(variantIn(e("variant_2"), variants)).toBe("4 mm");
-    expect(variantIn(e("variant_2:sloc_1"), variants)).toBe("4 mm");
-    expect(variantIn(e(id), variants)).toBeNull();
-    expect(variantIn(e(null), variants)).toBeNull();
-    expect(variantIn(e("variant_1"), variants.slice(0, 1))).toBeNull();
+    expect(aboutIn(e("variant_1"), variants)).toBe("2.8 mm · CAM-28");
+    expect(aboutIn(e("variant_2"), variants)).toBe("4 mm");
+    expect(aboutIn(e("variant_2:sloc_1"), variants)).toBe("4 mm");
+    expect(aboutIn(e(id), variants)).toBeNull();
+    expect(aboutIn(e(null), variants)).toBeNull();
+    expect(aboutIn(e("variant_1"), variants.slice(0, 1))).toBeNull();
+  });
+
+  const locations = [
+    { id: "sloc_1", name: "Showroom", sells: true, editable: true },
+    { id: "sloc_2", name: "Store room", sells: true, editable: true },
+  ];
+  /** Each variant with the stock items it sells from. */
+  const stock = (...items: string[][]): ProductStock => ({
+    views: variantStock(
+      variants.map((v, i) => ({
+        ...v,
+        inventory_items: (items[i] ?? []).map((inventory_item_id) => ({ inventory_item_id })),
+      })),
+      [],
+      locations,
+    ),
+    locations,
+    state: "in",
+  });
+  const own = stock(["iitem_1"], ["iitem_2"]);
+
+  it("stock: the variant of the stock item and the location (review)", () => {
+    expect(aboutIn(e("iitem_2:sloc_1"), variants, own)).toBe("4 mm · Showroom");
+    expect(aboutIn(e("iitem_2"), variants, own)).toBe("4 mm");
+    // One variant: the location alone.
+    expect(aboutIn(e("iitem_1:sloc_2"), variants.slice(0, 1), own)).toBe("Store room");
+    // Two variants sell from one item: both; a kit's part: the kit.
+    expect(aboutIn(e("iitem_1:sloc_1"), variants, stock(["iitem_1"], ["iitem_1"]))).toBe(
+      "2.8 mm · CAM-28, 4 mm · Showroom",
+    );
+    expect(aboutIn(e("part_2:sloc_1"), variants, stock(["iitem_1"], ["part_1", "part_2"]))).toBe(
+      "4 mm · Showroom",
+    );
+    // A location that is gone has no name.
+    expect(aboutIn(e("iitem_2:sloc_9"), variants, own)).toBe("4 mm");
+  });
+
+  it("stock entries that keep the item, variant or location inside (review)", () => {
+    const inside = (action: string, entity_id: string, after: object) =>
+      aboutIn({ action, entity_id, before: null, after } as AuditEntry, variants, own);
+    expect(
+      inside("stock.count", "b_1", { inventory_item_id: "iitem_2", location: "Showroom" }),
+    ).toBe("4 mm · Showroom");
+    expect(
+      inside("stock.transfer", "iitem_2", { from_location_id: "sloc_1", to_location_id: "sloc_2" }),
+    ).toBe("4 mm · Showroom → Store room");
+    expect(
+      inside("expected_restock.receive", "exrs_1", {
+        variant_id: "variant_2",
+        location_id: "sloc_1",
+      }),
+    ).toBe("4 mm · Showroom");
+    expect(inside("expected_restock.create", "exrs_1", { variant_id: "variant_2" })).toBe("4 mm");
+    expect(inside("reorder_point.set", "variant_2:all", { variant_id: "variant_2" })).toBe(
+      "4 mm · All locations",
+    );
+  });
+
+  it("without stock.view a stock entry has no name", () => {
+    expect(aboutIn(e("iitem_2:sloc_1"), variants)).toBeNull();
+    const count = { inventory_item_id: "iitem_2", location: "Showroom" };
+    expect(
+      aboutIn(
+        { action: "stock.count", entity_id: "b", after: count } as unknown as AuditEntry,
+        variants,
+      ),
+    ).toBeNull();
   });
 });
 

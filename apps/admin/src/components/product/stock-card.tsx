@@ -23,7 +23,7 @@ import {
   onHandAt,
   openDraft,
   parseQuantity,
-  readStock,
+  stockQuery,
   stockSummary,
   StockUnreadError,
   type Draft,
@@ -65,15 +65,9 @@ export function StockCard() {
 function Card() {
   const { product, rights } = useProduct();
   const qc = useQueryClient();
-  const key = ["stock", product.id];
-  const stock = useQuery({
-    queryKey: key,
-    queryFn: () => readStock(product.id),
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    // Offline, a read fails like any other instead of waiting with the old numbers on the screen.
-    networkMode: "always",
-  });
+  const options = stockQuery(product.id);
+  const key = options.queryKey;
+  const stock = useQuery(options);
   const [open, setOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, Draft | undefined>>({});
   const [notice, setNotice] = useState("");

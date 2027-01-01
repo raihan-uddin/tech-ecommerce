@@ -1,6 +1,7 @@
 import { formatPrice } from "@technova/ui";
-import { PRICES } from "./messages.ts";
+import { ACTIVITY, PRICES } from "./messages.ts";
 import { oldAdminHref, type Product } from "./product.ts";
+import type { ProductStock } from "./stock.ts";
 
 /**
  * The product screen's activity card (issue 2364): the last changes recorded for the product, its
@@ -56,13 +57,45 @@ export function kindsOf(entries: readonly AuditEntry[]): Kind[] {
   return order.filter((k) => seen.has(k));
 }
 
-/** The variant an entry is about, for a product with several; else null. */
-export function variantIn(entry: AuditEntry, variants: Product["variants"]): string | null {
-  if (!variants || variants.length < 2) return null;
-  const id = entry.entity_id?.split(":")[0];
-  const v = variants.find((x) => x.id === id);
-  return v ? PRICES.variant(v.title || PRICES.untitled, v.sku) : null;
+/**
+ * What an entry is about: the variant, for a product with several, and for stock the location.
+ * Stock is kept under its stock item, so its variants (two can sell from one item) and the
+ * locations' names come from the Stock card's data: without `stock.view` there is none.
+ */
+export function aboutIn(
+  entry: AuditEntry,
+  variants: Product["variants"],
+  stock?: ProductStock,
+): string | null {
+  const [id, place] = (entry.entity_id ?? "").split(":");
+  const named = { ...fields(entry.before), ...fields(entry.after) };
+  const item = named.inventory_item_id ?? id;
+  const about = (variants ?? []).filter(
+    (v) =>
+      v.id === id ||
+      v.id === named.variant_id ||
+      stock?.views.some((s) => s.id === v.id && s.itemIds.includes(item as string)),
+  );
+  const names =
+    (variants ?? []).length > 1
+      ? about.map((v) => PRICES.variant(v.title || PRICES.untitled, v.sku))
+      : [];
+  const location = (key: unknown) =>
+    key === "all" ? ACTIVITY.allLocations : stock?.locations.find((l) => l.id === key)?.name;
+  const from = location(named.from_location_id);
+  const to = location(named.to_location_id);
+  const where = !stock
+    ? null
+    : from && to
+      ? `${from} → ${to}`
+      : (location(place ?? named.location_id) ??
+        // A count upload keeps the location's name.
+        (entry.action === "stock.count" ? (named.location as string | undefined) : undefined));
+  return [names.join(", "), where].filter(Boolean).join(" · ") || null;
 }
+
+const fields = (v: unknown) =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
 function flatten(v: unknown, prefix = "", out: Record<string, unknown> = {}) {
   if (v && typeof v === "object" && !Array.isArray(v)) {

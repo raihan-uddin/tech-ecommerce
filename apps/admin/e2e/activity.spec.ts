@@ -124,6 +124,11 @@ test("price, sale and stock changes, each under its filter (issue 2437)", async 
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText("Changed the stock");
   await expect(items.first()).toContainText("warehouse@example.com");
+  // Where: the location's name is from the stock the card's reader may see (review).
+  await expect(items.first()).not.toContainText("Agargaon showroom");
+  await open(page, { ...owner, permissions: [...owner.permissions, "stock.view"] });
+  await c.getByRole("button", { name: "Stock" }).click();
+  await expect(items.first()).toContainText("Agargaon showroom");
 });
 
 test("without cost.view: no cost change and no reason (issue 2437)", async ({ page }) => {

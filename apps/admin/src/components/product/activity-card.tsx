@@ -4,13 +4,13 @@ import { Alert, Button, ButtonLink, Skeleton } from "@technova/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  aboutIn,
   activityKey,
   activityLogHref,
   auditPath,
   diffRows,
   kindOf,
   kindsOf,
-  variantIn,
   whenOf,
   type AuditAnswer,
   type AuditEntry,
@@ -20,6 +20,7 @@ import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { ACTIVITY as T, PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
 import type { Product } from "../../lib/product.ts";
+import { stockQuery } from "../../lib/stock.ts";
 import { Card } from "./card.tsx";
 import { useProduct } from "./context.ts";
 
@@ -34,10 +35,18 @@ const NO_SAVE = { isPending: false, error: null, saved: false };
 export function ActivityCard({ storeHost }: { storeHost: string }) {
   const { product, rights } = useProduct();
   if (!rights.audit) return null;
-  return <Loaded product={product} storeHost={storeHost} />;
+  return <Loaded product={product} storeHost={storeHost} stockView={rights.stockView} />;
 }
 
-function Loaded({ product, storeHost }: { product: Product; storeHost: string }) {
+function Loaded({
+  product,
+  storeHost,
+  stockView,
+}: {
+  product: Product;
+  storeHost: string;
+  stockView: boolean;
+}) {
   const { id, updated_at: version } = product;
   const query = useQuery({
     queryKey: [...activityKey(id), version],
@@ -46,6 +55,8 @@ function Loaded({ product, storeHost }: { product: Product; storeHost: string })
     placeholderData: (previous) => previous,
     refetchOnWindowFocus: false,
   });
+  // The names of stock entries; the Stock card's own read.
+  const stock = useQuery({ ...stockQuery(id), enabled: stockView });
   const [kind, setKind] = useState<Kind | null>(null);
   const full = activityLogHref(storeHost, id);
   const entries = query.data?.entries ?? [];
@@ -82,7 +93,7 @@ function Loaded({ product, storeHost }: { product: Product; storeHost: string })
           ) : null}
           <ol className="flex flex-col divide-y divide-line-default">
             {shown.map((e) => (
-              <Entry key={e.id} entry={e} variant={variantIn(e, product.variants)} />
+              <Entry key={e.id} entry={e} about={aboutIn(e, product.variants, stock.data)} />
             ))}
           </ol>
         </>
@@ -139,7 +150,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-function Entry({ entry, variant }: { entry: AuditEntry; variant: string | null }) {
+function Entry({ entry, about }: { entry: AuditEntry; about: string | null }) {
   const rows = diffRows(entry.before, entry.after);
   const who = entry.actor_email ?? entry.actor_user_id ?? T.system;
   return (
@@ -157,7 +168,7 @@ function Entry({ entry, variant }: { entry: AuditEntry; variant: string | null }
           {whenOf(entry.created_at)}
         </time>
       </div>
-      {variant ? <p className="text-body-sm break-words text-fg-primary">{variant}</p> : null}
+      {about ? <p className="text-body-sm break-words text-fg-primary">{about}</p> : null}
       <p className="text-body-sm break-words text-fg-secondary">
         {who}
         {entry.actor_role ? ` · ${entry.actor_role}` : ""}
