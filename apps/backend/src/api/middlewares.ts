@@ -139,7 +139,7 @@ import {
   requireSessionOfOrder,
   stepOfOpenChange,
 } from "../lib/order-route-guards";
-import { checkProductStaleWrite } from "../lib/product-stale-write";
+import { checkProductBrand, checkProductStaleWrite } from "../lib/product-stale-write";
 import { countAgainWithOwnItems } from "../lib/count-again";
 import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
@@ -1480,12 +1480,14 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/:id",
       methods: ["POST"],
-      // checkProductStaleWrite last: it claims the product's updated_at (issue 2325).
+      // checkProductStaleWrite last: it claims the product's updated_at (issue 2325); an unknown
+      // brand is refused before the claim (issue 2336).
       middlewares: [
         staffOwnsNoindex,
         guardSuccessorMetadata,
         guardProductText,
         productMarginGuard,
+        checkProductBrand,
         checkProductStaleWrite,
       ],
     },

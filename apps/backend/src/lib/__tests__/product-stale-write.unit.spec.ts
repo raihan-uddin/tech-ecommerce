@@ -1,6 +1,10 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { EventEmitter } from "events";
-import { checkProductStaleWrite, PRODUCT_CHANGED_MESSAGE } from "../product-stale-write";
+import {
+  checkProductBrand,
+  checkProductStaleWrite,
+  PRODUCT_CHANGED_MESSAGE,
+} from "../product-stale-write";
 
 const NOW = new Date("2026-12-31T10:00:00.123Z");
 
@@ -91,8 +95,62 @@ describe("checkProductStaleWrite (issue 2325)", () => {
     expect(restore.bindings.slice(0, 2)).toEqual([later, "prod_1"]);
   });
 
+  it("a connection closed before the answer gives the claim back once; after it, never (issue 2336)", async () => {
+    const restores = (pg: ReturnType<typeof fakePg>) =>
+      pg.calls.filter((c) => c.sql.includes("CAST(? AS timestamptz) where id")).length;
+    const pg = fakePg({ updated_at: new Date(NOW) });
+    const aborted = await run(pg, { expected_updated_at: NOW.toISOString() });
+    aborted.res.emit("close");
+    aborted.res.emit("close");
+    expect(restores(pg)).toBe(1);
+
+    const pg2 = fakePg({ updated_at: new Date(NOW) });
+    const ok = await run(pg2, { expected_updated_at: NOW.toISOString() });
+    Object.assign(ok.res, { writableFinished: true });
+    ok.res.emit("finish");
+    ok.res.emit("close");
+    expect(restores(pg2)).toBe(0);
+
+    const pg3 = fakePg({ updated_at: new Date(NOW) });
+    const failed = await run(pg3, { expected_updated_at: NOW.toISOString() });
+    failed.res.statusCode = 400;
+    Object.assign(failed.res, { writableFinished: true });
+    failed.res.emit("finish");
+    failed.res.emit("close");
+    expect(restores(pg3)).toBe(1);
+  });
+
   it("an unknown product passes on, so Medusa answers 404", async () => {
     const { passed, res } = await run(fakePg(null), { expected_updated_at: NOW.toISOString() });
     expect([passed, res.sent]).toEqual([[undefined], undefined]);
+  });
+});
+
+describe("checkProductBrand (issue 2336)", () => {
+  const check = async (additional_data: unknown) => {
+    const listBrands = jest.fn(async ({ id }: { id: string }) =>
+      id === "brand_known" ? [{ id }] : [],
+    );
+    const req = { validatedBody: { additional_data }, scope: { resolve: () => ({ listBrands }) } };
+    const passed: unknown[] = [];
+    await checkProductBrand(
+      req as unknown as MedusaRequest,
+      {} as MedusaResponse,
+      ((err?: unknown) => passed.push(err)) as never,
+    );
+    return { passed, asked: listBrands.mock.calls.length };
+  };
+
+  it("an unknown brand is a 400 before anything is written", async () => {
+    const { passed } = await check({ brand_id: "brand_missing" });
+    expect(passed).toHaveLength(1);
+    expect(passed[0]).toMatchObject({ type: "invalid_data", message: "Unknown brand_id" });
+  });
+
+  it("a known brand, no brand, or removing it passes on", async () => {
+    expect(await check({ brand_id: "brand_known" })).toEqual({ passed: [undefined], asked: 1 });
+    for (const data of [undefined, null, {}, { brand_id: null }, { brand_id: "" }]) {
+      expect(await check(data)).toEqual({ passed: [undefined], asked: 0 });
+    }
   });
 });
