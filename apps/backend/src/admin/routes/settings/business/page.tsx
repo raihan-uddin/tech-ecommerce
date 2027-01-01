@@ -1077,6 +1077,14 @@ function PricingSection({ canEdit }: { canEdit: boolean }) {
               </Button>
             )}
           </div>
+          {!canEdit && (
+            <Text size="small" className="text-ui-fg-subtle">
+              {t({
+                en: "Only the Owner can change this.",
+                bn: "শুধু মালিক এটি বদলাতে পারেন।",
+              })}
+            </Text>
+          )}
           {errors.min_margin_pct ? (
             <Text size="xsmall" className="text-ui-fg-error">
               {t(errors.min_margin_pct)}
@@ -2014,7 +2022,7 @@ const BusinessSettingsPage = () => {
     {
       key: "pricing",
       label: { en: "Pricing", bn: "দাম" },
-      content: settingsView && <PricingSection canEdit={access.edit} />,
+      content: settingsView && <PricingSection canEdit={access.pricing} />,
     },
     {
       key: "quotations",

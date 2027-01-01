@@ -290,7 +290,7 @@ describe("form helpers", () => {
 });
 
 describe("settingsAccess", () => {
-  it("tax is Owner only; a Developer given settings and keys for a support access still cannot edit tax", () => {
+  it("tax and the minimum margin are Owner only; a Developer given settings and keys for a support access still cannot edit tax", () => {
     const dev = {
       role: "developer",
       permissions: [
@@ -300,8 +300,16 @@ describe("settingsAccess", () => {
         "integrations.keys.view_status",
       ],
     };
-    expect(settingsAccess(dev)).toMatchObject({ edit: true, tax: false, integrationsEdit: true });
-    expect(settingsAccess({ role: "owner", permissions: [] }).tax).toBe(true);
+    expect(settingsAccess(dev)).toMatchObject({
+      edit: true,
+      tax: false,
+      pricing: false,
+      integrationsEdit: true,
+    });
+    expect(settingsAccess({ role: "owner", permissions: [] })).toMatchObject({
+      tax: true,
+      pricing: true,
+    });
   });
   it("Accounts can view settings and key status only", () => {
     const acc = {
@@ -313,6 +321,7 @@ describe("settingsAccess", () => {
       edit: false,
       highlightsOnly: false,
       tax: false,
+      pricing: false,
       integrations: true,
       integrationsEdit: false,
     });

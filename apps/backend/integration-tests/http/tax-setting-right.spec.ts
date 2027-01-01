@@ -175,6 +175,20 @@ medusaIntegrationTestRunner({
         expect(await values()).toEqual(SEEDED);
       });
 
+      it("the minimum margin: only the Owner changes it, others read it", async () => {
+        const body = { value: { min_margin_pct: 10 } };
+        for (const headers of [manager, ...editors.map(([, h]) => h)]) {
+          for (const key of ["pricing", "Pricing"]) {
+            expect((await post(`/admin/settings/${key}`, body, headers)).status).toBe(403);
+          }
+          const read = await api.get("/admin/settings/pricing", { headers });
+          expect(read.data.value?.min_margin_pct).not.toBe(10);
+        }
+        expect((await post("/admin/settings/pricing", body, owner)).status).toBe(200);
+        const now = await api.get("/admin/settings/pricing", { headers: editors[0]![1] });
+        expect(now.data.value).toEqual({ min_margin_pct: 10 });
+      });
+
       it("the stored value is read under the lock that Settings → Tax holds too", async () => {
         let release!: () => void;
         const released = new Promise<void>((r) => (release = r));
