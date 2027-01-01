@@ -1,8 +1,6 @@
 import { NOT_FOUND } from "../../lib/messages.ts";
 import { EmptyCard, PageHeader, pillClass } from "../../components/ui/index.ts";
 
-export const metadata = { title: NOT_FOUND.title };
-
 /** An address with no page, inside the shell: the rail, ⌘K and a way back stay (issue 384). */
 export default function NotFound() {
   return (
