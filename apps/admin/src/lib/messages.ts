@@ -386,14 +386,20 @@ export const SALE = {
   help: "A lower price for a time. The shop shows the normal price struck through. If a campaign is cheaper, customers get the lower price; sales never add up.",
   none: "Not on sale.",
   now: (amount: string, was: string, until: string) => `${amount} now, was ${was} until ${until}`,
-  upcoming: (amount: string, from: string, until: string) =>
-    `${amount} from ${from} until ${until}`,
+  nowOpenEnded: (amount: string, was: string) => `${amount} now, was ${was}`,
+  upcoming: (amount: string, from: string, until: string | null) =>
+    until ? `${amount} from ${from} until ${until}` : `${amount} from ${from}`,
+  soldOutNow: (amount: string, paid: string, until: string | null) =>
+    until
+      ? `Flash deal at ${amount} is sold out: customers pay ${paid}. It runs until ${until}.`
+      : `Flash deal at ${amount} is sold out: customers pay ${paid}.`,
+  notBelow: (amount: string, paid: string) =>
+    `The sale price ${amount} is not below the price now (${paid}), so customers pay ${paid}. Change the sale or end it.`,
   ended: (amount: string, at: string) => `Last sale: ${amount}, ended ${at}`,
   cancelled: (amount: string) => `Last sale: ${amount}, cancelled before it started`,
   other: (title: string, amount: string, until: string | null) =>
     until ? `Also in “${title}”: ${amount} until ${until}` : `Also in “${title}”: ${amount}`,
   flashBadge: "Flash deal",
-  soldOut: "The deal quantity is sold: customers pay the normal price.",
   by: "Give the sale as",
   byAmount: "Price (৳)",
   byPercent: "% off",
@@ -424,6 +430,14 @@ export const SALE = {
   reason: "Reason (the activity log keeps it)",
   refused:
     "Not saved: this sale price is below cost plus the minimum margin. Only the Owner can set it, with a reason.",
+  needReason:
+    "Not saved: this sale price is below cost plus the minimum margin. Write a reason below and save again.",
+  refused400: "The shop did not take this sale. Check the price and the dates, then save again.",
+  listChanged:
+    "This sale was changed in the old admin (other products or customer groups were added). Change it there.",
+  busy: "Another price save of this product is still running. Try again in a moment.",
+  changed:
+    "The sale changed while you were editing. Load it again: what you typed here is replaced.",
   callForPrice: "This product is call for price. Give it a price before putting it on sale.",
   noPrice: "Give the product a cash price first: without one it cannot go on sale.",
   loading: "Loading the sale…",
@@ -439,6 +453,7 @@ export const SALE = {
   cancelConfirm: "Cancel sale",
   back: "Keep it",
   readOnly: "Your role can see sales but not change them.",
+  endOnly: "Your role can end a sale but not set one: a sale price is checked against the cost.",
 } as const;
 
 /** The product's photos card (issue 2315). */

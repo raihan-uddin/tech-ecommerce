@@ -8,6 +8,8 @@ export type SaleState = "current" | "upcoming" | "ended" | "cancelled";
 
 export type OwnSale = {
   price_list_id: string;
+  /** For the "changed meanwhile" check of a save or an end. */
+  updated_at?: string | null;
   state: SaleState;
   starts_at: string | null;
   ends_at: string | null;
@@ -16,7 +18,7 @@ export type OwnSale = {
   flash: { quantity: number | null; sold_out: boolean } | null;
 };
 
-export type OtherSale = Omit<OwnSale, "flash"> & { title: string };
+export type OtherSale = Omit<OwnSale, "flash" | "updated_at"> & { title: string };
 
 /** GET /admin/variants/:id/sale. `margin` only with `cost.view`. */
 export type Sale = {
@@ -48,12 +50,22 @@ export const openSale = (s: Sale) =>
   s.sales.find((x) => x.state === "current" || x.state === "upcoming") ?? null;
 
 /**
+ * Whether an own current sale is charged: not when its flash quantity is sold (its price is out of
+ * the list), nor when the price customers pay fell to or below it since (the cart takes the lower).
+ */
+export const applies = (x: OwnSale, paid: number | null) =>
+  !x.flash?.sold_out && x.amount !== null && (paid === null || x.amount < paid);
+
+/**
  * The sale customers get now: the lowest current price among the variant's own sale and the
  * campaigns (the cart charges the lowest), or null.
  */
 export function saleNow(s: Sale): (OwnSale | OtherSale) | null {
-  const live = [...s.sales, ...s.other_sales].filter(
-    (x) => x.state === "current" && x.amount !== null,
+  const live = [...s.sales.filter((x) => applies(x, s.paid_amount)), ...s.other_sales].filter(
+    (x) =>
+      x.state === "current" &&
+      x.amount !== null &&
+      (s.paid_amount === null || x.amount < s.paid_amount),
   );
   return live.sort((a, b) => a.amount! - b.amount!)[0] ?? null;
 }
@@ -109,20 +121,20 @@ export function formatWhen(iso: string, now = new Date()): string {
     .replace(/\s?(am|pm)$/i, (m) => ` ${m.trim().toLowerCase()}`);
 }
 
-/** The sale price the form names, in whole taka, or null while it names none. */
-export function typedAmount(form: Pick<SaleForm, "by" | "text">, paid: number): number | null {
-  if (form.by === "percent") {
-    const pct = parsePercent(form.text);
-    return typeof pct === "number" ? amountFromPercent(paid, pct) : null;
-  }
-  const raw = form.text.trim().replace(/,/g, "");
+/** Whole taka as staff type it, with or without grouping commas; null for anything else. */
+const takaOf = (text: string): number | null => {
+  const raw = text.trim().replace(/,/g, "");
   return /^\d+$/.test(raw) && Number(raw) >= 1 ? Number(raw) : null;
-}
+};
 
-/** What the Sale card sends, or why it cannot yet. */
+/**
+ * The editor's input. The price and the percent are kept apart, so switching ৳ ↔ % and back
+ * shows what the person typed (18,000 stays 18,000, not 17,945 from a rounded 3 %).
+ */
 export type SaleForm = {
   by: "amount" | "percent";
-  text: string;
+  amount: string;
+  percent: string;
   starts: string;
   ends: string;
   flash: boolean;
@@ -130,24 +142,64 @@ export type SaleForm = {
   reason: string;
 };
 
+/** The sale price the form names in its chosen mode, in whole taka, or null. */
+export function typedAmount(form: SaleForm, paid: number): number | null {
+  if (form.by === "amount") return takaOf(form.amount);
+  const pct = parsePercent(form.percent);
+  return typeof pct === "number" ? amountFromPercent(paid, pct) : null;
+}
+
+/** Typing a price fills the percent for the switch, and the other way round. */
+export function typed(form: SaleForm, text: string, paid: number): SaleForm {
+  if (form.by === "amount") {
+    const amount = takaOf(text);
+    return {
+      ...form,
+      amount: text,
+      percent:
+        amount !== null && amount < paid ? String(Math.round(percentFromAmount(paid, amount))) : "",
+    };
+  }
+  const pct = parsePercent(text);
+  return {
+    ...form,
+    percent: text,
+    amount: typeof pct === "number" ? String(amountFromPercent(paid, pct)) : "",
+  };
+}
+
 export type SaleFormError = "price" | "above" | "percent" | "dates" | "order" | "past" | "quantity";
 
+/** The field an error belongs to, to put the focus there. */
+export const errorField = (e: SaleFormError) =>
+  e === "dates" || e === "order"
+    ? "starts"
+    : e === "past"
+      ? "ends"
+      : e === "quantity"
+        ? "quantity"
+        : "price";
+
+/**
+ * What the Sale card sends, or why it cannot yet. `withReason`: the reason field is shown (an
+ * Owner below the margin); a hidden reason is never sent.
+ */
 export function saleBody(
   form: SaleForm,
   paid: number,
   now = new Date(),
+  withReason = false,
 ): { body: Record<string, unknown>; amount: number } | { error: SaleFormError } {
-  let amount: number;
+  let amount: number | null;
   let byPart: Record<string, number>;
   if (form.by === "percent") {
-    const pct = parsePercent(form.text);
+    const pct = parsePercent(form.percent);
     if (typeof pct !== "number") return { error: "percent" };
     amount = amountFromPercent(paid, pct);
     byPart = { percent: pct };
   } else {
-    const raw = form.text.trim().replace(/,/g, "");
-    if (!/^\d+$/.test(raw) || Number(raw) < 1) return { error: "price" };
-    amount = Number(raw);
+    amount = takaOf(form.amount);
+    if (amount === null) return { error: "price" };
     byPart = { sale_amount: amount };
   }
   if (amount >= paid) return { error: "above" };
@@ -171,7 +223,7 @@ export function saleBody(
       starts_at: form.starts,
       ends_at: form.ends,
       flash,
-      ...(form.reason.trim() ? { below_margin_reason: form.reason.trim() } : {}),
+      ...(withReason && form.reason.trim() ? { below_margin_reason: form.reason.trim() } : {}),
     },
   };
 }
@@ -179,9 +231,15 @@ export function saleBody(
 /** The form filled from the open sale, or empty for a new one. */
 export function formOf(s: Sale): SaleForm {
   const open = openSale(s);
+  const amount = open?.amount ?? null;
+  const paid = s.paid_amount;
   return {
     by: "amount",
-    text: open?.amount != null ? String(open.amount) : "",
+    amount: amount !== null ? String(amount) : "",
+    percent:
+      amount !== null && paid && amount < paid
+        ? String(Math.round(percentFromAmount(paid, amount)))
+        : "",
     starts: toDhakaInput(open?.starts_at ?? null),
     ends: toDhakaInput(open?.ends_at ?? null),
     flash: open?.flash != null,
@@ -190,12 +248,16 @@ export function formOf(s: Sale): SaleForm {
   };
 }
 
+/** The same input (the ৳/% switch and the hidden half aside). */
+export function sameForm(a: SaleForm, b: SaleForm, paid: number | null): boolean {
+  return !formDirty(a, b, paid) && a.reason.trim() === b.reason.trim();
+}
+
 /** Whether the form differs from what was saved (the switch between ৳ and % is not a change). */
 export function formDirty(form: SaleForm, saved: SaleForm, paid: number | null): boolean {
   const amountOf = (f: SaleForm) => {
-    if (f.by === "amount") return f.text.trim().replace(/,/g, "");
-    const pct = parsePercent(f.text);
-    return typeof pct === "number" && paid ? String(amountFromPercent(paid, pct)) : f.text.trim();
+    const v = paid ? typedAmount(f, paid) : null;
+    return v === null ? (f.by === "amount" ? f.amount : f.percent).trim() : String(v);
   };
   return (
     amountOf(form) !== amountOf(saved) ||
@@ -205,4 +267,19 @@ export function formDirty(form: SaleForm, saved: SaleForm, paid: number | null):
     (form.flash && form.quantity.trim() !== saved.quantity.trim()) ||
     form.reason.trim() !== ""
   );
+}
+
+/** The `expected` a save sends, and the query an end sends: the open sale the editor shows. */
+export function expectedOf(s: Sale) {
+  const open = openSale(s);
+  return { price_list_id: open?.price_list_id ?? null, updated_at: open?.updated_at ?? null };
+}
+
+export function endPath(variant: string, s: Sale): `/admin/${string}` {
+  const e = expectedOf(s);
+  const q = new URLSearchParams({
+    price_list_id: e.price_list_id ?? "",
+    updated_at: e.updated_at ?? "",
+  });
+  return `${salePath(variant)}?${q.toString()}`;
 }

@@ -77,17 +77,26 @@ test("Manager puts it on sale in taka: the other value live, Save only when chan
     starts_at: expect.any(String),
     ends_at: END,
     flash: null,
+    expected: { price_list_id: null, updated_at: null },
   });
 
   // Switching to % off turns the price into a percent.
   await card(page).getByText("% off", { exact: true }).click();
   await expect(card(page).getByLabel("Percent off (1–90)")).toHaveValue("3");
+  // And back: the price typed stays (not ৳17,945 from the rounded 3%).
+  await card(page).getByText("Price (৳)", { exact: true }).click();
+  await expect(card(page).getByLabel("Sale price (whole taka)")).toHaveValue("18000");
+  await expect(card(page).getByRole("button", { name: "Save sale" })).toHaveCount(0);
 
   // Ending it.
   await card(page).getByRole("button", { name: "End sale" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "End sale" }).click();
   await expect(card(page).getByText("Not on sale.")).toBeVisible();
   await expect(card(page).getByText(/Last sale: ৳18,000, ended/)).toBeVisible();
+  // The end named the sale the card showed.
+  expect(
+    (await (await fetch(`${fake}/fake/body?path=${salePath}%23delete`)).json()).price_list_id,
+  ).toBe("plist_1");
 });
 
 test("below the margin: a warning, the Manager is refused, the Owner saves with a reason; a flash deal", async ({
@@ -126,6 +135,7 @@ test("below the margin: a warning, the Manager is refused, the Owner saves with 
     ends_at: END,
     flash: { quantity: 5 },
     below_margin_reason: "Clearance",
+    expected: { price_list_id: null, updated_at: null },
   });
 });
 
@@ -156,6 +166,114 @@ test("a role without prices.edit sees the sale, read only", async ({ page }) => 
   await expect(card(page).getByText("Your role can see sales but not change them.")).toBeVisible();
   await expect(card(page).getByLabel("Sale price (whole taka)")).toHaveCount(0);
   await expect(card(page).getByRole("button", { name: "End sale" })).toHaveCount(0);
+});
+
+async function saveSale(page: Page, amount: string) {
+  await card(page).getByLabel("Sale price (whole taka)").fill(amount);
+  await fillDates(page);
+  await card(page).getByRole("button", { name: "Save sale" }).click();
+  await expect(
+    card(page).getByText(new RegExp(`৳${Number(amount).toLocaleString("en-US")} now`)),
+  ).toBeVisible();
+}
+const touch = (change: Record<string, unknown>) =>
+  fetch(`${fake}/fake/sale/touch`, { method: "POST", body: JSON.stringify({ id: v1, ...change }) });
+
+test("a cash price save refreshes the card's price customers pay", async ({ page }) => {
+  await open(page, manager);
+  await expect(card(page).getByText("Customers pay ৳18,500 now.")).toBeVisible();
+  await page
+    .getByRole("group", { name: "Prices" })
+    .getByRole("button", { name: "Change cash price" })
+    .click();
+  await page.getByLabel("New cash price (whole taka)").fill("18,200");
+  await page.keyboard.press("Enter");
+  await expect(card(page).getByText("Customers pay ৳18,200 now.")).toBeVisible();
+});
+
+test("typing during a save is kept; Saved shows when nothing was typed", async ({ page }) => {
+  await open(page, manager);
+  await saveSale(page, "18000");
+  await expect(card(page).getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+
+  await fetch(`${fake}/fake/slow`, { method: "POST", body: JSON.stringify({ ms: 1200 }) });
+  await card(page).getByLabel("Sale price (whole taka)").fill("17900");
+  await card(page).getByRole("button", { name: "Save sale" }).click();
+  await card(page).getByLabel("Sale price (whole taka)").fill("17800");
+  await expect(card(page).getByText(/৳17,900 now/)).toBeVisible();
+  await expect(card(page).getByLabel("Sale price (whole taka)")).toHaveValue("17800");
+  await expect(card(page).getByRole("button", { name: "Save sale" })).toBeVisible();
+});
+
+test("changed meanwhile: a save and a cancel are refused, Load again shows the sale now", async ({
+  page,
+}) => {
+  await open(page, manager);
+  await saveSale(page, "18000");
+  await touch({ amount: 17900 });
+  await card(page).getByLabel("Sale price (whole taka)").fill("17950");
+  await card(page).getByRole("button", { name: "Save sale" }).click();
+  await expect(
+    card(page).getByText("The sale changed while you were editing.", { exact: false }),
+  ).toBeVisible();
+  await card(page).getByRole("button", { name: "Load again" }).click();
+  await expect(card(page).getByText(/৳17,900 now/)).toBeVisible();
+  await expect(card(page).getByLabel("Sale price (whole taka)")).toHaveValue("17900");
+
+  // An upcoming sale that started meanwhile is not cancelled: it is running now.
+  await open(page, manager);
+  await card(page).getByRole("button", { name: "End sale" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "End sale" }).click();
+  await card(page).getByLabel("Sale price (whole taka)").fill("18000");
+  await card(page).getByLabel("Starts (Bangladesh time)").fill("2099-01-10T10:00");
+  await card(page).getByLabel("Ends (Bangladesh time)").fill(END);
+  await card(page).getByRole("button", { name: "Save sale" }).click();
+  await expect(card(page).getByRole("button", { name: "Cancel sale" })).toBeVisible();
+  await touch({ starts_at: new Date(Date.now() - 3_600_000).toISOString() });
+  await card(page).getByRole("button", { name: "Cancel sale" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel sale" }).click();
+  await expect(
+    card(page).getByText("The sale changed while you were editing.", { exact: false }),
+  ).toBeVisible();
+  expect(await (await fetch(`${fake}/fake/body?path=${salePath}%23delete`)).json()).not.toEqual(
+    expect.objectContaining({ price_list_id: "plist_2" }),
+  );
+});
+
+test("the server's warning shows; a sold-out flash deal is not 'now'", async ({ page }) => {
+  await open(page, owner);
+  await fetch(`${fake}/fake/sale/warn`, { method: "POST" });
+  await card(page).getByLabel("Sale price (whole taka)").fill("18000");
+  await fillDates(page);
+  await card(page).getByRole("switch", { name: "Show as a flash deal" }).check();
+  await card(page).getByLabel("Deal quantity").fill("3");
+  await card(page).getByRole("button", { name: "Save sale" }).click();
+  await expect(card(page).getByText("Saved. The sold-out check did not run.")).toBeVisible();
+
+  await touch({ sold_out: true });
+  await open(page, owner);
+  await expect(
+    card(page).getByText(/Flash deal at ৳18,000 is sold out: customers pay ৳18,500\./),
+  ).toBeVisible();
+  await expect(page.getByRole("group", { name: "Prices" })).not.toContainText("৳18,000 now");
+});
+
+test("a role with prices.edit but not cost.view may end a sale, not set one", async ({ page }) => {
+  await open(page, manager);
+  await saveSale(page, "18000");
+  await open(page, role("pricer", [...base, "prices.edit"]));
+  await expect(card(page).getByText(/Your role can end a sale but not set one/)).toBeVisible();
+  await expect(card(page).getByLabel("Sale price (whole taka)")).toHaveCount(0);
+  await card(page).getByRole("button", { name: "End sale" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "End sale" }).click();
+  await expect(card(page).getByText("Not on sale.")).toBeVisible();
+});
+
+test("a refused check puts the focus on its field", async ({ page }) => {
+  await open(page, owner);
+  await card(page).getByLabel("Sale price (whole taka)").fill("18000");
+  await card(page).getByRole("button", { name: "Save sale" }).click();
+  await expect(card(page).getByLabel("Starts (Bangladesh time)")).toBeFocused();
 });
 
 for (const width of [1440, 390]) {

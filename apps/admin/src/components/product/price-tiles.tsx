@@ -28,7 +28,7 @@ import {
 import { statusOf } from "../../lib/product.ts";
 import { StatTile } from "../ui/index.ts";
 import { useProduct } from "./context.ts";
-import { saleLine, useSale } from "./sale-card.tsx";
+import { saleKey, saleLine, useSale } from "./sale-card.tsx";
 
 const T = PRICES;
 const LINK =
@@ -153,6 +153,9 @@ function VariantPrices({
     await write().then(async (answer) => {
       qc.setQueryData(key, answer ?? (await adminFetch<PricingAnswer>(pricingPath(variant.id))));
     });
+    // The Sale card reads the price customers pay and the margin: it follows a cash, card or cost
+    // change (review of #2412).
+    void qc.invalidateQueries({ queryKey: saleKey(variant.id) });
   };
   const done = (which: Editing = editing) => {
     setEditing(null);
