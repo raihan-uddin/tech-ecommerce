@@ -36,8 +36,13 @@ describe("GET /admin/products-overview: brand and category (issue 2302)", () => 
     });
   });
 
+  it("passes one product's id on (issue 2370)", async () => {
+    expect(await call({ id: "prod_01ABC" })).toMatchObject({ id: "prod_01ABC" });
+  });
+
   it("rejects ids that are not Medusa ids and an unknown subcats value", async () => {
     await expect(call({ brand: "x' or 1=1" })).rejects.toThrow();
+    await expect(call({ id: "prod_1' or 1=1" })).rejects.toThrow();
     await expect(call({ category: "a".repeat(65) })).rejects.toThrow();
     await expect(call({ subcats: "maybe" })).rejects.toThrow();
     expect(queryOverview).not.toHaveBeenCalled();
