@@ -7,6 +7,7 @@ import { minMarginPct } from "./margin-check";
 import { namesOf } from "./price-margin-guard";
 import {
   BELOW_ZERO,
+  FEWER_PIECES,
   MORE_PIECES,
   NOT_AN_AMOUNT,
   NOT_CONVERTED,
@@ -46,6 +47,8 @@ export type OrderLine = {
   unit_price: number;
   /** What is paid for the whole line, after its discounts. */
   paid: number;
+  /** Pieces that are in a parcel. */
+  packed?: number;
 };
 /** One line for the answer, with `cost.view` only. */
 type LowLine = { name: string; quantity: number; price: number; lowest_price: number };
@@ -62,7 +65,7 @@ export type TypedPrice = {
   paid_each: number;
 };
 /** As the activity log keeps them. */
-export type TypedPrices = { typed_prices: TypedPrice[]; typed_prices_left_out?: number };
+export type TypedPrices = { typed_prices: TypedPrice[]; typed_items_left_out?: number };
 export type OrderPriceRefusal = {
   type: "not_allowed";
   code: "below_margin" | "needs_cost_view";
@@ -164,6 +167,7 @@ type RawLine = {
   quantity: unknown;
   unit_price: unknown;
   adjustments?: { amount: unknown }[] | null;
+  detail?: { fulfilled_quantity?: unknown } | null;
   actions?: { id: string }[];
 };
 const lineOf = (i: RawLine): OrderLine => {
@@ -176,6 +180,7 @@ const lineOf = (i: RawLine): OrderLine => {
     quantity: Number(i.quantity),
     unit_price: Number(i.unit_price),
     paid: MathBN.sub(MathBN.mult(i.unit_price as number, i.quantity as number), off).toNumber(),
+    packed: Number(i.detail?.fulfilled_quantity ?? 0),
   };
 };
 
@@ -371,8 +376,13 @@ export async function checkOrderPrices(
   const costOf = new Map(costs.map((c) => [c.variant_id, Number(c.cost_amount)]));
   const known = agreed.filter((l) => (costOf.get(l.variant_id!) ?? 0) > 0);
   if (!known.length) return { refusal: null, typed };
-  const help = (refused: OrderLine[]) =>
-    refused.some((l) => morePieces(was.get(l.id), l)) ? ` ${MORE_PIECES}` : "";
+  const help = (refused: OrderLine[]) => {
+    const more = refused.some((l) => morePieces(was.get(l.id), l));
+    // An item with packed pieces can only be lowered to their number, not taken out.
+    const bulk = refused.filter((l) => losesBulk(l) && !lower(l));
+    const less = bulk.length > 0 && bulk.every((l) => !was.get(l.id)!.packed);
+    return (more ? ` ${MORE_PIECES}` : "") + (less ? ` ${FEWER_PIECES}` : "");
+  };
   if (!seesCost) {
     return {
       refusal: {
@@ -432,7 +442,7 @@ export function forLog(typed: TypedPrice[]): TypedPrices | undefined {
     typed_prices.push(kept);
   }
   const left = typed.length - typed_prices.length;
-  return { typed_prices, ...(left ? { typed_prices_left_out: left } : {}) };
+  return { typed_prices, ...(left ? { typed_items_left_out: left } : {}) };
 }
 
 const preview = (req: MedusaRequest) =>

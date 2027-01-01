@@ -9,6 +9,7 @@ import {
 } from "@medusajs/medusa/core-flows";
 import {
   BELOW_ZERO,
+  FEWER_PIECES,
   MORE_PIECES,
   NOT_AN_AMOUNT,
   NOT_CONVERTED,
@@ -691,9 +692,8 @@ medusaIntegrationTestRunner({
             expect(said(await convert(first.id, headers))).toEqual(REFUSED);
           }
           // Nothing else turns it into an order either.
-          for (const step of ["complete", "archive"]) {
-            await post(`/admin/orders/${first.id}/${step}`, { order_id: first.id }, owner);
-          }
+          await post(`/admin/orders/${first.id}/complete`, {}, owner);
+          await post(`/admin/orders/${first.id}/archive`, { order_id: first.id }, owner);
           await post(
             `/admin/orders/${first.id}/fulfillments`,
             { items: [{ id: first.line, quantity: 1 }] },
@@ -879,6 +879,66 @@ medusaIntegrationTestRunner({
         expect((await saved(id)).map((l) => l.unit_price).sort()).toEqual([1500, 900]);
       });
 
+      it("fewer pieces at a bulk price: the answer says how, and that way works", async () => {
+        const { id, edit, line } = await agreed(undefined, 10);
+        const nine = { quantity: 9 };
+        const hidden = await post(line, nine, typist);
+        expect(answer(hidden)).toEqual(HIDDEN);
+        expect(hidden.data.message).toBe(`${ORDER_NEEDS_COST_VIEW} ${FEWER_PIECES}`);
+        expect((await post(line, nine, manager)).data.message).toBe(
+          `${orderBelowMarginMessage("Dome camera (DOME-CAMERA)")} ${FEWER_PIECES}`,
+        );
+        // A lower price typed with it is the cause then.
+        const typed = await post(line, { quantity: 9, unit_price: 890 }, typist);
+        expect(typed.data.message).toBe(ORDER_NEEDS_COST_VIEW);
+
+        expect(answer(await post(line, { quantity: 0 }, typist))).toEqual(SAVED);
+        expect(answer(await post(`${edit}/items`, item(undefined, 9), typist))).toEqual(SAVED);
+        expect(answer(await post(`${edit}/confirm`, {}, typist))).toEqual(SAVED);
+        expect((await saved(id)).filter((l) => l.quantity)).toMatchObject([
+          { quantity: 9, unit_price: 1500 },
+        ]);
+      });
+
+      it("more pieces of one item and fewer of another in one edit: both ways are named", async () => {
+        const { id, edit } = await draft();
+        await post(`${edit}/items`, item(undefined, 10), owner);
+        await post(`${edit}/items`, item(900, 1), owner);
+        await post(`${edit}/confirm`, { below_margin_reason: REASON }, owner);
+        await post(edit, {}, owner);
+        for (const l of await saved(id)) {
+          const quantity = l.quantity === 10 ? 9 : 2;
+          expect(answer(await post(`${edit}/items/item/${l.id}`, { quantity }, owner))).toEqual(
+            SAVED,
+          );
+        }
+        const res = await post(`${edit}/confirm`, {}, typist);
+        expect(res.data.message).toBe(`${ORDER_NEEDS_COST_VIEW} ${MORE_PIECES} ${FEWER_PIECES}`);
+      });
+
+      it("an item with packed pieces cannot be taken out: only the Owner or a manager is named", async () => {
+        const { id, edit, line } = await agreed(undefined, 10);
+        await api.delete(edit, { headers: owner });
+        await container
+          .resolve(Modules.ORDER)
+          .updateOrders(id, { is_draft_order: false, status: "pending" } as never);
+        const item_id = line.split("/").pop()!;
+        const packed = await post(
+          `/admin/orders/${id}/fulfillments`,
+          { items: [{ id: item_id, quantity: 4 }] },
+          owner,
+        );
+        expect(packed.status).toBe(200);
+        await post("/admin/order-edits", { order_id: id }, owner);
+        const change = `/admin/order-edits/${id}/items/item/${item_id}`;
+        // "Remove" on Medusa's page lowers the number to the packed pieces.
+        for (const quantity of [9, 4]) {
+          const res = await post(change, { quantity }, typist);
+          expect([res.status, res.data.message]).toEqual([409, ORDER_NEEDS_COST_VIEW]);
+        }
+        expect((await post(change, { quantity: 0 }, owner)).status).toBe(400);
+      });
+
       it("a pending price set to 0: Confirm sees it, whoever typed it", async () => {
         const { edit, id } = await draft();
         await post(`${edit}/items`, item(1200), owner);
@@ -960,7 +1020,7 @@ medusaIntegrationTestRunner({
           const after = (await entry(id)) as {
             _truncated?: boolean;
             typed_prices: { title: string }[];
-            typed_prices_left_out?: number;
+            typed_items_left_out?: number;
           };
           expect(after._truncated).toBeUndefined();
           expect(after.typed_prices[0]).toMatchObject({
@@ -968,8 +1028,8 @@ medusaIntegrationTestRunner({
             named_as_product: true,
           });
           const shown = after.typed_prices.length;
-          if (kept) expect([shown, after.typed_prices_left_out]).toEqual([kept, left]);
-          else expect(shown + after.typed_prices_left_out!).toBe(items.length);
+          if (kept) expect([shown, after.typed_items_left_out]).toEqual([kept, left]);
+          else expect(shown + after.typed_items_left_out!).toBe(items.length);
           expect(Math.max(...after.typed_prices.map((t) => t.title.length))).toBeLessThanOrEqual(
             200,
           );

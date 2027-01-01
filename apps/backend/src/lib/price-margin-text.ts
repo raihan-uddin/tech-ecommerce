@@ -10,9 +10,12 @@ export const orderBelowMarginMessage = (names: string) =>
   `Not saved. Too low for: ${names}. Only the Owner can sell below cost plus your minimum margin, with a reason. Give a higher price, or ask the Owner.`;
 export const ORDER_NEEDS_COST_VIEW =
   "Not saved. Your role cannot see cost prices, so it cannot sell a product with a cost price for less than the shop's price. Ask the Owner or a manager.";
-/** After either of them, when more pieces were the cause. */
+/** After either of them, when more pieces were the cause. Before `FEWER_PIECES`. */
 export const MORE_PIECES =
   "For more pieces at the shop's current price, add the product again as a new item.";
+/** After either of them, when fewer pieces of an item with a bulk price were the cause. */
+export const FEWER_PIECES =
+  "The bulk price was for more pieces. For fewer pieces, remove the item and add the product again as a new item: it then gets the shop's current price for that number.";
 
 /** An item or a delivery for less than 0 on a staff order or an order edit: for nobody. */
 export const BELOW_ZERO =

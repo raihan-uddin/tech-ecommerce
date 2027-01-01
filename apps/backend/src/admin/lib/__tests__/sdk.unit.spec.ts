@@ -9,6 +9,7 @@ import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-s
 import {
   belowMarginMessage,
   BELOW_ZERO,
+  FEWER_PIECES,
   MORE_PIECES,
   NEEDS_COST_VIEW,
   NOT_CONVERTED,
@@ -53,14 +54,22 @@ describe("prices below the minimum margin (issue 2435)", () => {
     expect(errorText(err).bn).toContain("Dome camera (CAM-A), Bullet এবং আরও 4টি।");
   });
 
-  it("adds what to do for more pieces, in both languages", () => {
-    const more = /আবার যোগ করুন।$/;
+  it("adds what to do for more and for fewer pieces, in both languages", () => {
+    const more = "আরও পিস দিতে চাইলে";
+    const fewer = "কম পিস দিতে চাইলে";
     for (const message of [orderBelowMarginMessage("Dome"), ORDER_NEEDS_COST_VIEW]) {
-      expect(errorText(sent(message)).bn).not.toMatch(more);
-      const err = sent(`${message} ${MORE_PIECES}`);
-      expect(isMarginRefusal(err)).toBe(true);
-      expect(errorText(err).bn).toMatch(more);
-      expect(errorText(err).bn).toMatch(/^[\u0980-\u09ff]/);
+      for (const [help, added] of [
+        ["", []],
+        [` ${MORE_PIECES}`, [more]],
+        [` ${FEWER_PIECES}`, [fewer]],
+        [` ${MORE_PIECES} ${FEWER_PIECES}`, [more, fewer]],
+      ] as const) {
+        const err = sent(message + help);
+        expect(isMarginRefusal(err)).toBe(true);
+        const { bn } = errorText(err);
+        expect([more, fewer].filter((text) => bn.includes(text))).toEqual(added);
+        expect(bn).toMatch(/^[\u0980-\u09ff][^A-Z]*(Dome[^A-Z]*)?$/);
+      }
     }
   });
 

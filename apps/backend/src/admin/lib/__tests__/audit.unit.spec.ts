@@ -79,6 +79,7 @@ describe("diffRows", () => {
       "-৳50",
     ]);
     expect(show("in_hand", "not counted")).toBe("not counted");
+    expect(show("typed_items_left_out", 10)).toBe("10"); // a count, not taka
   });
   it("shows lists as JSON and blanks as a dash", () => {
     expect(show("tags", ["a"])).toBe('["a"]');
