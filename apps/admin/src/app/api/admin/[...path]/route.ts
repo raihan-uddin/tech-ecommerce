@@ -28,6 +28,10 @@ async function pass(request: Request): Promise<Response> {
     contentLength: length !== null && /^\d{1,12}$/.test(length) ? Number(length) : null,
   };
   const refusal = refuse(req);
+  // A file tab opened again (a reload has no same-origin mark): a sentence, not JSON.
+  if (refusal && allowedRoute(req.method, req.path)?.file) {
+    return plain(FILE_FAILED.refused, refusal.status);
+  }
   if (refusal) return answer({ error: refusal.error }, refusal.status);
 
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
@@ -92,8 +96,12 @@ async function passFile(
       : result.status === 404
         ? FILE_FAILED.notFound
         : FILE_FAILED.other;
+  return plain(text, result.status);
+}
+
+function plain(text: string, status: number): Response {
   return new Response(text, {
-    status: result.status,
+    status,
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
   });
 }

@@ -328,6 +328,29 @@ test("records a COD call and a staff note; the list follows (issue 2405)", async
   ]);
 });
 
+test("a call saved in a drawer opened from the search: the search is read again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await as(page, MANAGER);
+  await page.goto("/orders");
+  await page.getByRole("searchbox", { name: "Find an order" }).fill(no(1100));
+  // The number also matches phone numbers; the order itself is among the hits.
+  await expect(page.getByRole("heading", { name: /^Orders found: \d+$/ })).toBeVisible();
+  await page
+    .getByRole("region", { name: /^Orders found/ })
+    .getByRole("link", { name: `Open order ${no(1100)}` })
+    .click();
+  const d = drawer(page);
+  const searches = async () => (await apiLog()).filter((l) => l === "GET /admin/orders").length;
+  const asked = await searches();
+  await d.getByRole("combobox", { name: "Call result" }).selectOption({ label: "No answer" });
+  await d.getByRole("button", { name: "Save call" }).click();
+  await expect(d.getByRole("status").filter({ hasText: "Call saved." })).toBeVisible();
+  await expect(d).toContainText("COD call: No answer");
+  await expect.poll(searches).toBeGreaterThan(asked);
+});
+
 test("a refused note keeps the text and says why", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await as(page, MANAGER);
@@ -402,6 +425,15 @@ test("prints the invoice: a PDF through the pass-through, English or Bangla (iss
   expect(gone.status).toBe(404);
   expect(gone.type).toBe("text/plain; charset=utf-8");
   expect(gone.text).toBe("This order was not found, so there is no invoice. Close this tab.");
+  // The tab reloaded (no same-origin mark): still refused, as one sentence, and the API not asked.
+  const invoiceAsks = async () =>
+    (await apiLog()).filter((l) => l === `GET /admin/orders/${FIRST}/invoice.pdf`).length;
+  const before = await invoiceAsks();
+  const reload = await page.request.get(`/api/admin/orders/${FIRST}/invoice.pdf?locale=en`);
+  expect(reload.status()).toBe(403);
+  expect(reload.headers()["content-type"]).toBe("text/plain; charset=utf-8");
+  expect(await reload.text()).toBe("Open the invoice again from the order.");
+  expect(await invoiceAsks()).toBe(before);
   // Another file path, or a dot elsewhere, is not forwarded at all.
   expect((await open(`/api/admin/orders/${FIRST}/label.pdf`)).status).toBe(403);
 });

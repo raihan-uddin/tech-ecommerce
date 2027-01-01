@@ -1952,6 +1952,7 @@ export const FILE_FAILED = {
   forbidden: "Your role does not allow this.",
   notFound: "This order was not found, so there is no invoice. Close this tab.",
   other: "The invoice could not be made just now. Close this tab and try again.",
+  refused: "Open the invoice again from the order.",
 } as const;
 
 // --- Product screen: quantity prices (issue 2366) ---
