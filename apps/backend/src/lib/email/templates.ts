@@ -201,7 +201,7 @@ const T = {
     addressConfirmSubject: "Confirm your email address",
     addressConfirmHeading: "Confirm your email address",
     addressConfirmBody: (min: number, mobile: string | null) =>
-      `An account was created with this email address${mobile ? ` and the mobile number ${mobile}` : ""}. Confirm the address to get quotations and price and stock alerts by email. The link below works once, within ${min} minutes.`,
+      `An account was created with this email address${mobile ? ` and the mobile number ${mobile}` : ""}. Confirm the address to get quotations and price and stock alerts by email. The link below works once, within ${min} minutes. Don't forward this link.`,
     addressConfirmButton: "Confirm email",
     addressConfirmIgnore: (mobile: string | null) =>
       `Not your account${mobile ? ", or not your number" : ""}? Do not open the link, and ignore this email.`,
@@ -209,7 +209,7 @@ const T = {
     ordersJoinedBody:
       "Orders that were placed without signing in, with this email address and your mobile number, are now in your account.",
     ordersJoinedButton: "See my orders",
-    ordersJoinedNotYours: "If these orders are not yours, please call us.",
+    ordersJoinedNotYours: "Not your orders, or didn't you make an account with us? Call us.",
     emailNoticeRequestedSubject: "Email change requested on your account",
     emailNoticeRequestedHeading: "Email change requested",
     emailNoticeRequestedBody:
@@ -379,7 +379,7 @@ const T = {
     addressConfirmSubject: "আপনার ইমেইল ঠিকানা নিশ্চিত করুন",
     addressConfirmHeading: "আপনার ইমেইল ঠিকানা নিশ্চিত করুন",
     addressConfirmBody: (min: number, mobile: string | null) =>
-      `এই ইমেইল ঠিকানা ${mobile ? `ও ${mobile} মোবাইল নম্বর ` : ""}দিয়ে একটি অ্যাকাউন্ট খোলা হয়েছে। কোটেশন এবং দাম ও স্টকের অ্যালার্ট ইমেইলে পেতে ঠিকানাটি নিশ্চিত করুন। নিচের লিংকটি ${min} মিনিটের মধ্যে একবারই ব্যবহার করা যাবে।`,
+      `এই ইমেইল ঠিকানা ${mobile ? `ও ${mobile} মোবাইল নম্বর ` : ""}দিয়ে একটি অ্যাকাউন্ট খোলা হয়েছে। কোটেশন এবং দাম ও স্টকের অ্যালার্ট ইমেইলে পেতে ঠিকানাটি নিশ্চিত করুন। নিচের লিংকটি ${min} মিনিটের মধ্যে একবারই ব্যবহার করা যাবে। লিংকটি কাউকে ফরোয়ার্ড করবেন না।`,
     addressConfirmButton: "ইমেইল নিশ্চিত করুন",
     addressConfirmIgnore: (mobile: string | null) =>
       `অ্যাকাউন্টটি ${mobile ? "বা নম্বরটি " : ""}আপনার নয়? তাহলে লিংকটি খুলবেন না, আর কিছু করতে হবে না।`,
@@ -387,7 +387,8 @@ const T = {
     ordersJoinedBody:
       "এই ইমেইল ঠিকানা ও আপনার মোবাইল নম্বর দিয়ে লগইন না করে করা অর্ডার এখন আপনার অ্যাকাউন্টে আছে।",
     ordersJoinedButton: "আমার অর্ডার দেখুন",
-    ordersJoinedNotYours: "অর্ডারগুলো আপনার না হলে আমাদের কল করুন।",
+    ordersJoinedNotYours:
+      "অর্ডারগুলো আপনার নয়, বা আমাদের কাছে আপনি কোনো অ্যাকাউন্ট খোলেননি? আমাদের কল করুন।",
     emailNoticeRequestedSubject: "আপনার অ্যাকাউন্টের ইমেইল বদলানোর অনুরোধ করা হয়েছে",
     emailNoticeRequestedHeading: "ইমেইল বদলানোর অনুরোধ",
     emailNoticeRequestedBody:

@@ -137,6 +137,7 @@ medusaIntegrationTestRunner({
         expect(mail!.text).toContain("An account was created with this email address");
         expect(mail!.text).toContain("017******01");
         expect(mail!.text).not.toContain("01711211301");
+        expect(mail!.text).toContain("Don't forward this link.");
         expect(await ownerOf(orderId)).not.toBe(me.id);
 
         const token = /#token=([\w-]+)/.exec(mail!.text)![1];
@@ -149,6 +150,9 @@ medusaIntegrationTestRunner({
         );
         expect(told!.text).toContain("https://shop.example.test/account/orders");
         expect(told!.text).not.toContain(orderId);
+        expect(told!.text).toContain(
+          "Not your orders, or didn't you make an account with us? Call us.",
+        );
       });
 
       it("a sign-in adds the order; with a Google login for another address it does not", async () => {
