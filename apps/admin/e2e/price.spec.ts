@@ -512,13 +512,30 @@ test("margin: below it a manager is refused, with the lowest price; the Owner gi
   await expect(page.getByText("Write a reason of 3 letters or more.")).toBeVisible();
   await page.getByLabel(/^Reason/).fill("Clearing old stock");
   await shot(page, "margin-owner");
-  // The server does not answer: the price and the reason are still there. Enter saves.
-  await fakePost("/fake/answer", { method: "POST", path: shopPrice, status: 503, body: {} });
-  await page.getByLabel(/^Reason/).press("Enter");
-  await expect(page.getByLabel(/^Reason/)).toHaveCount(0);
-  await page.getByLabel("New cash price (whole taka)").press("Enter");
-  await expect(page.getByLabel(/^Reason/)).toHaveValue("Clearing old stock");
-  await page.getByLabel(/^Reason/).press("Enter");
+  // The server is slow and then does not answer. Until it has, Enter saves nothing twice and the
+  // price cannot be typed over (issue 2437); after it, both are still there and Enter saves.
+  await fakePost("/fake/answer", {
+    method: "POST",
+    path: shopPrice,
+    status: 503,
+    body: {},
+    delayMs: 1500,
+  });
+  const cash = page.getByLabel("New cash price (whole taka)");
+  const reason = page.getByLabel(/^Reason/);
+  const before = (await writes()).length;
+  await reason.press("Enter");
+  await expect(reason).toHaveAttribute("readonly");
+  await page.keyboard.press("Enter");
+  await cash.press("Enter");
+  await expect(cash).toHaveAttribute("readonly");
+  await expect(reason).toHaveValue("Clearing old stock");
+  await expect(prices(page).getByRole("alert")).toContainText("Not saved");
+  await expect(prices(page).getByRole("button", { name: "Retry" })).toHaveCount(0);
+  expect((await writes()).length).toBe(before + 1);
+  await expect(reason).toHaveValue("Clearing old stock");
+  await expect(cash).toHaveValue("17000");
+  await reason.press("Enter");
   await expect(tile(page, "Cash price")).toContainText("৳17,000");
   expect(await posted(shopPrice)).toEqual({
     amount: 17000,

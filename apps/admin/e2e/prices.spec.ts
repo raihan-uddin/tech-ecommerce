@@ -216,8 +216,17 @@ test("below cost plus the minimum margin: the other rows are saved, these only b
   await expect(dialog).toContainText("Write a reason of 3 letters or more.");
   await dialog.getByLabel(/^Reason/).fill("Clearing old stock");
   await shot(page, "prices-margin-reason");
+  // One row's save fails: the reason is still there for the next try (issue 2437).
+  const path = `/admin/variants/${DOME}/shop-price`;
+  await fakePost("/fake/answer", { method: "POST", path, status: 503, body: {} });
   await dialog.getByLabel(/^Reason/).press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: "2 saved." })).toBeAttached();
+  await expect(
+    page.getByRole("status").filter({ hasText: "1 saved, 1 not saved." }),
+  ).toBeAttached();
+  await bar(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByLabel(/^Reason/)).toHaveValue("Clearing old stock");
+  await dialog.getByLabel(/^Reason/).press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "1 saved." })).toBeAttached();
   expect(await variant(DOME)).toMatchObject({ shop: 4100, region: null });
   expect(await posted(`/admin/variants/${DOME}/shop-price`)).toMatchObject({
     amount: 4100,

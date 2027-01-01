@@ -9,7 +9,7 @@ import { activityKey } from "../../lib/activity.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { QUANTITY_PRICES as T, SCREEN_STATES } from "../../lib/messages.ts";
-import { marginRefusal, pricingPath, type PricingAnswer } from "../../lib/price.ts";
+import { marginAsked, marginRefusal, pricingPath, type PricingAnswer } from "../../lib/price.ts";
 import {
   checkRows,
   discountOf,
@@ -322,7 +322,7 @@ function Editor({
 
   const state =
     mutation.error instanceof ApiError ? mutation.error.state : mutation.error ? "error" : null;
-  const margin = marginRefusal(mutation.error);
+  const asked = marginAsked(mutation);
   const refused = mutation.error instanceof ApiError && mutation.error.status === 400;
 
   return (
@@ -420,17 +420,7 @@ function Editor({
           </ul>
         </Alert>
       ) : null}
-      {margin ? (
-        <MarginRefusal
-          code={margin}
-          owner={rights.owner === true}
-          lowest={guard ? formatPrice(lowestAllowedPrice(guard.cost, guard.pct)) : null}
-          reason={reason}
-          onReason={setReason}
-          onBack={() => mutation.reset()}
-          onSave={(why) => mutation.mutate({ ...mutation.variables!, reason: why })}
-        />
-      ) : state === "conflict" || refused ? (
+      {marginRefusal(mutation.error) ? null : state === "conflict" || refused ? (
         <Alert
           variant="warning"
           live
@@ -449,7 +439,8 @@ function Editor({
           live
           title={SCREEN_STATES[state].title}
           action={
-            state === "forbidden" ? null : (
+            // With the reason on the screen, its own button saves again.
+            state === "forbidden" || asked ? null : (
               <Button variant="secondary" onClick={() => go(true)}>
                 {T.retry}
               </Button>
@@ -458,6 +449,22 @@ function Editor({
         >
           {SCREEN_STATES[state].body}
         </Alert>
+      ) : null}
+      {asked ? (
+        <MarginRefusal
+          code={asked}
+          owner={rights.owner === true}
+          lowest={guard ? formatPrice(lowestAllowedPrice(guard.cost, guard.pct)) : null}
+          reason={reason}
+          onReason={setReason}
+          saving={mutation.isPending}
+          onBack={() => mutation.reset()}
+          onSave={(why) => {
+            // The rows as they are now: they can be typed in while a save runs.
+            setTried(true);
+            if (tiers) mutation.mutate({ send: tiers, typed: rows, reason: why });
+          }}
+        />
       ) : null}
     </Card>
   );

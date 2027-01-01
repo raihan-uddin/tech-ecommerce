@@ -14,6 +14,7 @@ import {
   cardNeeded,
   cardRefused,
   costPath,
+  marginAsked,
   marginRefusal,
   NO_CARD_CHOICE,
   noPrice,
@@ -765,7 +766,8 @@ function AmountForm({
       submit(value, reason),
     onSuccess: onDone,
   });
-  const refusal = marginRefusal(mutation.error);
+  const refused = marginRefusal(mutation.error) !== null;
+  const asked = marginAsked(mutation);
   const parsedNow = parse(text);
   const typed = "error" in parsedNow ? null : parsedNow.value;
   const isReady = ready ? ready(typed) : true;
@@ -803,6 +805,8 @@ function AmountForm({
         inputMode="numeric"
         autoComplete="off"
         autoFocus
+        // Typing would let go of the save that runs: its failure would never be said.
+        readOnly={mutation.isPending}
         onChange={(e) => {
           setText(e.target.value);
           onText?.();
@@ -832,31 +836,34 @@ function AmountForm({
           {T.tooLow.body(low.pct, formatPrice(low.lowest))}
         </Alert>
       ) : null}
-      {refusal ? (
-        <MarginRefusal
-          code={refusal}
-          owner={rights.owner === true}
-          lowest={low ? formatPrice(low.lowest) : null}
-          reason={reason}
-          onReason={setReason}
-          onBack={() => {
-            mutation.reset();
-            field.current?.focus();
-          }}
-          onSave={(why) => mutation.mutate({ value: mutation.variables!.value, reason: why })}
-        />
-      ) : mutation.error ? (
+      {mutation.error && !refused ? (
         <SaveError
           error={mutation.error}
           cardRule={cardRule ? cardRule(mutation.variables?.value ?? null) : false}
-          onRetry={() => go(true)}
+          // With the reason on the screen, its own button saves again.
+          onRetry={asked ? undefined : () => go(true)}
           onReload={async () => {
             await reload();
             mutation.reset();
           }}
         />
       ) : null}
-      {ask || refusal ? null : (
+      {asked ? (
+        <MarginRefusal
+          code={asked}
+          owner={rights.owner === true}
+          lowest={low ? formatPrice(low.lowest) : null}
+          reason={reason}
+          onReason={setReason}
+          saving={mutation.isPending}
+          onBack={() => {
+            mutation.reset();
+            field.current?.focus();
+          }}
+          onSave={(why) => mutation.mutate({ value: mutation.variables!.value, reason: why })}
+        />
+      ) : null}
+      {ask || asked ? null : (
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" loading={mutation.isPending} disabled={!isReady}>
             {mutation.isPending ? T.saving : submitLabel}
@@ -880,7 +887,8 @@ function SaveError({
   error: Error;
   /** A 400 is the card-price rule (the server's own text is never shown). */
   cardRule?: boolean;
-  onRetry: () => void;
+  /** Left out where another button on the screen saves again. */
+  onRetry?: (() => void) | undefined;
   onReload: () => Promise<void>;
 }) {
   const state = error instanceof ApiError ? error.state : "error";
@@ -931,9 +939,11 @@ function SaveError({
       live
       title={T.saveError.title}
       action={
-        <Button variant="secondary" onClick={onRetry}>
-          {T.retry}
-        </Button>
+        onRetry ? (
+          <Button variant="secondary" onClick={onRetry}>
+            {T.retry}
+          </Button>
+        ) : null
       }
     >
       {T.saveError.body}
