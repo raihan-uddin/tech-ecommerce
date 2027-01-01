@@ -173,12 +173,15 @@ test("Owner: the card price changes with the price in one save when it no longer
   await expect(cardInput).toHaveValue("6000");
   await save.click();
   await expect.poll(saved).toEqual({ amount: 5000, card: 6000 });
+  // The box empties itself once it has the answer: a price typed before that would be lost.
+  await expect(input).toHaveValue("");
 
   // A price that keeps the card price in range: no card field, the card price stays.
   await input.fill("5500");
   await expect(cardInput).toHaveCount(0);
   await save.click();
   await expect.poll(saved).toEqual({ amount: 5500, card: 6000 });
+  await expect(input).toHaveValue("");
 
   // The server refuses the price alone when the card price no longer fits.
   const refused = await owner.post(`/admin/variants/${variantId}/shop-price`, {
