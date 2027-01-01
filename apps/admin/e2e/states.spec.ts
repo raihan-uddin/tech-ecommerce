@@ -148,7 +148,8 @@ test("outside the allow-list, or from another site: 403 and nothing sent", async
   await signedIn(page.context());
   const own = { "sec-fetch-site": "same-origin" };
   const refused: [string, Record<string, string>][] = [
-    ["/api/admin/orders", own],
+    ["/api/admin/order-queue/export", own],
+    ["/api/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/invoice.pdf", own],
     ["/api/admin/users/me", own],
     ["/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/../../users", own],
     ["/api/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B%2F..%2F..%2Fusers", own],

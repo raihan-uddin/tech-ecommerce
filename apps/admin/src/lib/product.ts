@@ -155,9 +155,13 @@ export function livePageHref(storeHost: string, handle: string): string | null {
   return `https://${storeHost}/${encodeURIComponent(handle)}`;
 }
 
-/** The product in the Medusa admin, which stays at admin.<domain> during the switch-over. */
-export function oldAdminHref(storeHost: string, id: string): string | null {
-  return oldAdminPage(storeHost, `/products/${encodeURIComponent(id)}`);
+/** A product (or an order) in the Medusa admin, which stays at admin.<domain> during the switch-over. */
+export function oldAdminHref(
+  storeHost: string,
+  id: string,
+  section: "products" | "orders" = "products",
+): string | null {
+  return oldAdminPage(storeHost, `/${section}/${encodeURIComponent(id)}`);
 }
 
 /**

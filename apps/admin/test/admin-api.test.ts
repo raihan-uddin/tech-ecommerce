@@ -52,7 +52,6 @@ describe("allowedRoute", () => {
 
   it("refuses everything else", () => {
     for (const path of [
-      "/admin/orders",
       "/admin/users",
       "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/variants",
       "/admin/products/batch/x/y",
@@ -61,6 +60,28 @@ describe("allowedRoute", () => {
       "/store/products",
       "/admin",
       "/",
+    ]) {
+      expect(allowedRoute("GET", path), path).toBeNull();
+      expect(allowedRoute("POST", path), path).toBeNull();
+    }
+  });
+
+  it("lets the Orders screen read, and never write (issue 2360)", () => {
+    const order = "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000";
+    for (const path of ["/admin/order-queue", "/admin/orders", order, "/admin/audit"]) {
+      expect(allowedRoute("GET", path), path).not.toBeNull();
+      expect(allowedRoute("POST", path), path).toBeNull();
+    }
+    // The queue's CSV holds every customer's phone and address: not through here.
+    expect(allowedRoute("GET", "/admin/order-queue/export")).toBeNull();
+    // Only an order id in Medusa's shape, and none of the order's write routes.
+    for (const path of [
+      "/admin/orders/prod_01JG3Z8Q4W5E6R7T8Y9W0V1000",
+      "/admin/orders/order_1",
+      "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/notes",
+      "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/cod-call",
+      "/admin/orders/order_01JG3Z8Q4W5E6R7T8Y9W0V1000/invoice.pdf",
+      "/admin/audit/export",
     ]) {
       expect(allowedRoute("GET", path), path).toBeNull();
       expect(allowedRoute("POST", path), path).toBeNull();
@@ -146,7 +167,9 @@ describe("allowedRoute", () => {
   it("knows the kind of every placeholder", () => {
     for (const route of ALLOWED) {
       for (const seg of route.path.split("/").filter((s) => s.startsWith(":"))) {
-        expect(["product", "variant", "item", "location"], route.path).toContain(seg.slice(1));
+        expect(["product", "variant", "item", "location", "order"], route.path).toContain(
+          seg.slice(1),
+        );
       }
     }
   });
@@ -169,7 +192,7 @@ describe("refuse", () => {
   });
 
   it("refuses a path outside the allow-list, and an overlong query", () => {
-    expect(refuse({ ...base, path: "/admin/orders" })?.status).toBe(403);
+    expect(refuse({ ...base, path: "/admin/users" })?.status).toBe(403);
     expect(refuse({ ...base, search: `?q=${"x".repeat(4_000)}` })?.status).toBe(403);
   });
 
