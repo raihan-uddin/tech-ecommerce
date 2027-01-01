@@ -77,7 +77,9 @@ export function brandsRoute(req, url, body, me) {
   }
   const path = url.pathname.match(/^\/admin\/brands\/(brand_\w+)(\/content)?$/);
   const row = path && rows.find((b) => b.id === path[1]);
-  if (!row) return undefined;
+  // A deleted one is gone; any other id is for the product screens' fakes.
+  if (!row)
+    return path?.[1].startsWith(id(0).slice(0, -2)) ? [404, { message: "No brand" }] : undefined;
   if (req.method === "GET") return [200, { brand: row }];
   if (req.method === "DELETE") {
     if (!can("catalogue.edit")) return refused;

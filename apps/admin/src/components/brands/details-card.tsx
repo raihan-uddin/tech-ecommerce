@@ -135,13 +135,18 @@ export function DetailsCard({
           onValueChange={(rank) => change({ rank })}
         />
       </div>
-      <Toggle
-        label={T.active}
-        meta={T.activeHelp}
-        checked={form.is_active}
-        disabled={off}
-        onChange={(e) => change({ is_active: e.target.checked })}
-      />
+      <div className="flex flex-col gap-1.5">
+        <Toggle
+          label={T.active}
+          aria-describedby="brand-active-help"
+          checked={form.is_active}
+          disabled={off}
+          onChange={(e) => change({ is_active: e.target.checked })}
+        />
+        <p id="brand-active-help" className="text-caption text-fg-muted">
+          {T.activeHelp}
+        </p>
+      </div>
     </BrandCard>
   );
 }

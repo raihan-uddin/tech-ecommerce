@@ -187,6 +187,8 @@ test("texts: each card saves its own, a wrong one is said at its field", async (
   const find = best.getByRole("combobox");
   await find.fill("bullet");
   await page.keyboard.press("Enter");
+  // The list stays open for more picks, over the Save.
+  await page.keyboard.press("Escape");
   await save(page, "Recommended products").click();
   await expect(best.getByText("Saved", { exact: true })).toBeVisible();
   expect(await sent(`/admin/brands/${ACME}/content`)).toMatchObject({
