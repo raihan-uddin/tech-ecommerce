@@ -9,6 +9,8 @@ import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-s
 import {
   belowMarginMessage,
   NEEDS_COST_VIEW,
+  ORDER_NEEDS_COST_VIEW,
+  orderBelowMarginMessage,
   PHOTOS_BUSY_MESSAGE,
   PRICE_LIST_CHANGED_MESSAGE,
   PRICE_TWICE,
@@ -40,7 +42,7 @@ describe("prices below the minimum margin (issue 2435)", () => {
     expect(errorText(err).bn).toContain("Dome camera (CAM-A), Bullet এবং আরও 4টি।");
   });
 
-  it.each([NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE])(
+  it.each([NEEDS_COST_VIEW, ORDER_NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE])(
     "knows a refusal that the Owner's reason does not help: %s",
     (message) => {
       const err = sent(message);

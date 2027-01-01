@@ -1,5 +1,6 @@
 import {
   NEEDS_COST_VIEW,
+  ORDER_NEEDS_COST_VIEW,
   PRICE_NOT_HERE,
   PRICE_TWICE,
   PHOTOS_BUSY_MESSAGE,
@@ -331,6 +332,8 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/price-margin-text.ts (issue 2435)
   [NEEDS_COST_VIEW]:
     "সেভ হয়নি। আপনার রোলে কেনা দাম দেখা যায় না, তাই কেনা দাম দেওয়া আছে এমন পণ্যে নতুন বা আগের চেয়ে কম দাম দেওয়া যায় না। মালিক বা ম্যানেজারকে বলুন।",
+  [ORDER_NEEDS_COST_VIEW]:
+    "সেভ হয়নি। আপনার রোল কেনা দাম দেখতে পারে না, তাই দোকানের দামের চেয়ে কমে পণ্য বিক্রি করতে পারে না। মালিক বা ম্যানেজারকে বলুন।",
   [TOO_MANY_PRICES]:
     "কিছু সেভ হয়নি। একটি ভ্যারিয়েন্টের নিজের সর্বোচ্চ 50টি দাম থাকতে পারে, আর একটি প্রাইস লিস্টে তার সর্বোচ্চ 50টি দাম।",
   [PRICE_TWICE]: "কিছু সেভ হয়নি। এই দামগুলোর একটি একই সেভে দুইবার আছে। পেজটি আবার লোড করুন।",
@@ -403,6 +406,9 @@ const BELOW_MARGIN =
   /^Not saved\. Below cost plus your minimum margin: (.+)\. Only the Owner can set such a price, with a reason: in the Price box on the product's page, or for a bulk price in the Bulk prices card\. Price list: save it as Draft, then switch it on in the Margin card on its page\.$/;
 /** A price the Owner may still save, with a reason. */
 export const isBelowMargin = (err: unknown) => BELOW_MARGIN.test(errorMessage(err));
+/** `orderBelowMarginMessage` in src/lib/price-margin-text.ts. */
+const ORDER_BELOW_MARGIN =
+  /^Not saved\. Too low for: (.+)\. Only the Owner can sell below cost plus your minimum margin, with a reason\. Give a higher price, or ask the Owner\.$/;
 /** `specialPriceMessage` in src/lib/special-prices.ts (issue 2444). */
 const SPECIAL_PRICE =
   /^Not saved\. This save would remove a special price, for example for a customer group or from a certain quantity, of: (.+)\. Change the normal price in the box "Price" on the product's page: the special price stays\. To remove a special price, see "Change a price" in the staff guide or ask our support\.$/;
@@ -414,9 +420,15 @@ export const isMarginRefusal = (err: unknown) =>
   isBelowMargin(err) ||
   MARGIN_REFUSAL.test(errorMessage(err)) ||
   SPECIAL_PRICE.test(errorMessage(err)) ||
-  [NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE, PROMOTION_BUSY_MESSAGE, PHOTOS_BUSY_MESSAGE].includes(
-    errorMessage(err),
-  );
+  ORDER_BELOW_MARGIN.test(errorMessage(err)) ||
+  [
+    NEEDS_COST_VIEW,
+    ORDER_NEEDS_COST_VIEW,
+    RULED_PRICE,
+    PRICE_TWICE,
+    PROMOTION_BUSY_MESSAGE,
+    PHOTOS_BUSY_MESSAGE,
+  ].includes(errorMessage(err));
 
 /**
  * Photos that changed since Medusa's own screen read them, null for anything else. Of Medusa's
@@ -512,6 +524,11 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
     BELOW_MARGIN,
     (names) =>
       `সেভ হয়নি। কেনা দাম ও ন্যূনতম মার্জিনের নিচে: ${namesBn(names)}। এমন দাম শুধু মালিক দিতে পারেন, কারণ লিখে: পণ্যের পেজে “দাম” বক্সে, আর পাইকারি দাম হলে “পাইকারি দাম” কার্ডে। প্রাইস লিস্ট হলে আগে Draft করে সেভ করুন, তারপর তার পেজে “মার্জিন” কার্ড থেকে চালু করুন।`,
+  ],
+  [
+    ORDER_BELOW_MARGIN,
+    (names) =>
+      `সেভ হয়নি। দাম খুব কম: ${namesBn(names)}। কেনা দাম ও ন্যূনতম মার্জিনের নিচে শুধু মালিক বিক্রি করতে পারেন, কারণ লিখে। বেশি দাম দিন, অথবা মালিককে বলুন।`,
   ],
   [
     SPECIAL_PRICE,

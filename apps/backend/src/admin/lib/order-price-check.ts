@@ -1,0 +1,54 @@
+// Medusa's pages for a staff order and an order edit save with one call, without a field for the
+// Owner's reason. This asks for it between the server's answer and the page's.
+
+/** A line below the limit, as `lib/order-price-guard.ts` on the server sends it. */
+export type LowLine = { name: string; quantity: number; price: number; lowest_price: number };
+
+const CONFIRM = /^\/admin\/(draft-orders\/[^/]+\/edit|order-edits\/[^/]+)\/confirm$/;
+
+function isConfirm(input: RequestInfo | URL, init?: RequestInit): boolean {
+  const request = typeof Request !== "undefined" && input instanceof Request ? input : null;
+  const method = init?.method ?? request?.method ?? "GET";
+  if (method.toUpperCase() !== "POST") return false;
+  const url = new URL(request ? request.url : String(input), window.location.href);
+  return url.origin === window.location.origin && CONFIRM.test(url.pathname);
+}
+
+async function lowLines(answer: Response): Promise<LowLine[] | null> {
+  if (answer.status !== 409) return null;
+  const body = (await answer
+    .clone()
+    .json()
+    .catch(() => null)) as { code?: string; lines?: LowLine[] } | null;
+  return body?.code === "below_margin" && Array.isArray(body.lines) ? body.lines : null;
+}
+
+/**
+ * Watches Confirm while the page of an order is open. `ask` gets the lines that are too low and
+ * returns the reason, or null when there is none: then the page gets the refusal and the edit stays
+ * open. With a reason the same call goes out once more with it. Returns the undo.
+ */
+export function watchOrderPrices(ask: (lines: LowLine[]) => Promise<string | null>): () => void {
+  const before = window.fetch;
+  let active = true;
+  const watched: typeof fetch = async (input, init) => {
+    let answer = await before.call(window, input, init);
+    if (!active || !isConfirm(input, init)) return answer;
+    // Again when a price or a cost changed while the dialog was open.
+    for (let lines = await lowLines(answer); lines; lines = await lowLines(answer)) {
+      const reason = await ask(lines);
+      if (!reason) return answer;
+      const headers = new Headers(init?.headers);
+      headers.set("content-type", "application/json");
+      const body = JSON.stringify({ below_margin_reason: reason });
+      answer = await before.call(window, input, { ...init, headers, body });
+    }
+    return answer;
+  };
+  window.fetch = watched;
+  return () => {
+    active = false;
+    // Something else may have wrapped it since: then ours stays below it and only passes on.
+    if (window.fetch === watched) window.fetch = before;
+  };
+}
