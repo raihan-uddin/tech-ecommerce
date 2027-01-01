@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
 import { MAX_DEAL_QUANTITY } from "../../../../../lib/flash-deal";
+import { MarginReason } from "../../../../../lib/price-margin-guard";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
 import { withVariantPriceLock } from "../../../../../lib/variant-price-lock";
@@ -64,7 +65,7 @@ export const SetSaleBody = z
       .nullable()
       .optional(),
     /** Owner only (rbac/route-table.ts): sell below cost plus the minimum margin, with a reason. */
-    below_margin_reason: z.string().trim().min(3).max(500).optional(),
+    below_margin_reason: MarginReason.optional(),
     /**
      * The open sale the editor was filled from (`price_list_id` and `updated_at` from GET; both
      * null for none). When it differs now the save is refused (409 `sale_changed`).

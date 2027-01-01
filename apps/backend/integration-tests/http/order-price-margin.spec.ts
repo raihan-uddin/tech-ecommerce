@@ -240,6 +240,17 @@ medusaIntegrationTestRunner({
         });
       });
 
+      it("control characters in the reason are logged as spaces", async () => {
+        const { id, edit } = await draft();
+        await post(`${edit}/items`, item(999), owner);
+        const given = `Old${"\u0001".repeat(400)}stock`;
+        const done = await post(`${edit}/confirm`, { below_margin_reason: given }, owner);
+        expect(answer(done)).toEqual(SAVED);
+        expect(await entry(id)).toMatchObject({
+          below_margin_reason: `Old${" ".repeat(400)}stock`,
+        });
+      });
+
       it("a price at the limit, above it, or on a product without a cost: as before", async () => {
         const { id, edit } = await draft();
         for (const body of [
