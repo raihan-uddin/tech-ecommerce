@@ -25,6 +25,7 @@ import {
   IconSmartphone,
   IconTruck,
 } from "@technova/ui/icons";
+import type { DiscountLine } from "@technova/clients/discount-lines";
 import { paymentFee } from "@technova/clients/payment-fee";
 import { useTranslations } from "next-intl";
 import {
@@ -77,9 +78,10 @@ export interface CheckoutFormProps {
   count: number;
   /** Items after any discount: what delivery, the payment rules and the fee are worked out on. */
   subtotal: number;
-  /** What a coupon took off the items (issue 912) and its code; shown as its own line. */
+  /** What promotions took off the items (issue 912), the code typed, and the lines to show. */
   discount?: number;
   coupon?: string | undefined;
+  discounts?: DiscountLine[];
   /** Seeded delivery options (fees live from Medusa); undefined if not offered, also one of them. */
   delivery: { inside: ShippingChoice | undefined; outside: ShippingChoice | undefined } | undefined;
   pickups: ShippingChoice[];
@@ -943,14 +945,10 @@ function Form(
               label: tCart("subtotal", { count: p.count, n: p.count }),
               amount: subtotal + discount,
             },
-            ...(discount > 0
-              ? [
-                  {
-                    label: p.coupon ? t("couponLine", { code: p.coupon }) : t("discount"),
-                    amount: -discount,
-                  },
-                ]
-              : []),
+            ...(p.discounts ?? []).map(({ code, amount }) => ({
+              label: code ? t("couponLine", { code }) : t("discount"),
+              amount: -amount,
+            })),
             fee === null
               ? {
                   label: t("delivery"),

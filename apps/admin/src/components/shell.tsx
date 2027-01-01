@@ -5,17 +5,19 @@ import { TopBar } from "./top-bar.tsx";
 
 export function Shell({
   hidden,
+  permissions,
   storeHost,
   mark,
   children,
 }: {
   hidden: readonly string[];
+  permissions: readonly string[];
   storeHost: string;
   mark: string;
   children: ReactNode;
 }) {
   const editor = siteEditorHref(storeHost);
-  const items: RailItem[] = visibleRail(hidden).map((item) =>
+  const items: RailItem[] = visibleRail(hidden, permissions).map((item) =>
     item.id === "site-editor" && editor ? { ...item, href: editor, external: true } : item,
   );
   return (

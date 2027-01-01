@@ -225,6 +225,6 @@ const ProductCheckWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) 
   );
 };
 
-export const config = defineWidgetConfig({ zone: "product.details.before" });
+export const config = defineWidgetConfig({ zone: "product.details.after" });
 
 export default ProductCheckWidget;

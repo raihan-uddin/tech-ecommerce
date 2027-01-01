@@ -120,11 +120,13 @@ type OrderAmountsPackage = {
     shipping_total?: unknown;
     shipping_methods?: readonly ({ tax_lines?: TaxLines } | null)[] | null;
     credit_line_total?: unknown;
+    promotions?: readonly ({ code?: string | null; is_automatic?: boolean | null } | null)[] | null;
     total: unknown;
   }): {
     items: { line: T; returned: number; remaining: number; ordered: number }[];
     subtotal: number;
     discount: number;
+    discounts: { code: string | null; amount: number }[];
     returned: number;
     delivery: number;
     fee: { amount: number; percent: number } | null;

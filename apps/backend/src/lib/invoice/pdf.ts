@@ -170,8 +170,8 @@ const LEGAL_LABEL: Record<LegalId, (t: (typeof T)[Locale]) => string> = {
 };
 
 /**
- * The totals lines under the items: [label, amount, bold]. Items before the coupon, the coupon
- * (issue 1162), what came back (issue 2047), delivery, the payment fee, VAT only when the shop
+ * The totals lines under the items: [label, amount, bold]. Items before discounts, the discounts
+ * (issues 1162, 2045), what came back (issue 2047), delivery, the payment fee, VAT only when the shop
  * charges it, an adjustment (`InvoiceData.adjustment`), then the total and, after an
  * exchange (issue 2098), what is paid and still to pay.
  * Exported for tests.
@@ -179,8 +179,8 @@ const LEGAL_LABEL: Record<LegalId, (t: (typeof T)[Locale]) => string> = {
 export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number, boolean][] {
   const t = T[locale];
   const totals: [string, number, boolean][] = [[t.subtotal, inv.subtotal, false]];
-  if (inv.discount > 0) {
-    totals.push([inv.coupon ? t.coupon(inv.coupon) : t.discount, -inv.discount, false]);
+  for (const d of inv.discounts) {
+    totals.push([d.code ? t.coupon(d.code) : t.discount, -d.amount, false]);
   }
   if (inv.returned > 0) totals.push([t.returnedItems, -inv.returned, false]);
   totals.push([t.deliveryCharge, inv.shipping, false]);
