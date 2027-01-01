@@ -423,7 +423,7 @@ export function PricesScreen({
           role="alert"
           className="flex flex-wrap items-center gap-3 text-body-sm text-status-danger-text"
         >
-          {PRICE_STOCK.loadFailed}
+          {stockCols.stock ? PRICE_STOCK.reloadFailed : PRICE_STOCK.loadFailed}
           <Button
             variant="secondary"
             loading={stockCols.query.isFetching}

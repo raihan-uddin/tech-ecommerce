@@ -135,6 +135,23 @@ test("the stock lock: not saved, the typed number kept for the next Save", async
   expect((await levels(DOME))[AGARGAON]!.stocked).toBe(14);
 });
 
+test("saved but not read again: the saved number stays, with a warning", async ({ page }) => {
+  await open(page);
+  await stockBox(page, "Acme Dome 4MP").fill("16");
+  await fakePost("/fake/prices/stock-read", { fail: true });
+  await save(page);
+  await expect(rowOf(page, "Acme Dome 4MP")).toContainText("Saved");
+  await expect(stockBox(page, "Acme Dome 4MP")).toHaveValue("16");
+  const warning = page.getByRole("alert").filter({ hasText: "could not be read again" });
+  await expect(warning).toBeVisible();
+  expect((await levels(DOME))[AGARGAON]!.stocked).toBe(16);
+  await expect(bar(page)).not.toContainText("change");
+  await fakePost("/fake/prices/stock-read", { fail: false });
+  await warning.getByRole("button", { name: "Try again" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(stockBox(page, "Acme Dome 4MP")).toHaveValue("16");
+});
+
 test("a number the shop does not take needs a fix and is not sent", async ({ page }) => {
   await open(page);
   await stockBox(page, "Acme Dome 4MP").fill("2.5");

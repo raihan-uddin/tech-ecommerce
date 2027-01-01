@@ -74,7 +74,7 @@ export type StockChange = {
 
 /**
  * The changed cells, in the table's order, and the ones whose number is not one the API takes.
- * A cell back at its number (the one seen) is no change.
+ * A cell at the number seen is no change.
  */
 export function stockChanges(
   variantIds: readonly string[],
@@ -93,7 +93,8 @@ export function stockChanges(
       if (!draft || cell.kind !== "edit") continue;
       const quantity = parseQuantity(draft.text);
       if (quantity === null) invalid.push(key);
-      else if (quantity !== draft.seen || draft.seen !== cell.stocked) {
+      // The number seen is what the save sends as expected: typing it again changes nothing.
+      else if (quantity !== draft.seen) {
         valid.push({
           key,
           variantId,
