@@ -36,37 +36,59 @@ export const withPhotoLock = <T>(
     () => new PhotosBusyError(PHOTOS_BUSY_MESSAGE),
   );
 
-type Moved = { id: string; before: string; moved: Date };
+/**
+ * A product's next `updated_at`: now, and always later than the one it has, also when both are in
+ * the same millisecond (the precision the API shows). For `update product set updated_at = ...`.
+ */
+export const nextUpdatedAt = (current: string) =>
+  `greatest(date_trunc('milliseconds', clock_timestamp()),
+            date_trunc('milliseconds', ${current}) + interval '1 millisecond')`;
+
+type Moved = { id: string; before: string; moved: string };
 type Pg = { raw: (sql: string, bindings: readonly unknown[]) => Promise<{ rows: Moved[] }> };
+const pgOf = (container: MedusaContainer) =>
+  container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
 
 /**
  * Moves these products' `updated_at` on: Medusa leaves it alone when only photos change, and a save
  * made from the photos before would then pass `checkProductStaleWrite` and remove the new one.
- * Call it under the photo lock, before the write. Answers with what puts it back, for a write that
- * failed: nobody is then told of a change that was not made. A later change stays as it is.
+ *
+ * Once under the photo lock before the write, and once more after it, in the `productsUpdated` hook
+ * (workflows/hooks/product-brand.ts): who read the product between the first and the write has the
+ * old photos, and must not have the version that the product ends up with.
+ *
+ * Answers with what `putBack` needs when the write failed.
  */
 export async function photosChange(
   container: MedusaContainer,
   productIds: string[],
-): Promise<() => Promise<void>> {
-  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
-  const { rows } = await pg.raw(
+): Promise<Moved[]> {
+  const { rows } = await pgOf(container).raw(
     `with old as (
        select id, updated_at from product where id = any(?) and deleted_at is null
         order by id for update)
-     update product p set updated_at = date_trunc('milliseconds', clock_timestamp())
+     update product p set updated_at = ${nextUpdatedAt("old.updated_at")}
        from old where p.id = old.id
-     returning p.id, CAST(old.updated_at AS text) as before, p.updated_at as moved`,
+     returning p.id, CAST(old.updated_at AS text) as before, CAST(p.updated_at AS text) as moved`,
     [productIds],
   );
-  return async () => {
-    for (const { id, before, moved } of rows) {
-      await pg.raw(
-        "update product set updated_at = CAST(? AS timestamptz) where id = ? and updated_at = ?",
-        [before, id, moved],
-      );
-    }
-  };
+  return rows;
+}
+
+/**
+ * Undoes `photosChange` after a write that failed, so nobody is told of a change that was not made.
+ * Only while the product still has that `updated_at`: a later change stays as it is. So does a
+ * failed save that also changed the name or the thumbnail, as Medusa moved `updated_at` itself:
+ * a colleague is then told of a change that is not there, and loads the page again (accepted).
+ */
+export async function putBack(container: MedusaContainer, rows: Moved[]): Promise<void> {
+  for (const { id, before, moved } of rows) {
+    await pgOf(container).raw(
+      `update product set updated_at = CAST(? AS timestamptz)
+        where id = ? and updated_at = CAST(? AS timestamptz)`,
+      [before, id, moved],
+    );
+  }
 }
 
 const sendsPhotos = (product: unknown) =>
@@ -97,12 +119,10 @@ export async function holdPhotoLock(
     additional_data?: { expected_updated_at?: unknown } | null;
   };
   await withPhotoLock(req.scope, ids, async () => {
-    const putBack = additional_data?.expected_updated_at
-      ? undefined
-      : await photosChange(req.scope, ids);
+    const moved = additional_data?.expected_updated_at ? [] : await photosChange(req.scope, ids);
     entered = true;
     await untilAnswered(res, next);
-    if (res.statusCode >= 400) await putBack?.();
+    if (res.statusCode >= 400) await putBack(req.scope, moved);
   }).catch((err: unknown) => {
     if (!entered) next(err);
   });

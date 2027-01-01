@@ -12,6 +12,7 @@ import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { priceLockKey } from "../../src/lib/variant-price-lock";
 import { PHOTOS_BUSY_MESSAGE } from "../../src/lib/price-margin-text";
 import { afterPhotoRead } from "../helpers/after-photo-read";
+import { beforePhotoWrite } from "../helpers/before-photo-write";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -539,6 +540,17 @@ medusaIntegrationTestRunner({
             );
         };
 
+        const versionOf = async (product: string): Promise<string> =>
+          (await api.get(`/admin/products/${product}?fields=updated_at`, { headers: seo.headers }))
+            .data.product.updated_at;
+        /** A save of the first photo and one more, by default `b`. */
+        const savePhotos = (additional_data: object, url = b.url): Promise<Answer> =>
+          api.post(
+            `/admin/products/${id}`,
+            { images: [{ url: A }, { url }], additional_data },
+            { headers: seo.headers, ...ok },
+          );
+
         beforeEach(async () => {
           id = (await makeProduct("Busy Camera", "busy-camera", [A])).id;
           [b, d] = (await upload([file("b.png", PNG), file("d.jpg", JPEG)])).data.items;
@@ -598,6 +610,81 @@ medusaIntegrationTestRunner({
           expect(plain.status).toBe(200);
           expect((await beforeSave()).status).toBe(409);
           expect((await productImages(id)).urls).toEqual([A, d.url]);
+        });
+
+        it.each([
+          ["an add from the library", () => attach(b.id)],
+          ["a save without a version", () => savePhotos({})],
+          [
+            "a save with a version",
+            async () => savePhotos({ expected_updated_at: await versionOf(id) }),
+          ],
+          [
+            "Medusa's batch",
+            async () =>
+              api.post(
+                "/admin/products/batch",
+                { update: [{ id, images: [{ url: A }, { url: b.url }] }] },
+                { headers: (await staffUser(getContainer(), "owner")).headers, ...ok },
+              ),
+          ],
+        ] as [string, () => Promise<Answer>][])(
+          "%s: who read the product just before the photos were written is refused",
+          async (_, change) => {
+            const [changed, old] = await beforePhotoWrite(getContainer(), change, makeSave);
+            expect(changed.status).toBe(200);
+            const refused = await old();
+            expect([refused.status, refused.data.code]).toEqual([409, "product_changed"]);
+            expect((await productImages(id)).urls).toEqual([A, b.url]);
+            // Loaded again, it goes through.
+            expect((await (await makeSave())()).status).toBe(200);
+          },
+        );
+
+        it("one person saves again and again with the version of the last answer", async () => {
+          let expected_updated_at = await versionOf(id);
+          for (const url of [b.url, C, d.url]) {
+            const saved = await savePhotos({ expected_updated_at }, url);
+            expect(saved.status).toBe(200);
+            expect(saved.data.product.updated_at > expected_updated_at).toBe(true);
+            expected_updated_at = saved.data.product.updated_at;
+            expect(await versionOf(id)).toBe(expected_updated_at);
+          }
+          // Without photos.
+          const named = await api.post(
+            `/admin/products/${id}`,
+            { title: "Busy Camera 2", additional_data: { expected_updated_at } },
+            { headers: seo.headers, ...ok },
+          );
+          expect(named.status).toBe(200);
+          expect(await versionOf(id)).toBe(named.data.product.updated_at);
+        });
+
+        it("a batch that fails after it wrote photos: they stay (Medusa), so a colleague is refused", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          const colleague = await makeSave();
+          const products = getContainer().resolve(Modules.PRODUCT);
+          // The new product of the batch fails once the other one has its photos.
+          const spy = jest.spyOn(products, "createProducts").mockImplementationOnce(async () => {
+            while (!(await productImages(id)).urls.includes(b.url)) {
+              await new Promise((r) => setTimeout(r, 50));
+            }
+            await new Promise((r) => setTimeout(r, 300));
+            throw new Error("No new product");
+          });
+          const failed = await api.post(
+            "/admin/products/batch",
+            {
+              create: [{ title: "New", options: [{ title: "Size", values: ["S"] }] }],
+              update: [{ id, images: [{ url: A }, { url: b.url }] }],
+            },
+            { headers, ...ok },
+          );
+          spy.mockRestore();
+          expect(failed.status).toBeGreaterThanOrEqual(400);
+          expect((await productImages(id)).urls).toEqual([A, b.url]);
+          expect((await colleague()).status).toBe(409);
+          expect((await productImages(id)).urls).toEqual([A, b.url]);
         });
 
         it("a save without a version that fails is no change for a colleague", async () => {

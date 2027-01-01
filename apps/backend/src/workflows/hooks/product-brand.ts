@@ -9,6 +9,7 @@ import {
   applyPendingProductSlugRedirects,
   clearOutdatedContentMarks,
   pendingShippingProfiles,
+  photosWritten,
   restoreContentMarks,
 } from "./slug-redirects";
 
@@ -30,11 +31,14 @@ type BrandUndo = {
  *   says so for text the owner approved. Not accepted from the admin API.
  * - A shipping profile that was taken away becomes the shop's one again, and another one than
  *   checkout needs is refused (issue 1876).
+ * - Written photos move the product's `updated_at` on (issue 2480).
  */
 updateProductsWorkflow.hooks.productsUpdated(
   async ({ products, additional_data }, ctx) => {
     const { container } = ctx;
     const run = ctx as { runId?: string; transactionId?: string; eventGroupId?: string };
+    // First, and not undone: a batch that fails keeps the photos it wrote (Medusa).
+    await photosWritten(container, run);
     const profiles = await pendingShippingProfiles(container, run, products);
     let brandUndo: BrandUndo | undefined;
     const data = (additional_data ?? {}) as {
