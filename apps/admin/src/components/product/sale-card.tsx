@@ -26,6 +26,7 @@ import {
   type SaleFormError,
   editorOf,
   editorStep,
+  shownValue,
   switched,
   type Editor,
   type EditorEvent,
@@ -226,8 +227,18 @@ function SaleEditor({
       } catch (err) {
         if (err instanceof ApiError && err.code === "below_margin" && owner) setNeedReason(true);
         setProblem(problemOf(err, owner));
+        // A read that came during the save now goes to the editor.
+        const latest = qc.getQueryData<SaleAnswer>(saleKey(variant.id));
+        if (latest) dispatch({ type: "read", sale: latest.sale });
+        // A 400: the price customers pay may have changed elsewhere. Read the sale again (what
+        // was typed stays), so the card shows the price the server checked against.
+        if (err instanceof ApiError && err.status === 400) {
+          void qc.invalidateQueries({ queryKey: saleKey(variant.id) });
+        }
         return false;
       }
+      // A read still running began before the save: its older answer must not follow this one.
+      await qc.cancelQueries({ queryKey: saleKey(variant.id) });
       // The answer fills the form only now, on success, and only where nothing was typed since.
       dispatch({ type: "saved", sale: answer.sale, sent });
       setWarned(Boolean(answer.warning));
@@ -251,6 +262,7 @@ function SaleEditor({
         const answer = await adminFetch<SaleAnswer>(endPath(variant.id, editor.expected), {
           method: "DELETE",
         });
+        await qc.cancelQueries({ queryKey: saleKey(variant.id) });
         dispatch({ type: "filled", sale: answer.sale });
         qc.setQueryData(saleKey(variant.id), answer);
         setAsk(false);
@@ -294,6 +306,13 @@ function SaleEditor({
         : SALE.isPercent(percentFromAmount(paid, amount))
       : null;
   const error = shown ? (SALE.errors[shown] ?? null) : null;
+  // The price field's error follows the tab shown (95% typed, then ৳ shown: "enter the price").
+  const priceError =
+    shown === "percent" && form.by === "amount"
+      ? SALE.errors.price
+      : shown === "price" && form.by === "percent"
+        ? SALE.errors.percent
+        : error;
   const last = s.sales.find((x) => x.state === "ended" || x.state === "cancelled");
 
   return (
@@ -402,7 +421,7 @@ function SaleEditor({
                       name={`sale-by-${variant.id}`}
                       value={by}
                       checked={form.by === by}
-                      onChange={() => input(switched(form, by, paid))}
+                      onChange={() => input(switched(form, by))}
                       className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
                     />
                     {by === "amount" ? SALE.byAmount : SALE.byPercent}
@@ -413,7 +432,7 @@ function SaleEditor({
             <TextField
               ref={fields.price}
               label={form.by === "amount" ? SALE.amountField : SALE.percentField}
-              value={form.by === "amount" ? form.amount : form.percent}
+              value={shownValue(form, paid)}
               onValueChange={type}
               inputMode="numeric"
               helper={
@@ -421,7 +440,7 @@ function SaleEditor({
                   {[SALE.paid(formatPrice(paid!)), previewOther].filter(Boolean).join(" ")}
                 </span>
               }
-              error={shown && errorField(shown) === "price" ? error : null}
+              error={shown && errorField(shown) === "price" ? priceError : null}
             />
             <div className="grid gap-3 md:grid-cols-2">
               <TextField
@@ -501,6 +520,7 @@ function SaleEditor({
       >
         <p className="text-body text-fg-primary">
           {open?.state === "current" ? SALE.endBody : SALE.cancelBody}
+          {dirty ? ` ${SALE.endDropsInput}` : ""}
         </p>
       </Modal>
     </Card>

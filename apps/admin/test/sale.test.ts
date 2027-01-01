@@ -14,6 +14,7 @@ import {
   percentFromAmount,
   saleBody,
   saleNow,
+  shownValue,
   switched,
   toDhakaInput,
   typed,
@@ -124,22 +125,44 @@ describe("sale card helpers (issue 2390)", () => {
 
   it("E, I: ৳ → % → ৳ keeps what was typed; the other half follows the price now", () => {
     let f = typed(form({ amount: "" }), "18000");
-    f = switched(f, "percent", 18_550);
-    expect(f.percent).toBe("3");
+    f = switched(f, "percent");
+    expect(shownValue(f, 18_550)).toBe("3");
     // I: the switch alone is no change.
     expect(formDirty(f, typed(form({ amount: "" }), "18000"), 18_550)).toBe(false);
-    f = switched(f, "amount", 18_550);
-    expect(f.amount).toBe("18000");
+    f = switched(f, "amount");
+    expect(shownValue(f, 18_550)).toBe("18000");
     expect(saleBody(f, 18_550, NOW)).toMatchObject({ amount: 18000 });
-    // E: 20% typed at ৳18,500; the cash price becomes ৳20,000: the price is worked out anew.
-    let p = typed(switched(form({ amount: "" }), "percent", 18_500), "20");
-    expect(typedAmount20(p, 18_500)).toBe(14_800);
-    p = switched(p, "amount", 20_000);
-    expect(p.amount).toBe("16000");
     // A saved sale switched to % and back, nothing typed: unchanged.
     const saved = formOf(sale({ sales: [own({})] }));
-    expect(formDirty(switched(saved, "percent", 5000), saved, 5000)).toBe(false);
-    expect(switched(switched(saved, "percent", 5000), "amount", 5000).amount).toBe("4500");
+    expect(shownValue(switched(saved, "percent"), 5000)).toBe("10");
+    expect(formDirty(switched(saved, "percent"), saved, 5000)).toBe(false);
+    expect(shownValue(switched(switched(saved, "percent"), "amount"), 5000)).toBe("4500");
+  });
+
+  it("1: what the field shows is what Save sends, also after the cash price changed", () => {
+    // 20% typed at ৳18,500, then ৳ shown: 14800.
+    const f = switched(typed(switched(form({ amount: "" }), "percent"), "20"), "amount");
+    expect(shownValue(f, 18_500)).toBe("14800");
+    expect(typedAmount20(f, 18_500)).toBe(14_800);
+    // A cash price of ৳20,000 is saved: the field and the save both say 16000.
+    expect(shownValue(f, 20_000)).toBe("16000");
+    expect(typedAmount20(f, 20_000)).toBe(16_000);
+  });
+
+  it("7: the price field's error follows the tab shown (95% typed, ৳ shown)", () => {
+    const f = switched(typed(switched(form({ amount: "" }), "percent"), "95"), "amount");
+    expect(shownValue(f, 5000)).toBe("");
+    expect(saleBody(f, 5000, NOW)).toEqual({ error: "percent" });
+  });
+
+  it("5: after a save, a reason typed during it stays; the one sent goes", () => {
+    const mine = sale({ sales: [own({})] });
+    const answer = sale({ sales: [own({ amount: 3000, updated_at: "2027-01-10T07:00:00.000Z" })] });
+    const sent = { ...typed(formOf(mine), "3000"), reason: "Clearance" };
+    let e = editorStep(editorOf(mine), { type: "input", form: sent }, 5000);
+    e = editorStep(e, { type: "input", form: { ...sent, reason: "Clearance, old stock" } }, 5000);
+    e = editorStep(e, { type: "saved", sale: answer, sent }, 5000);
+    expect(e.form.reason).toBe("Clearance, old stock");
   });
 
   it("fills from the open sale; a reason alone is no change (G)", () => {

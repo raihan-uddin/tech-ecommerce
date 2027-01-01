@@ -158,21 +158,23 @@ export const typed = (form: SaleForm, text: string): SaleForm =>
     ? { ...form, typed: "amount", amount: text }
     : { ...form, typed: "percent", percent: text };
 
-/** The ৳/% switch: the field switched to shows what was typed in it, or the value worked out. */
-export function switched(form: SaleForm, by: SaleForm["by"], paid: number | null): SaleForm {
-  if (by === form.by) return form;
-  const next = { ...form, by };
-  if (form.typed === by || paid === null) return next;
+/**
+ * What the field shown says: what was typed in it, or else the value worked out now from the
+ * other half and the price customers pay now, so it is always what Save sends.
+ */
+export function shownValue(form: SaleForm, paid: number | null): string {
+  if (form.by === (form.typed ?? "amount"))
+    return form.by === "amount" ? form.amount : form.percent;
+  if (paid === null) return "";
   const amount = typedAmount(form, paid);
-  if (by === "percent") {
-    return {
-      ...next,
-      percent:
-        amount !== null && amount < paid ? String(Math.round(percentFromAmount(paid, amount))) : "",
-    };
-  }
-  return { ...next, amount: amount !== null ? String(amount) : "" };
+  if (form.by === "amount") return amount !== null ? String(amount) : "";
+  return amount !== null && amount < paid
+    ? String(Math.round(percentFromAmount(paid, amount)))
+    : "";
 }
+
+/** The ৳/% switch: only what is shown changes, never the sale price. */
+export const switched = (form: SaleForm, by: SaleForm["by"]): SaleForm => ({ ...form, by });
 
 export type SaleFormError =
   "price" | "above" | "percent" | "dates" | "order" | "past" | "quantity" | "reason";
@@ -315,10 +317,11 @@ export function editorStep(e: Editor, ev: EditorEvent, paid: number | null): Edi
       return editorOf(ev.sale);
     case "saved": {
       const next = editorOf(ev.sale);
+      // The reason goes with the save it was sent with; one typed during the save stays.
+      const reason = e.form.reason.trim() === ev.sent.reason.trim() ? "" : e.form.reason;
       // Typing during the save is kept (and stays unsaved).
-      const kept =
-        formDirty(e.form, ev.sent, paid) || e.form.by !== ev.sent.by ? { ...e.form } : null;
-      return kept ? { ...next, form: { ...kept, reason: "" } } : next;
+      const kept = formDirty(e.form, ev.sent, paid) || e.form.by !== ev.sent.by;
+      return { ...next, form: kept ? { ...e.form, reason } : { ...next.form, reason } };
     }
     case "read": {
       const now = expectedOf(ev.sale);

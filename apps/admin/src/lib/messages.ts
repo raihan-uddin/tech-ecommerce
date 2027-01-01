@@ -441,7 +441,8 @@ export const SALE = {
     "Not saved: this sale price is below cost plus the minimum margin. Only the Owner can set it, with a reason.",
   needReason:
     "Not saved: this sale price is below cost plus the minimum margin. Write a reason below and save again.",
-  refused400: "The shop did not take this sale. Check the price and the dates, then save again.",
+  refused400:
+    "The shop did not take this sale. The card now shows the price customers pay: check the sale price and the dates, then save again.",
   listChanged:
     "This sale was changed in the old admin (other products or customer groups were added). Change it there.",
   busy: "Another price save of this product is still running. Try again in a moment.",
@@ -458,6 +459,7 @@ export const SALE = {
   endBody: "Customers pay the normal price from now on.",
   cancelTitle: "Cancel the sale?",
   cancelBody: "It will not start.",
+  endDropsInput: "What you changed on the card and did not save is dropped.",
   endConfirm: "End sale",
   cancelConfirm: "Cancel sale",
   back: "Keep it",
