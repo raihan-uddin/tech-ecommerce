@@ -166,6 +166,15 @@ describe("products overview tabs and search", () => {
     const found = rows.filter((r) => matchesSearch(r, "mp"));
     expect(tabCounts(found, ["all", "draft", "noindex"])).toEqual({ all: 2, draft: 1, noindex: 0 });
   });
+
+  it("several words: each must match somewhere, in any order (issue 2400)", () => {
+    const ids = (q: string) => rows.filter((r) => matchesSearch(r, q)).map((r) => r.id);
+    expect(ids("dome 2mp")).toEqual(["prod_2"]);
+    expect(ids("2MP   Dome")).toEqual(["prod_2"]);
+    // One word in the name, the other in a SKU.
+    expect(ids("bullet dh-4")).toEqual(["prod_1"]);
+    expect(ids("dome 8ch")).toEqual([]);
+  });
 });
 
 describe("products overview query: combined filters and paging", () => {

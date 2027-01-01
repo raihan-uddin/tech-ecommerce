@@ -23,6 +23,7 @@ import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { ScrollTable } from "../../components/scroll-table";
 import { slugify } from "../../lib/catalogue";
 import { useLang } from "../../lib/i18n";
+import { useReachablePage } from "../../lib/paging";
 import { usePermissions } from "../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText, sdk } from "../../lib/sdk";
 
@@ -239,6 +240,8 @@ const BrandsPage = () => {
       apiGet<{ brands: Brand[]; count: number }>("/admin/brands", { q, limit: PAGE, offset }),
     enabled: can("catalogue.view"),
   });
+  // Its last row gone (deleted, moved): back to the last page that has rows (issue 2085).
+  useReachablePage(offset, list.data?.count, PAGE, setOffset);
   const remove = useMutation({
     mutationFn: (id: string) => apiDelete(`/admin/brands/${id}`),
     onSuccess: () => {

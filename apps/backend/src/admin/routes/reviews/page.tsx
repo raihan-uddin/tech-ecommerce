@@ -16,12 +16,13 @@ import {
   usePrompt,
 } from "@medusajs/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { shortDate } from "../../lib/dates";
 import { productHref } from "../../lib/demand";
 import { useLang, type Text as Pair } from "../../lib/i18n";
+import { useReachablePage } from "../../lib/paging";
 import { usePermissions } from "../../lib/permissions";
 import { useUnansweredQuestions } from "../../lib/reviews";
 import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -331,6 +332,8 @@ function useList<T>(kind: "reviews" | "questions") {
         },
       ),
   });
+  // Its last row gone (deleted, moved): back to the last page that has rows (issue 2085).
+  useReachablePage(offset, q.data?.count, PAGE, setOffset);
   const update = useMutation({
     mutationFn: (v: { id: string; body: Record<string, unknown> }) =>
       apiPost(`/admin/${kind}/${v.id}`, v.body),
@@ -493,7 +496,7 @@ function ReviewList() {
               }
             />
           ))}
-          <Empty show={list.q.isSuccess && !list.rows.length} />
+          <Empty show={list.q.isSuccess && !list.q.data?.count} />
         </div>
       )}
       <Pager count={list.q.data?.count ?? 0} offset={list.offset} setOffset={list.setOffset} />
@@ -634,7 +637,7 @@ function QuestionList() {
               block={list.block && (() => list.block!(r.id))}
             />
           ))}
-          <Empty show={list.q.isSuccess && !list.rows.length} />
+          <Empty show={list.q.isSuccess && !list.q.data?.count} />
         </div>
       )}
       <Pager count={list.q.data?.count ?? 0} offset={list.offset} setOffset={list.setOffset} />
@@ -677,11 +680,7 @@ function BlockedList() {
   const blocks = q.data?.blocks ?? [];
   const count = q.data?.count ?? 0;
   // The last row of a later page was unblocked: go back to a page that has rows.
-  useEffect(() => {
-    if (q.isSuccess && offset > 0 && offset >= count) {
-      setOffset(Math.max(0, (Math.ceil(count / PAGE) - 1) * PAGE));
-    }
-  }, [q.isSuccess, offset, count]);
+  useReachablePage(offset, q.data?.count, PAGE, setOffset);
   if (q.isError) return <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>;
   return (
     <div className="divide-y" data-testid="blocked-customers">
@@ -710,7 +709,7 @@ function BlockedList() {
           </Button>
         </div>
       ))}
-      <Empty show={q.isSuccess && !blocks.length} />
+      <Empty show={q.isSuccess && !count} />
       <Pager count={count} offset={offset} setOffset={setOffset} />
     </div>
   );

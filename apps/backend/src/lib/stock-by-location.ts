@@ -140,6 +140,8 @@ export type StockQuery = {
   q: string;
   /** Only this product's rows (issue 2335). */
   product_id?: string;
+  /** Only these products' rows (Catalogue → Prices, issue 2319). */
+  product_ids?: string[];
   low: boolean;
   limit: number;
   offset: number;
@@ -159,9 +161,11 @@ export function queryStock<T extends StockRow & { reorder_reached?: unknown[] }>
   rows: T[],
   query: StockQuery,
 ) {
+  const only = query.product_ids && new Set(query.product_ids);
   const matching = rows.filter(
     (r) =>
       (!query.product_id || r.product_id === query.product_id) &&
+      (!only || only.has(r.product_id)) &&
       matches(r, query.q) &&
       (!query.low || r.status !== "in" || !!r.reorder_reached?.length),
   );

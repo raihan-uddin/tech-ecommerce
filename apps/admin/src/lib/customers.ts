@@ -4,6 +4,8 @@
  * GET /admin/customers/:id/summary works out the figures, and every route answers for the role.
  */
 
+import { ApiError } from "./api-state.ts";
+
 export const PAGE_SIZE = 50;
 /**
  * A role without `customers.export` reads the first ROW_CAP rows of the list only (server:
@@ -272,4 +274,66 @@ export function actionLabel(action: string): string {
   // POST /admin/customers/:id/addresses/:address: the generic action ends in the address id.
   if (/^customers\.cuaddr_/i.test(action)) return "Address changed";
   return action;
+}
+
+// --- Forgot the password, no email (issue 2000) ---
+
+/** Owner only on the API (route-table.ts), rate-limited and audited there. */
+export const emailRecoveryPath = (id: string) => `/admin/customers/${id}/email-recovery` as const;
+
+export type RecoveryProof = "recent_order" | "id_with_name";
+export type RecoveryForm = {
+  email: string;
+  called: boolean;
+  proof: RecoveryProof | "";
+  locale: "en" | "bn";
+};
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** A plain check of the form while typing; the API checks the address itself. */
+export const looksLikeEmail = (value: string) => EMAIL.test(value.trim());
+
+/** The body `POST …/email-recovery` takes, or null while a check or the address is missing. */
+export function recoveryBody(form: RecoveryForm) {
+  if (!form.called || !form.proof || !looksLikeEmail(form.email)) return null;
+  return {
+    new_email: form.email.trim(),
+    called_number: true as const,
+    proof: form.proof,
+    locale: form.locale,
+  };
+}
+
+/**
+ * The card is for the Owner, on an account without an email. After a link was sent on this visit
+ * it stays, also once the email is there, with what to tell the customer.
+ */
+export const showsRecovery = (c: Customer, owner: boolean, sentHere: boolean) =>
+  owner && c.has_account && (!c.email || sentHere);
+
+export type RecoveryError =
+  | "has_email"
+  | "no_password"
+  | "email_in_use"
+  | "not_found"
+  | "too_many"
+  | "forbidden"
+  | "invalid"
+  | "unavailable";
+
+/** Which text a refused send shows. The API's own message is never shown (api-state.ts). */
+export function recoveryError(err: unknown): RecoveryError {
+  if (!(err instanceof ApiError)) return "unavailable";
+  if (err.status === 409) {
+    if (err.code === "has_email" || err.code === "no_password" || err.code === "email_in_use") {
+      return err.code;
+    }
+    return "unavailable";
+  }
+  if (err.status === 404) return "not_found";
+  if (err.status === 429) return "too_many";
+  if (err.status === 403) return "forbidden";
+  if (err.status === 400) return "invalid";
+  return "unavailable";
 }

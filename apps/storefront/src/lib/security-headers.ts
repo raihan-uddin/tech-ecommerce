@@ -67,9 +67,10 @@ export function securityHeaders(
     // For browsers without frame-ancestors.
     { key: "X-Frame-Options", value: "DENY" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+    // No browsing-topics: current Chrome no longer knows it and logs a console error (issue 2400).
     {
       key: "Permissions-Policy",
-      value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()",
+      value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
     },
   ];
 }

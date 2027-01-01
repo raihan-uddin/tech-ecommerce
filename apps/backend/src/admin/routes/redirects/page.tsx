@@ -17,6 +17,7 @@ import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { ScrollTable } from "../../components/scroll-table";
 import { shortDay } from "../../lib/dates";
 import { useLang } from "../../lib/i18n";
+import { useReachablePage } from "../../lib/paging";
 import { usePermissions } from "../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
 
@@ -170,6 +171,8 @@ const RedirectsPage = () => {
       }),
     enabled: can("content.view"),
   });
+  // Its last row gone (deleted, moved): back to the last page that has rows (issue 2085).
+  useReachablePage(offset, list.data?.count, PAGE, setOffset);
   const refresh = () => qc.invalidateQueries({ queryKey: ["redirects"] });
   const add = useMutation({
     mutationFn: () =>
@@ -349,7 +352,7 @@ const RedirectsPage = () => {
                 </Table.Cell>
               </Table.Row>
             ))}
-            {list.data && !list.data.redirects.length && (
+            {list.data && !list.data.count && (
               <Table.Row>
                 <Table.Cell>
                   <Text size="small" className="text-ui-fg-subtle">
