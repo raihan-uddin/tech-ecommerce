@@ -2,7 +2,11 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { isGeneratedName, usageKey, usageKeySql } from "./media-places";
-import { FILE_BUSY_MESSAGE, PHOTO_DELETED_MESSAGE, PHOTOS_BUSY_MESSAGE } from "./price-margin-text";
+import {
+  PHOTO_FILE_BUSY_MESSAGE,
+  PHOTO_DELETED_MESSAGE,
+  PHOTOS_BUSY_MESSAGE,
+} from "./price-margin-text";
 import { withLocks } from "./stock-lock";
 import { untilAnswered } from "./stock-lock-middleware";
 
@@ -21,67 +25,118 @@ class PhotoError extends Error {
  * Medusa's locking module (Redis), not a Postgres lock: that one keeps a database connection while
  * `job` needs others of the same pool. Redis away: no lock, and the change is refused.
  *
- * `urls`: the photos that are written. Their files are locked too (issue 2489), so the library does
- * not delete one in between (`withFileLock`).
- *
- * Always the last locks, the files before the products: a save of photos and prices has the variants' price lock first
- * (`productMarginGuard`), and nothing in here takes another one. So two saves never wait for each
- * other.
+ * Always the last lock, after those of the files (`withNewPhotos`): a save of photos and prices has
+ * the variants' price lock first (`productMarginGuard`), and nothing in here takes another one. So
+ * two saves never wait for each other.
  */
 export const withPhotoLock = <T>(
   container: MedusaContainer,
   productIds: string[],
   job: () => Promise<T>,
-  urls: string[] = [],
 ): Promise<T> =>
   withLocks(
     container,
-    // `withLocks` takes them sorted: "media-file" is before "product-photos".
-    [...urls.map(fileKey), ...productIds.map((id) => `product-photos:${id}`)],
+    productIds.map((id) => `product-photos:${id}`),
     job,
     () => new PhotoError(PHOTOS_BUSY_MESSAGE),
   );
 
-const fileKey = (url: string) => `media-file:${usageKey(url)}`;
-
-/** Runs `job`, which deletes this file, while no product is saved with it. Takes no other lock. */
+/** Runs `job` while none of these library files (`usageKey`) is deleted or newly used. */
 export const withFileLock = <T>(
   container: MedusaContainer,
-  url: string,
+  keys: string[],
   job: () => Promise<T>,
-): Promise<T> => withLocks(container, [fileKey(url)], job, () => new PhotoError(FILE_BUSY_MESSAGE));
+  message = PHOTO_FILE_BUSY_MESSAGE,
+): Promise<T> =>
+  withLocks(
+    container,
+    keys.map((key) => `media-file:${key}`),
+    job,
+    () => new PhotoError(message),
+  );
 
 /**
- * Whether one of these photos was deleted from the library. Every upload to it has a generated name
- * and a row, so a name without a row is a deleted file. Not for a photo that one of these products
- * has already: its page must stay possible to save. Call it under the lock.
+ * The library uploads among `urls`, by `usageKey`, that the product does not have yet. Only these
+ * can be deleted from under a save: a photo in use is not deleted, and of a photo from another
+ * address the library deletes only its own row, never the file.
  */
-export async function hasDeletedPhoto(
+export function newUploads(urls: string[], has: string[] = []): Map<string, string> {
+  const had = new Set(has.map(usageKey));
+  return new Map(
+    urls
+      .map((url) => [usageKey(url), url] as const)
+      .filter(([key]) => isGeneratedName(key) && !had.has(key)),
+  );
+}
+
+type Rows = { url: string; id?: string }[];
+const query = async (container: MedusaContainer, sql: string, bindings: readonly unknown[]) =>
+  (
+    await (
+      container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+        raw: (sql: string, bindings: readonly unknown[]) => Promise<{ rows: Rows }>;
+      }
+    ).raw(sql, bindings)
+  ).rows;
+
+/**
+ * Which of these uploads were deleted from the library. Each has a row there, so a name without a
+ * row is a deleted file. Call it under the file lock.
+ */
+export async function deletedFiles(
   container: MedusaContainer,
-  productIds: string[],
-  urls: string[],
-): Promise<boolean> {
-  const uploads = [...new Set(urls)].filter((url) => isGeneratedName(usageKey(url)));
-  if (!uploads.length) return false;
-  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
-    raw: (sql: string, bindings: readonly unknown[]) => Promise<{ rows: { url: string }[] }>;
-  };
-  const { rows } = await pg.raw(
-    `select url from media_item where url = any(?) and deleted_at is null
-     union select url from image where product_id = any(?) and deleted_at is null
-     union select thumbnail from product where id = any(?) and thumbnail is not null`,
-    [uploads, productIds, productIds],
-  );
-  const known = new Set(rows.map((r) => usageKey(r.url)));
-  const left = [...new Set(uploads.map(usageKey))].filter((key) => !known.has(key));
-  if (!left.length) return false;
+  uploads: Map<string, string>,
+): Promise<Set<string>> {
+  const gone = new Set(uploads.keys());
+  if (!gone.size) return gone;
+  const exact = `select url from media_item where deleted_at is null and url = any(?)`;
+  for (const { url } of await query(container, exact, [[...uploads.values()]])) {
+    gone.delete(usageKey(url));
+  }
+  if (!gone.size) return gone;
   // Written in another way than the library has it.
-  const { rows: same } = await pg.raw(
-    `select distinct ${usageKeySql("url")} as url from media_item
-      where deleted_at is null and ${usageKeySql("url")} = any(?)`,
-    [left],
+  const key = usageKeySql("url");
+  const same = `select ${key} as url from media_item where deleted_at is null and ${key} = any(?)`;
+  for (const { url } of await query(container, same, [[...gone]])) gone.delete(url);
+  return gone;
+}
+
+/**
+ * Runs `job`, which gives these products these photos (without `id`: a new product), under the lock
+ * of each new library file, then the photo lock of each product (issue 2489). Refused when one of
+ * the files was deleted. A product that has a deleted photo already can still be saved.
+ */
+export async function withNewPhotos<T>(
+  container: MedusaContainer,
+  products: { id?: string; urls: string[] }[],
+  job: () => Promise<T>,
+): Promise<T> {
+  const ids = products.flatMap((p) => p.id ?? []);
+  const uploads = products.some((p) => newUploads(p.urls).size);
+  const files = async () => {
+    const has = new Map<string, string[]>();
+    if (uploads && ids.length) {
+      const photos = `select product_id as id, url from image
+          where product_id = any(?) and deleted_at is null
+        union all select id, thumbnail from product where id = any(?) and thumbnail is not null`;
+      for (const { id, url } of await query(container, photos, [ids, ids])) {
+        has.set(id!, [...(has.get(id!) ?? []), url]);
+      }
+    }
+    return new Map(products.flatMap((p) => [...newUploads(p.urls, has.get(p.id ?? ""))]));
+  };
+  const before = await files();
+  return withFileLock(container, [...before.keys()], () =>
+    withPhotoLock(container, ids, async () => {
+      const now = uploads ? await files() : before;
+      // Somebody took one off the product just now: its file is not locked.
+      if ([...now.keys()].some((key) => !before.has(key))) {
+        throw new PhotoError(PHOTOS_BUSY_MESSAGE);
+      }
+      if ((await deletedFiles(container, now)).size) throw new PhotoError(PHOTO_DELETED_MESSAGE);
+      return job();
+    }),
   );
-  return same.length < left.length;
 }
 
 /**
@@ -151,17 +206,19 @@ export const photoUrls = ({ images, thumbnail }: SentProduct): string[] =>
     .filter((url) => typeof url === "string")
     .filter(Boolean);
 
-/** What one of Medusa's three product routes saves: the products whose photos it replaces, and the photos. */
-function savedPhotosOf(req: MedusaRequest): { ids: string[]; urls: string[] } {
+/** The products that one of Medusa's three product routes saves with photos, and the photos. */
+function savedPhotosOf(req: MedusaRequest): { id?: string; urls: string[] }[] {
   const body = (req.validatedBody ?? req.body ?? {}) as SentProduct & Record<string, unknown>;
   const list = (value: unknown): SentProduct[] =>
     (Array.isArray(value) ? value : []).filter((p) => p && typeof p === "object");
-  const updates = req.params.id ? [{ ...body, id: req.params.id }] : list(body.update);
-  const changed = updates.filter(sendsPhotos);
-  return {
-    ids: changed.map((p) => String(p.id)),
-    urls: [...changed, ...(req.params.id ? [] : [body, ...list(body.create)])].flatMap(photoUrls),
-  };
+  const { id } = req.params;
+  const updates = id ? [{ ...body, id }] : list(body.update);
+  return [
+    ...updates.filter(sendsPhotos).map((p) => ({ id: String(p.id), urls: photoUrls(p) })),
+    ...(id ? [] : [body, ...list(body.create)])
+      .map((p) => ({ urls: photoUrls(p) }))
+      .filter((p) => p.urls.length),
+  ];
 }
 
 /**
@@ -174,24 +231,19 @@ export async function holdPhotoLock(
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  const { ids, urls } = savedPhotosOf(req);
-  if (!ids.length && !urls.length) return next();
+  const products = savedPhotosOf(req);
+  if (!products.length) return next();
+  const ids = products.flatMap((p) => p.id ?? []);
   let entered = false;
   const { additional_data } = (req.validatedBody ?? {}) as {
     additional_data?: { expected_updated_at?: unknown } | null;
   };
-  await withPhotoLock(
-    req.scope,
-    ids,
-    async () => {
-      if (await hasDeletedPhoto(req.scope, ids, urls)) throw new PhotoError(PHOTO_DELETED_MESSAGE);
-      const moved = additional_data?.expected_updated_at ? [] : await photosChange(req.scope, ids);
-      entered = true;
-      await untilAnswered(res, next);
-      if (res.statusCode >= 400) await putBack(req.scope, moved);
-    },
-    urls,
-  ).catch((err: unknown) => {
+  await withNewPhotos(req.scope, products, async () => {
+    const moved = additional_data?.expected_updated_at ? [] : await photosChange(req.scope, ids);
+    entered = true;
+    await untilAnswered(res, next);
+    if (res.statusCode >= 400) await putBack(req.scope, moved);
+  }).catch((err: unknown) => {
     if (!entered) next(err);
   });
 }

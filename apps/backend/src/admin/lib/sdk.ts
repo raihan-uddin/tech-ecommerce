@@ -4,6 +4,7 @@ import {
   PRICE_TWICE,
   FILE_BUSY_MESSAGE,
   PHOTO_DELETED_MESSAGE,
+  PHOTO_FILE_BUSY_MESSAGE,
   PHOTOS_BUSY_MESSAGE,
   PRODUCT_CHANGED_MESSAGE,
   PROMOTION_BUSY_MESSAGE,
@@ -351,6 +352,8 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/product-photo-lock.ts, media.ts (issue 2489)
   [PHOTO_DELETED_MESSAGE]:
     "কিছু সেভ হয়নি: এই ছবিগুলোর একটি মিডিয়া লাইব্রেরি থেকে মুছে ফেলা হয়েছে। পেজটি আবার লোড করুন, তারপর অন্য একটি ছবি বেছে নিন।",
+  [PHOTO_FILE_BUSY_MESSAGE]:
+    "কিছু সেভ হয়নি: এই ছবিগুলোর একটি এই মুহূর্তে কোনো ইমপোর্টে ব্যবহার হচ্ছে বা মুছে ফেলা হচ্ছে। পেজটি খোলা রাখুন, কয়েক মিনিট পরে আবার চেষ্টা করুন।",
   [FILE_BUSY_MESSAGE]:
     "কিছু মোছা হয়নি: যে পণ্যে এই ফাইলটি আছে, সেটি এই মুহূর্তে সেভ হচ্ছে। একটু পরে আবার চেষ্টা করুন।",
   [PRODUCT_CHANGED_MESSAGE]:
@@ -427,6 +430,7 @@ export const isMarginRefusal = (err: unknown) =>
     PRICE_TWICE,
     PROMOTION_BUSY_MESSAGE,
     PHOTOS_BUSY_MESSAGE,
+    PHOTO_FILE_BUSY_MESSAGE,
     PHOTO_DELETED_MESSAGE,
   ].includes(errorMessage(err));
 

@@ -1,7 +1,7 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { readProductMedia } from "../../src/lib/media-places";
+import { readProductMedia, usageKey } from "../../src/lib/media-places";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { BRAND_MODULE } from "../../src/modules/brand";
 import type BrandModuleService from "../../src/modules/brand/service";
@@ -15,6 +15,7 @@ import { priceLockKey } from "../../src/lib/variant-price-lock";
 import {
   FILE_BUSY_MESSAGE,
   PHOTO_DELETED_MESSAGE,
+  PHOTO_FILE_BUSY_MESSAGE,
   PHOTOS_BUSY_MESSAGE,
 } from "../../src/lib/price-margin-text";
 import { afterPhotoRead } from "../helpers/after-photo-read";
@@ -797,11 +798,7 @@ medusaIntegrationTestRunner({
               { headers: (await staffUser(getContainer(), "owner")).headers, ...ok },
             );
           const ways: [string, () => Promise<Answer>, string][] = [
-            [
-              "an add from the library",
-              () => attach(b.id),
-              "A selected file is not in the library.",
-            ],
+            ["an add from the library", () => attach(b.id), PHOTO_DELETED_MESSAGE],
             ["a save", () => savePhotos({}), PHOTO_DELETED_MESSAGE],
             ["a batch", batch, PHOTO_DELETED_MESSAGE],
             ["a new product", create, PHOTO_DELETED_MESSAGE],
@@ -843,6 +840,28 @@ medusaIntegrationTestRunner({
             // Done: it is in use.
             expect((await remove(b.id)).data.used_in).toHaveLength(1);
             expect(await inLibrary()).toBe(true);
+          });
+
+          it("a file that somebody else uses: new photos are refused with that reason, the others saved", async () => {
+            const key = `media-file:${usageKey(b.url)}`;
+            await getContainer()
+              .resolve(Modules.LOCKING)
+              .execute(key, async () => {
+                for (const add of [() => attach(b.id), () => savePhotos({}), batch, create]) {
+                  const busy = await add();
+                  expect([busy.status, busy.data.message]).toEqual([409, PHOTO_FILE_BUSY_MESSAGE]);
+                }
+                expect((await productImages(id)).urls).toEqual([A]);
+                // The same file on a product that has it already: nobody can delete it.
+                await getContainer()
+                  .resolve(Modules.PRODUCT)
+                  .updateProducts(id, { images: [{ url: A }, { url: b.url }] });
+                expect((await savePhotos({})).status).toBe(200);
+                expect((await batch()).status).toBe(200);
+                // A batch: the product that does not have it is still refused.
+                expect((await create()).status).toBe(409);
+              });
+            expect((await create()).status).toBe(200);
           });
 
           it("a product that has a deleted photo already can still be saved", async () => {

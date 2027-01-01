@@ -1,6 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
-import { usageKey } from "./media-places";
 import {
   photosInShop,
   type FileProduct,
@@ -8,10 +7,12 @@ import {
   type ProductPhotos,
 } from "./product-import-check";
 import {
-  hasDeletedPhoto,
+  deletedFiles,
+  newUploads,
   photosChange,
   photoUrls,
   putBack,
+  withFileLock,
   withPhotoLock,
 } from "./product-photo-lock";
 
@@ -36,31 +37,51 @@ const leavePhotos = (product: FileProduct) => {
  * - Any other is saved under its photo lock. Somebody else changed its photos after the upload, is
  *   saving them now, or deleted one of the file's photos: its photos are left out too, and it is
  *   in the answer. The rest of the product is imported.
+ * - A new product with a photo that was deleted after the upload, or is being deleted: the same.
  */
 export async function withImportPhotos(
   container: MedusaContainer,
   file: FileProducts,
   write: () => Promise<void>,
 ): Promise<string[]> {
+  const before = (p: FileProduct) => file.photos?.[p.id!];
+  /** The library files that `p` gets and did not have (`newUploads`). */
+  const filesOf = (p: FileProduct, had = before(p)) =>
+    newUploads(photoUrls(p), had && [...had.images, had.thumbnail ?? ""]);
+
   const changed: FileProduct[] = [];
   for (const p of file.update) {
     if (p.images === undefined && p.thumbnail === undefined) continue;
-    const before = file.photos?.[p.id!];
-    if (before && samePhotos(p, before)) leavePhotos(p);
+    const had = before(p);
+    if (had && samePhotos(p, had)) leavePhotos(p);
     else changed.push(p);
   }
   changed.sort((a, b) => (a.id! < b.id! ? -1 : 1));
-  // Each file once: products of one import often share a photo, and would wait for each other.
-  const files = new Map(changed.flatMap(photoUrls).map((url) => [usageKey(url), url]));
-  const keys = [...files.keys()].sort();
-  const busy = new Set<string>();
+  // Each file once: products of one import often share a photo.
+  const files = new Map([...file.create, ...changed].flatMap((p) => [...filesOf(p)]));
+  const busyFiles = new Set<string>();
+  const busyProducts = new Set<string>();
   const left: string[] = [];
-  const ids: string[] = [];
   const leave = (p: FileProduct) => {
     leavePhotos(p);
     left.push(p.title || p.handle || p.id!);
   };
+
   const save = async () => {
+    for (const key of busyFiles) files.delete(key);
+    const gone = await deletedFiles(container, files);
+    const usable = (keys: Map<string, string>) =>
+      [...keys.keys()].every((key) => !busyFiles.has(key) && !gone.has(key));
+    for (const p of file.create) if (!usable(filesOf(p))) leave(p);
+    const shop = await photosInShop(container, changed);
+    const ids: string[] = [];
+    for (const p of changed) {
+      const now = shop.get(p.id!);
+      const had = before(p);
+      const others = !!had && JSON.stringify(now) !== JSON.stringify(had);
+      if (others || busyProducts.has(p.id!) || !usable(filesOf(p, now))) leave(p);
+      else ids.push(p.id!);
+    }
     const moved = await photosChange(container, ids);
     try {
       await write();
@@ -69,60 +90,35 @@ export async function withImportPhotos(
       throw err;
     }
   };
-  /** Runs `next` under these locks, or without them, after `skip`, when they stay taken. */
-  const under = async (
-    productIds: string[],
-    urls: string[],
-    next: () => Promise<void>,
-    skip: () => Promise<void>,
-  ) => {
+
+  // All locks are held until everything is written: the files first, then the products, as every
+  // save takes them, each in one order. Each wait has a limit, so one that is busy stops nothing.
+  const locks = [
+    ...[...files.keys()].sort().map((key) => ({
+      under: (job: () => Promise<void>) => withFileLock(container, [key], job),
+      busy: () => busyFiles.add(key),
+    })),
+    ...changed.map(({ id }) => ({
+      under: (job: () => Promise<void>) => withPhotoLock(container, [id!], job),
+      busy: () => busyProducts.add(id!),
+    })),
+  ];
+  const from = async (n: number): Promise<void> => {
+    const lock = locks[n];
+    if (!lock) return save();
     let locked = false;
     try {
-      await withPhotoLock(
-        container,
-        productIds,
-        () => {
-          locked = true;
-          return next();
-        },
-        urls,
-      );
+      await lock.under(() => {
+        locked = true;
+        return from(n + 1);
+      });
     } catch (err) {
       if (locked) throw err;
-      await skip();
+      lock.busy();
+      await from(n + 1);
     }
   };
-  // All locks are held until everything is written: the files first, then the products, as every
-  // save takes them, each in one order. Each wait has a limit, so one busy product stops nothing.
-  const fromProduct = async (n: number): Promise<void> => {
-    const p = changed[n];
-    if (!p) return save();
-    const urls = photoUrls(p);
-    const skip = () => {
-      leave(p);
-      return fromProduct(n + 1);
-    };
-    if (urls.some((url) => busy.has(usageKey(url)))) return skip();
-    const next = async () => {
-      const before = file.photos?.[p.id!];
-      const now = (await photosInShop(container, [p])).get(p.id!);
-      const others = !!before && JSON.stringify(now) !== JSON.stringify(before);
-      if (others || (await hasDeletedPhoto(container, [p.id!], urls))) leave(p);
-      else ids.push(p.id!);
-      return fromProduct(n + 1);
-    };
-    return under([p.id!], [], next, skip);
-  };
-  const fromFile = async (n: number): Promise<void> => {
-    const key = keys[n];
-    if (key === undefined) return fromProduct(0);
-    const next = () => fromFile(n + 1);
-    return under([], [files.get(key)!], next, () => {
-      busy.add(key);
-      return next();
-    });
-  };
-  await fromFile(0);
+  await from(0);
   return left;
 }
 
@@ -139,8 +135,10 @@ export async function notifyPhotosLeft(container: MedusaContainer, products: str
     data: {
       title: "Product import: photos not changed / প্রোডাক্ট ইমপোর্ট: ছবি বদলানো হয়নি",
       description: [
-        `The photos of ${n} product(s) were not changed. Somebody changed or was saving these photos after the file was uploaded, or a photo in the file is no longer in the Media library. Everything else in the file was imported. Check the photos of these products, and correct them on the product's page if needed: ${names}${more > 0 ? ` and ${more} more` : ""}`,
-        `${n}টি পণ্যের ছবি বদলানো হয়নি। ফাইলটি আপলোড করার পরে কেউ এই ছবিগুলো বদলেছেন বা সেভ করছিলেন, অথবা ফাইলের কোনো ছবি মিডিয়া লাইব্রেরিতে আর নেই। ফাইলের বাকি সব ইমপোর্ট হয়েছে। এই পণ্যগুলোর ছবি দেখে নিন, দরকার হলে পণ্যের পেজে ঠিক করুন: ${names}${more > 0 ? ` এবং আরও ${more}টি` : ""}`,
+        `The photos of ${n} product(s) were not changed. Somebody changed or was saving these photos after the file was uploaded, or a photo in the file is no longer in the Media library. Everything else in the file was imported. Check the photos of these products, and correct them on the product's page if needed.`,
+        `${n}টি পণ্যের ছবি বদলানো হয়নি। ফাইলটি আপলোড করার পরে কেউ এই ছবিগুলো বদলেছেন বা সেভ করছিলেন, অথবা ফাইলের কোনো ছবি মিডিয়া লাইব্রেরিতে আর নেই। ফাইলের বাকি সব ইমপোর্ট হয়েছে। এই পণ্যগুলোর ছবি দেখে নিন, দরকার হলে পণ্যের পেজে ঠিক করুন।`,
+        // Once, for both.
+        `${names}${more > 0 ? ` and ${more} more / এবং আরও ${more}টি` : ""}`,
       ].join("\n"),
     },
   });

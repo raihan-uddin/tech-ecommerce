@@ -259,7 +259,7 @@ The shop refuses a file that:
 - **Only a short message with a row number appears:** nothing was saved. Correct that row and choose the file again.
 - **"Failed to import products from file":** Some changes may have been saved. Check the products, or import the corrected file again. Ask support for the reason: it is in the server log.
 - **The import worked, but a product is not on the shop:** open the product. Does the box **Sales Channels** say "Not available in any sales channels"? The channel in the file was wrong. Press **Edit** there, tick the channel of the website (**Web**) and press **Save**. Also check that the product is **Published** and has a price.
-- **"Product import: photos not changed" under the bell:** the import worked, but the photos of the products in that message stayed as they were. Somebody changed or was saving these photos after you chose the file, or a photo in the file is no longer in the Media library. Open each product and check its photos. Correct them with **Edit images**. Do not import the same file again for this: it can remove the photos that a colleague added.
+- **"Product import: photos not changed" under the bell:** the import worked, but the photos of the products in that message stayed as they were. Somebody changed or was saving these photos after you chose the file, or a photo in the file is no longer in the Media library. A new product in that message was made without photos. Open each product and check its photos. Correct them with **Edit images**. Do not import the same file again for this: it can remove the photos that a colleague added.
 
 ### Only specifications
 

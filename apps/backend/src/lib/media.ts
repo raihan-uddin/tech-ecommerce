@@ -21,7 +21,8 @@ import {
   usageKeySql,
   type UsageRef,
 } from "./media-places";
-import { photosChange, withFileLock, withPhotoLock } from "./product-photo-lock";
+import { FILE_BUSY_MESSAGE } from "./price-margin-text";
+import { photosChange, withFileLock, withNewPhotos } from "./product-photo-lock";
 import { MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES, MAX_UPLOAD_REQUEST_BYTES } from "./upload-limits";
 import { sniffImage, type ImageType } from "./upload-types";
 
@@ -473,7 +474,12 @@ export async function deleteLibraryItem(
     .listMediaItems({ id }, { select: ["id", "url"], take: 1 });
   if (!file) throw new MediaValidationError("This file is not in the library.", 404);
   // Nobody adds it to a product between the look and the delete (issue 2489).
-  return withFileLock(container, file.url, () => deleteUnused(container, id));
+  return withFileLock(
+    container,
+    [usageKey(file.url)],
+    () => deleteUnused(container, id),
+    FILE_BUSY_MESSAGE,
+  );
 }
 
 async function deleteUnused(container: MedusaContainer, id: string): Promise<MediaRecord> {
@@ -525,11 +531,8 @@ export const attachMediaToProduct = async (
   const files = await container
     .resolve<MediaModuleService>(MEDIA_MODULE)
     .listMediaItems({ id: mediaIds }, { select: ["id", "url"] });
-  return withPhotoLock(
-    container,
-    [productId],
-    () => addPhotos(container, productId, mediaIds),
-    files.map((f) => f.url),
+  return withNewPhotos(container, [{ id: productId, urls: files.map((f) => f.url) }], () =>
+    addPhotos(container, productId, mediaIds),
   );
 };
 
