@@ -20,12 +20,14 @@ const nextConfig: NextConfig = {
     TN_ADMIN_CSS: install.css,
     TN_ADMIN_STORE_HOST: install.host,
     TN_ADMIN_MARK: install.mark,
+    // The photo hosts in the per-request Content-Security-Policy (src/proxy.ts).
+    TN_ADMIN_MEDIA_DOMAINS: install.domains.join(","),
   },
   async headers() {
     return [
       {
         source: "/:path*",
-        headers: securityHeaders(process.env.NODE_ENV !== "production", install.domains),
+        headers: securityHeaders(),
       },
     ];
   },

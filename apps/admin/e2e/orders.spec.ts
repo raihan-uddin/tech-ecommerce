@@ -127,13 +127,7 @@ test("1440: stages with counts, rows, filters and the order drawer", async ({ pa
   await expect(d).toContainText("Not packed yet.");
   await expect(d).toContainText("Order note");
   // Each step opens the old admin's order page, and says so.
-  for (const name of [
-    "Record a COD call",
-    "Pack",
-    "Book the courier",
-    "Print the invoice",
-    "Returns and refunds",
-  ]) {
+  for (const name of ["Pack", "Book the courier", "Print the invoice", "Returns and refunds"]) {
     const link = d.getByRole("link", {
       name: `${name} (opens the old admin) (opens in a new tab)`,
     });
@@ -197,7 +191,9 @@ test("opened from a link: stage and payment from the queue, no COD step on a non
   await expect(d.getByText("Packed", { exact: true })).toBeVisible();
   await expect(d).toContainText("Other: Another way of paying");
   await expect(d.getByRole("link", { name: /^Pack \(opens/ })).toBeVisible();
-  await expect(d.getByRole("link", { name: /^Record a COD call/ })).toHaveCount(0);
+  await expect(d.getByRole("heading", { name: "COD confirmation call" })).toHaveCount(0);
+  // A staff note can be added to any order.
+  await expect(d.getByRole("textbox", { name: "Add a note" })).toBeVisible();
   expect(await apiLog()).toContain("GET /admin/order-queue");
   // Amounts as the invoice: products before the coupon, the coupon once, the total.
   const amounts = d.getByRole("definition");
@@ -278,10 +274,83 @@ test("Warehouse: 31 days, its own steps only, no history", async ({ page }) => {
   await expect(d.getByRole("heading", { name: `Order ${no(1100)}` })).toBeVisible();
   await expect(d.getByRole("link", { name: /^Pack \(opens/ })).toBeVisible();
   await expect(d.getByRole("link", { name: /^Print the invoice/ })).toBeVisible();
-  await expect(d.getByRole("link", { name: /^Record a COD call/ })).toHaveCount(0);
+  // No orders.edit: no call and no note can be written, the notes are still read.
+  await expect(d.getByRole("heading", { name: "COD confirmation call" })).toHaveCount(0);
+  await expect(d.getByRole("textbox", { name: "Add a note" })).toHaveCount(0);
+  await expect(d).toContainText("Notes and calls");
   await expect(d.getByRole("link", { name: /^Returns and refunds/ })).toHaveCount(0);
   await expect(d.getByRole("heading", { name: "History" })).toHaveCount(0);
   expect(await apiLog()).not.toContain("GET /admin/audit");
+});
+
+test("records a COD call and a staff note; the list follows (issue 2405)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await as(page, MANAGER);
+  await page.goto(`/orders?tab=new&order=${FIRST}`);
+  const d = drawer(page);
+  await expect(d.getByRole("heading", { name: "COD confirmation call" })).toBeVisible();
+  // Save shows only once something was chosen or typed.
+  await expect(d.getByRole("button", { name: "Save call" })).toHaveCount(0);
+  await d.getByRole("textbox", { name: "Call note (optional)" }).fill("  Wants it after 6 pm  ");
+  await expect(d.getByRole("button", { name: "Save call" })).toBeDisabled();
+  await d.getByRole("combobox", { name: "Call result" }).selectOption({ label: "Confirmed" });
+  await d.getByRole("button", { name: "Save call" }).click();
+  await expect(d.getByRole("status").filter({ hasText: "Call saved." })).toBeVisible();
+  expect(
+    await (await fetch(`${fake}/fake/body?path=/admin/orders/${FIRST}/cod-call`)).json(),
+  ).toEqual({ outcome: "confirmed", note: "Wants it after 6 pm" });
+  // The form is empty again; the call is in the list of notes, and in the queue's column.
+  await expect(d.getByRole("combobox", { name: "Call result" })).toHaveValue("");
+  await expect(d).toContainText("COD call: Confirmed");
+  await expect(d).toContainText("Wants it after 6 pm");
+  await expect(
+    page
+      .locator("table tbody tr")
+      .filter({ hasText: no(1100) })
+      .getByText("Confirmed"),
+  ).toBeVisible();
+
+  const note = d.getByRole("textbox", { name: "Add a note" });
+  await expect(d.getByRole("button", { name: "Add note" })).toHaveCount(0);
+  await note.fill("x".repeat(1001));
+  await expect(d.getByText("Too long: at most 1,000 characters.")).toBeVisible();
+  await expect(d.getByRole("button", { name: "Add note" })).toBeDisabled();
+  await note.fill("Packed with a spare adapter.");
+  await d.getByRole("button", { name: "Add note" }).click();
+  await expect(d.getByRole("status").filter({ hasText: "Note added." })).toBeVisible();
+  await expect(note).toHaveValue("");
+  await expect(d).toContainText("Packed with a spare adapter.");
+  await shot(page, "orders-drawer-notes-1440", false);
+  const posts = (await apiLog()).filter((l) => l.startsWith("POST /admin/"));
+  expect(posts).toEqual([
+    `POST /admin/orders/${FIRST}/cod-call`,
+    `POST /admin/orders/${FIRST}/notes`,
+  ]);
+});
+
+test("a refused note keeps the text and says why", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await as(page, MANAGER);
+  await fetch(`${fake}/fake/answer`, {
+    method: "POST",
+    body: JSON.stringify({
+      method: "POST",
+      path: `/admin/orders/${FIRST}/notes`,
+      status: 403,
+      body: { message: "Not allowed" },
+    }),
+  });
+  await page.goto(`/orders?order=${FIRST}`);
+  const d = drawer(page);
+  const note = d.getByRole("textbox", { name: "Add a note" });
+  await note.fill("Call before delivery.");
+  await d.getByRole("button", { name: "Add note" }).click();
+  await expect(d.getByRole("alert")).toHaveText("Your role does not allow this.");
+  await expect(note).toHaveValue("Call before delivery.");
+  // Once more: the API takes it this time.
+  await d.getByRole("button", { name: "Add note" }).click();
+  await expect(d.getByRole("status").filter({ hasText: "Note added." })).toBeVisible();
+  await expect(d.getByRole("alert")).toHaveCount(0);
 });
 
 test("a role without orders.view is told so", async ({ page }) => {
