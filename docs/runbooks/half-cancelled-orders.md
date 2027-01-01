@@ -65,7 +65,7 @@ An order can also be listed for a good reason: confirming a return or an edit on
 
 ## 3. A cash order whose open payment is not what is owed
 
-An edit, a return or a credit line before the release with #1845 left cash orders without an open payment, or with a wrong amount. Such an order shows "Check", and "Mark as paid" can record too little. The read-only query and what to do with each line: [cod-open-payment.md](../architecture/cod-open-payment.md#orders-that-already-have-the-fault). Also run it for an order named in an alert email line `cash payment not opened after an order change`.
+An edit, a return or a credit line before the release with #1845 left cash orders without an open payment, or with a wrong amount. Such an order shows "Check", and "Mark as paid" can record too little. The read-only query and what to do with each line: [cod-open-payment.md](../architecture/cod-open-payment.md#orders-that-already-have-the-fault). Also run it for an order named in an alert email line `cash payment not opened after an order change` or `cash payment not lowered after a parcel was closed or cancelled`.
 
 ## 4. A cash order marked as paid before its delivery
 

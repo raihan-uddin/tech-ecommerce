@@ -27,6 +27,8 @@ type Route = { methods: Method[]; path: string; multipart?: true };
 
 export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/me/permissions" },
+  // The product screen's activity card (#2364): `audit.view`, filtered by the query.
+  { methods: ["GET"], path: "/admin/audit" },
   // Products list and its filters (R1-6, R1-7).
   { methods: ["GET"], path: "/admin/products-overview" },
   { methods: ["GET"], path: "/admin/brands" },

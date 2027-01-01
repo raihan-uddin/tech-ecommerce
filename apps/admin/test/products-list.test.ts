@@ -4,12 +4,14 @@ import {
   DEFAULTS,
   categoryTree,
   isFiltered,
+  needChips,
   overviewPath,
   parseParams,
   priceCell,
   statusOf,
   stockCell,
   toSearch,
+  toggleNeed,
   type OverviewRow,
 } from "../src/lib/products-list.ts";
 
@@ -56,7 +58,7 @@ describe("the list's paths through the pass-through (issue 382)", () => {
 describe("parseParams / toSearch", () => {
   it("reads every filter, tab, search and page, and writes them back", () => {
     const qs =
-      "tab=draft&q=dahua&brand=brand_1&category=pcat_1&subcats=no&stock=low&noprice=1&page=3";
+      "tab=draft&q=dahua&brand=brand_1&category=pcat_1&subcats=no&stock=low&needs=no_price%2Cnoindex&page=3";
     const p = parse(qs);
     expect(p).toEqual({
       tab: "draft",
@@ -65,7 +67,7 @@ describe("parseParams / toSearch", () => {
       category: "pcat_1",
       subcats: false,
       stock: "low",
-      noPrice: true,
+      needs: ["no_price", "noindex"],
       page: 3,
     });
     expect(toSearch(p)).toBe(qs);
@@ -73,9 +75,9 @@ describe("parseParams / toSearch", () => {
   });
 
   it("drops what it does not know", () => {
-    expect(parse("tab=nope&brand=a.b&category=../x&stock=lots&page=-2&noprice=yes")).toEqual(
-      DEFAULTS,
-    );
+    expect(
+      parse("tab=nope&brand=a.b&category=../x&stock=lots&page=-2&noprice=yes&needs=draft,x"),
+    ).toEqual(DEFAULTS);
     expect(parse("page=1.5").page).toBe(1);
     expect(parse(`q=${"a".repeat(150)}`).q).toHaveLength(100);
   });
@@ -92,7 +94,31 @@ describe("parseParams / toSearch", () => {
 
   it("counts the search and the filters as filtered, not the tab", () => {
     expect(isFiltered({ ...DEFAULTS, tab: "draft", page: 2 })).toBe(false);
-    expect(isFiltered({ ...DEFAULTS, noPrice: true })).toBe(true);
+    expect(isFiltered({ ...DEFAULTS, needs: ["needs_photo"] })).toBe(true);
+  });
+});
+
+describe("Needs work chips (issue 2367)", () => {
+  it("keeps them in a fixed order in the URL, and reads the older noprice=1", () => {
+    const p = parse("needs=distributor_copy,no_price,no_price");
+    expect(p.needs).toEqual(["no_price", "distributor_copy"]);
+    expect(toSearch(p)).toBe("needs=no_price%2Cdistributor_copy");
+    expect(parse("noprice=1").needs).toEqual(["no_price"]);
+    expect(parse("noprice=1&needs=noindex").needs).toEqual(["no_price", "noindex"]);
+  });
+
+  it("switches one on or off", () => {
+    expect(toggleNeed([], "noindex")).toEqual(["noindex"]);
+    expect(toggleNeed(["noindex"], "no_price")).toEqual(["no_price", "noindex"]);
+    expect(toggleNeed(["no_price", "noindex"], "no_price")).toEqual(["noindex"]);
+  });
+
+  it("draws only the chips the overview counts, with their counts", () => {
+    expect(needChips({ all: 9, no_price: 2, needs_photo: 0, draft: 1 })).toEqual([
+      { need: "no_price", count: 2 },
+      { need: "needs_photo", count: 0 },
+    ]);
+    expect(needChips({})).toEqual([]);
   });
 });
 
@@ -115,7 +141,7 @@ describe("overviewPath", () => {
       category: "pcat_1",
       subcats: false,
       stock: "not_counted",
-      noPrice: true,
+      needs: ["no_price", "needs_photo"],
       page: 3,
     });
     const [base, qs] = path.split("?");
@@ -128,7 +154,7 @@ describe("overviewPath", () => {
       brand: "brand_1",
       category: "pcat_1",
       subcats: "no",
-      also: "stock_not_counted,no_price",
+      also: "stock_not_counted,no_price,needs_photo",
     });
     expect(overviewPath(DEFAULTS)).toBe("/admin/products-overview?tab=all&limit=50&offset=0");
   });

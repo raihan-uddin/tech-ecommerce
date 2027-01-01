@@ -169,10 +169,11 @@ describe("exchangeMoney: total 12,080 with the old product of 5,000 and the new 
           unit_price: 5000,
           is_tax_inclusive: true,
           requires_shipping: true,
-          detail: { return_requested_quantity: 1 },
         },
       ],
-      returns: [{ status: "requested", exchange_id: "e", items: [{ item_id: "old" }] }],
+      returns: [
+        { status: "requested", exchange_id: "e", items: [{ item_id: "old", quantity: 1 }] },
+      ],
       fulfillments,
       payment_collections: [{ payments }],
       ...over,

@@ -96,7 +96,8 @@ The log has `payment.late_cash_received`. The order can be overpaid afterwards; 
 
 While another parcel with cash is still on its way, staff cannot choose yet. When it came back or is lost,
 staff say so on the order page first (issue 1965, `lib/parcel-not-arrived.ts`): the parcel is closed and
-holds no cash any more, and the money can be recorded. The Owner (`refunds.create`) can also choose in
+holds no cash any more, and the money of the delivered parcels can be recorded. Is that recorded already,
+then only what is owed stays open, and nothing when nothing is owed (#2100). The Owner (`refunds.create`) can also choose in
 spite of it (`parcel_lost`), after a warning and with `parcel_not_delivered` in the log.
 
 **The delivery charge is given up** (#1942). All goods came back, the customer paid nothing, and only
@@ -118,6 +119,43 @@ payment and closes the collection Medusa left waiting, and a dearer product open
 goods arrive nothing changes. A plain return keeps the rule above. A dearer product after a first parcel
 that brought cash still says "Check": which parcel the rest belongs to is not known.
 
+**Money for a parcel that is still to come** (#2100). While something of the order is still to be
+delivered, packed or not, the delivered parcels brought in what they were sent out to collect
+(`deliveredCash` in `lib/courier-api/booking.ts`: their saved amounts, less what was recorded since, in the
+order of time). Only that much is recorded as "Cash received". The rest, such as the difference for a
+dearer replacement, is not there yet (`isToCome` in `lib/cash-advance.ts`, one rule for all of these): the
+order page says so without a button, the cash list does not show it, and "Cash received" and Medusa's own
+buttons are refused (409 `not_delivered`, with what to do instead). It is the same when only a parcel
+without cash is delivered. What if the customer paid it already?
+
+- The parcel has not left: "Record an advance" works, as before a first delivery. The label then shows
+  what is left.
+- It is booked by API or on its way (`cashOnItsWay`): no advance any more. Staff read that they call the
+  courier, and record the money with "Cash received" after that delivery.
+
+When no amount was saved for a delivered parcel, the open payment still knows it (`cash_out` 0: all of the
+cash was recorded before the change). An order paid at the showroom counter keeps its button. Not covered:
+the cash of the first parcel is not recorded, a dearer exchange is accepted, and then the total goes down. The
+lower of the two amounts that staff can choose then also has the difference in it (#2291, with cash in more
+than one parcel). A parcel that is coming back brought nothing either (`stillToDeliver`); the cash list says
+"Check" for it, also when its amount is the same as that of the delivered parcel. One whose booking was
+cancelled while it was in the shop (`inShop`) counts as never booked: the cash list shows the order only while
+the delivered parcel's cash is not recorded. Booked again without an answer, it counts as possibly on its way.
+
+**The total goes down while that parcel is out** (2,000 open, 1,500 owed), and it then brings nothing. Neither
+amount can be recorded: "Cash received" refuses both (409 `not_delivered`). While the parcel is on its way only
+the Owner can choose (`parcel_lost`, as above). The open payment becomes what is owed, or is closed when that is
+0, when staff close the parcel as came back or lost, and when its booking is cancelled with the button here
+(`openWhatNextParcelCollects`). While the courier says "returning" it is not lowered by itself: the courier may
+still deliver the parcel with the amount of before. Another change of the order does lower it then. The order
+page already shows what the next parcel collects. When it stays too high
+(an error, or an online payment without a result), the change before it stands and the log
+gets `[jobs] ALERT cash payment not lowered after a parcel was closed or cancelled: ids=<order>`.
+
+**A lost parcel that is delivered after all.** Its old amount is not open any more: with nothing owed its cash
+cannot be recorded, and with less owed only that much. Staff record nothing and tell the Owner. The old amount
+is in the activity log: `before.open` of `payment.cash_due_changed`.
+
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
 nothing to collect, is coming back, or was a test booking, nor a part without delivery (a service) in an
@@ -127,10 +165,11 @@ it are the parcels that are out with it, what each was sent to collect and its b
 amount counts only while exactly these are out (`lib/cash-out.ts`):
 
 - Another parcel with cash left later: how the cash is split is not known, so all that is open stays
-  open. "Cash received" records the first parcel's amount until the other one is delivered, then
-  everything that is open.
+  open. "Cash received" records the first parcel's amount; the rest only when the other one is
+  delivered (see "Money for a parcel that is still to come").
 - Its parcel was cancelled, is coming back, or was booked or sent again: the saved amount does not
-  count any more, and "Cash received" records everything that is open.
+  count any more, and after a delivery "Cash received" records everything that is open, unless that is for a
+  parcel still to come.
 
 A booking that was cancelled at the courier before the parcel left by hand says nothing about its cash
 (`carriedBy`): when that parcel is marked as shipped, the amount that is right then is saved in its place.
@@ -155,8 +194,9 @@ Medusa's handler, and puts it right after it, before the answer is sent:
    never leaves the order without both. When staff's choice of the lower amount fails three times, the
    new one is closed again, the log gets `[jobs] ALERT cash payment not replaced: ids=<order>`, and staff
    can choose again.
-4. When the open amount changed: `payment.cash_due_changed` in the activity log, with owed and open
-   before and after, and who.
+4. When the open amount changed, also by an advance: `payment.cash_due_changed` in the activity log, with
+   owed and open before and after, and who. `failed`: the change was not finished, and two payments may be
+   open.
 
 **Recorded once.** Medusa saves the money on the payment first and then in the order's own balance.
 `lib/capture-cash.ts` keeps the two equal, under the order's lock: before cash is recorded and again after
@@ -200,6 +240,10 @@ customer "Cancel order".
 - A courier booking by API uses its own lock while it asks the courier. A booking in the same second as
   the change may tell the courier the old amount; that amount is saved with the parcel, so the lists say
   "Check".
+- A parcel that was cancelled here while its courier booking is still live (Pathao and Steadfast cannot be
+  cancelled from here) may still be at the courier with its cash. When the total went down, the open amount
+  stays too high and "Cash received" is refused for everyone, until the booking is cancelled at the courier and
+  the shop knows it, or the next parcel is delivered.
 
 ## Orders that already have the fault
 
@@ -264,8 +308,14 @@ What staff do with an order on the list:
 
 Not listed: orders paid online or in two ways, and orders without any payment row.
 
-An order that staff change again after the release is put right by that change. There is no button for the
-others: the query comes first.
+Run the same query once per shop after the release with #2100 too: an order whose parcel was closed before it
+can still have more open than it owes. What puts an order right:
+
+- a later confirmed change of its total, or an advance that the customer really paid;
+- otherwise send the next parcel by hand, and after its delivery choose the lower amount, if that is what the
+  customer paid.
+
+Never record an advance only to repair an order: that is money nobody paid. There is no button for it.
 
 ## Cash orders marked as paid before the delivery
 
