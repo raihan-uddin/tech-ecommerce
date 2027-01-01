@@ -21,6 +21,8 @@ const STOCK_TABS: readonly Tab[] = ["low_stock", "out_of_stock"];
 
 /** The Stock filter, and the overview filter each one is. */
 export const STOCK_FILTERS = {
+  // Also products whose stock is not counted, as the shop shows them (issue 2353).
+  in: "in_stock",
   low: "low_stock",
   out: "out_of_stock",
   not_counted: "stock_not_counted",

@@ -428,7 +428,12 @@ export const PRODUCTS = {
     subcats: "Include sub-categories",
     stock: "Stock",
     stockAll: "Any stock",
-    stockOptions: { low: "Low stock", out: "Out of stock", not_counted: "Not counted" },
+    stockOptions: {
+      in: "In stock",
+      low: "Low stock",
+      out: "Out of stock",
+      not_counted: "Not counted",
+    },
     clear: "Clear filters",
   },
   columns: {

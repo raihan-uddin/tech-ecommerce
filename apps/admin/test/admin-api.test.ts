@@ -39,8 +39,8 @@ describe("allowedRoute", () => {
       ),
     ).not.toBe(null);
     expect(allowedRoute("POST", "/admin/uploads")?.multipart).toBe(true);
-    // Catalogue → Prices (issue 2319): the variants of a page of products.
-    expect(allowedRoute("GET", "/admin/products")).not.toBeNull();
+    // Catalogue → Prices reads its variants from the overview (issue 2353), not from here.
+    expect(allowedRoute("GET", "/admin/products")).toBeNull();
     expect(
       allowedRoute("POST", "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B")?.multipart,
     ).toBeUndefined();

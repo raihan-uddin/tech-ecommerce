@@ -84,6 +84,7 @@ describe("parseParams / toSearch", () => {
 
   it("falls back to All without stock.view: a shared stock link is no error page", () => {
     expect(parse("tab=low_stock&stock=out", false)).toMatchObject({ tab: "all", stock: "" });
+    expect(parse("stock=in", false).stock).toBe("");
     expect(parse("tab=missing_seo", false).tab).toBe("missing_seo");
   });
 
@@ -118,6 +119,15 @@ describe("Needs work chips (issue 2367)", () => {
       { need: "needs_photo", count: 0 },
     ]);
     expect(needChips({})).toEqual([]);
+  });
+});
+
+describe("In stock (issue 2353)", () => {
+  it("is a Stock filter option, asked as in_stock", () => {
+    const p = parse("stock=in");
+    expect(p.stock).toBe("in");
+    expect(toSearch(p)).toBe("stock=in");
+    expect(new URL(overviewPath(p), "http://x").searchParams.get("also")).toBe("in_stock");
   });
 });
 
