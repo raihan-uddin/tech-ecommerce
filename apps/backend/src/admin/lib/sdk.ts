@@ -2,6 +2,7 @@ import {
   NEEDS_COST_VIEW,
   PRICE_NOT_HERE,
   PRICE_TWICE,
+  PROMOTION_BUSY_MESSAGE,
   RESTRICTED_PRICES,
   RULED_PRICE,
   TOO_MANY_PRICES,
@@ -333,6 +334,12 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/variant-price-lock.ts
   "Another save of these prices is still running. Try again in a moment.":
     "এই দামগুলোর আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  // src/lib/record-version.ts (issue 2429)
+  [PROMOTION_BUSY_MESSAGE]: "এই প্রমোশনের আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  "This promotion changed while you were editing. Load it again, check and save again.":
+    "আপনি এডিট করার সময় প্রমোশনটি বদলে গেছে। পেজটি আবার লোড করে দেখুন। দরকার হলে আপনার বদলটি আবার করে সেভ করুন।",
+  "This price list changed while you were editing. Load it again, check and save again.":
+    "আপনি এডিট করার সময় প্রাইস লিস্টটি বদলে গেছে। পেজটি আবার লোড করে দেখুন। দরকার হলে আপনার বদলটি আবার করে সেভ করুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
@@ -386,14 +393,14 @@ export const isBelowMargin = (err: unknown) => BELOW_MARGIN.test(errorMessage(er
 const SPECIAL_PRICE =
   /^Not saved\. This save would remove a special price, for example for a customer group or from a certain quantity, of: (.+)\. Change the normal price in the box "Price" on the product's page: the special price stays\. To remove a special price, see "Change a price" in the staff guide or ask our support\.$/;
 /**
- * Any refusal for the minimum margin, of a price with a rule (price list page, product save), or of
- * a price named twice: shown longer, and in the chosen language (lib/margin-refusal.ts).
+ * Any refusal for the minimum margin, of a price with a rule (price list page, product save), of a
+ * price named twice, or while another save of the promotion runs: shown longer, and in the chosen language (lib/margin-refusal.ts).
  */
 export const isMarginRefusal = (err: unknown) =>
   isBelowMargin(err) ||
   MARGIN_REFUSAL.test(errorMessage(err)) ||
   SPECIAL_PRICE.test(errorMessage(err)) ||
-  [NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE].includes(errorMessage(err));
+  [NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE, PROMOTION_BUSY_MESSAGE].includes(errorMessage(err));
 
 /** The names as `namesOf` (src/lib/price-margin-guard.ts) lists them, "and 4 more" in বাংলা. */
 const namesBn = (names: string) => names.replace(/ and (\d+) more$/, " এবং আরও $1টি");

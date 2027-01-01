@@ -8,7 +8,10 @@ import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-s
 import {
   belowMarginMessage,
   NEEDS_COST_VIEW,
+  PRICE_LIST_CHANGED_MESSAGE,
   PRICE_TWICE,
+  PROMOTION_BUSY_MESSAGE,
+  PROMOTION_CHANGED_MESSAGE,
   RULED_PRICE,
 } from "../../../lib/price-margin-text";
 import { specialPriceMessage } from "../../../lib/special-prices";
@@ -50,6 +53,18 @@ describe("prices below the minimum margin (issue 2435)", () => {
     expect(isMarginRefusal(err)).toBe(true);
     expect(errorText(err).en).toContain("of: Dome camera (CAM-A), No. 5. Cable and 2 more.");
     expect(errorText(err).bn).toContain("মুছে যেত: Dome camera (CAM-A), No. 5. Cable এবং আরও 2টি।");
+  });
+
+  // Issue 2429: Medusa's own pages meet the first one only; they send no version.
+  it("says in both languages that a promotion or a price list is being saved or changed", () => {
+    expect(isMarginRefusal(sent(PROMOTION_BUSY_MESSAGE))).toBe(true);
+    for (const message of [
+      PROMOTION_BUSY_MESSAGE,
+      PROMOTION_CHANGED_MESSAGE,
+      PRICE_LIST_CHANGED_MESSAGE,
+    ]) {
+      expect(errorText(sent(message)).bn).toMatch(/^[\u0980-\u09ff]/);
+    }
   });
 
   it("leaves other refusals alone", () => {
