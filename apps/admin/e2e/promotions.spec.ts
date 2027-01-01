@@ -198,6 +198,23 @@ test("a Manager makes a campaign from a brand: live preview, margin left out, sa
   await expect(save).toBeDisabled(); // nothing changed since the save
 });
 
+test("search once, pick several products: the results stay and each shows its name", async ({
+  page,
+}) => {
+  await open(page, owner, "/promotions/campaigns/new");
+  const box = page.getByRole("combobox", { name: "Also these products" });
+  await box.fill("acme");
+  const options = page.getByRole("option", { name: /Acme/ });
+  await expect(options.nth(1)).toBeVisible();
+  const found = await options.count();
+  await options.nth(0).click();
+  await expect(box).toHaveValue("");
+  await expect(options).toHaveCount(found);
+  await options.nth(1).click();
+  await expect(options).toHaveCount(found);
+  await expect(page.getByText(/^prod_/)).toHaveCount(0);
+});
+
 test("the Owner includes products below the margin with a reason, and makes it a flash deal", async ({
   page,
 }) => {

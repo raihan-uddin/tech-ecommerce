@@ -4,7 +4,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { Checkbox, Modal, Toggle, cx, formatPrice } from "@technova/ui";
 import { IconBolt } from "@technova/ui/icons";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
 import { PROMOTIONS } from "../../lib/messages.ts";
@@ -178,6 +178,10 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
       ),
   });
   const [productQuery, setProductQuery] = useState("");
+  // A pick empties the box: the results stay, for the next pick and for the names on the chips.
+  const onProductQuery = useCallback((text: string) => {
+    if (text.trim()) setProductQuery(text);
+  }, []);
   const q = useDeferredValue(productQuery.trim());
   const found = useQuery({
     queryKey: ["promo-products", q],
@@ -594,7 +598,7 @@ function Editor({ rights, loaded }: { rights: Rights; loaded: Loaded | null }) {
               options={productOptions}
               value={draft.scope.product_ids}
               onChange={(v) => setScope("product_ids", v)}
-              onQuery={setProductQuery}
+              onQuery={onProductQuery}
               error={shown.scope}
               disabled={!canEdit}
             />
