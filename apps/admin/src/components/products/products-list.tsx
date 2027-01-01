@@ -23,6 +23,7 @@ import {
   type Overview,
   type StockFilter,
 } from "../../lib/products-list.ts";
+import { AddProductLink } from "../product/add-product-link.tsx";
 import { EmptyState, ErrorState } from "../screen-state.tsx";
 import { ProductsTable, SkeletonTable } from "./products-table.tsx";
 
@@ -39,9 +40,12 @@ type Brand = { id: string; name: string };
 export function ProductsList({
   canSeeStock,
   canSeePrices,
+  permissions,
 }: {
   canSeeStock: boolean;
   canSeePrices: boolean;
+  /** The role's rights: only what is drawn (Add product, issue 2318). */
+  permissions: readonly string[];
 }) {
   const router = useRouter();
   const search = useSearchParams();
@@ -165,16 +169,19 @@ export function ProductsList({
 
   return (
     <Main>
-      <header className="flex flex-col gap-1">
-        <h1 className="text-h2 text-fg-primary">{PRODUCTS.title}</h1>
-        {data && counts.all !== undefined ? (
-          <p className="text-body-sm text-fg-secondary">
-            {PRODUCTS.summary(
-              formatNumber(counts.all),
-              formatNumber(Math.max(0, counts.all - (counts.unique_content ?? 0))),
-            )}
-          </p>
-        ) : null}
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-h2 text-fg-primary">{PRODUCTS.title}</h1>
+          {data && counts.all !== undefined ? (
+            <p className="text-body-sm text-fg-secondary">
+              {PRODUCTS.summary(
+                formatNumber(counts.all),
+                formatNumber(Math.max(0, counts.all - (counts.unique_content ?? 0))),
+              )}
+            </p>
+          ) : null}
+        </div>
+        <AddProductLink permissions={permissions} />
       </header>
 
       <Filters
