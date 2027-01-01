@@ -269,8 +269,11 @@ function newProductRoute(req, url, body) {
     !url.searchParams.has("tab")
   ) {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
+    const one = url.searchParams.get("id");
     const hit = (texts) => q && texts.some((t) => t.toLowerCase().includes(q));
-    const rows = [...made.values()].map(madeRow).filter((r) => hit([r.handle, ...r.skus]));
+    const rows = [...made.values()]
+      .map(madeRow)
+      .filter((r) => (one ? r.id === one : hit([r.handle, ...r.skus])));
     // The fixed product by its SKU; by its address the answer below stays.
     const skus = product.variants.map((v) => v.sku);
     if (hit(skus)) rows.unshift({ id: PRODUCT_ID, handle: product.handle, skus, ...gaps });
@@ -560,6 +563,7 @@ function priceTableRoute(req, url, body) {
   if (req.method === "GET" && url.pathname === "/admin/products-overview") {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const brand = url.searchParams.get("brand");
+    const one = url.searchParams.get("id");
     const noPrice = (url.searchParams.get("also") ?? "").split(",").includes("no_price");
     const variants = url.searchParams.get("variants") === "true";
     if (variants && !has("prices.view"))
@@ -570,6 +574,7 @@ function priceTableRoute(req, url, body) {
           p.title.toLowerCase().includes(q) ||
           p.variants.some((v) => v.sku.toLowerCase().includes(q))) &&
         (!brand || p.brand_id === brand) &&
+        (!one || p.id === one) &&
         (!noPrice || p.variants.some((v) => v.shop === null && !v.cfp)),
     );
     const limit = Number(url.searchParams.get("limit") ?? 50);
@@ -1263,7 +1268,14 @@ const server = createServer(async (req, res) => {
     // As the real route: q is at most 100 characters.
     if ((url.searchParams.get("q") ?? "").length > 100) return send(res, 400, { message: "q" });
     // `/fake/gaps {no_row: true}`: the search does not find the product.
-    if (gaps.no_row) return send(res, 200, { products: [], count: 0 });
+    const one = url.searchParams.get("id");
+    if (gaps.no_row || (one && one !== PRODUCT_ID))
+      return send(res, 200, { products: [], count: 0 });
+    // `{crowded}`: a search by text finds more products than one answer holds.
+    if (gaps.crowded && !one) {
+      const others = Array.from({ length: 100 }, (_, i) => ({ id: `prod_other${i}` }));
+      return send(res, 200, { products: others, count: 101 });
+    }
     return send(res, 200, {
       products: [
         {

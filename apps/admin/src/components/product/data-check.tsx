@@ -3,7 +3,7 @@
 import { Alert, Button, formatDate } from "@technova/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useContext, useId, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { activityKey } from "../../lib/activity.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
@@ -26,9 +26,12 @@ import {
 } from "../../lib/checks.ts";
 import { CHECKS as T, PRODUCT, SCREEN_STATES } from "../../lib/messages.ts";
 import { SECTION } from "../../lib/product.ts";
+import { readAgain } from "../../lib/read-again.ts";
 import { CardScope, useProduct } from "./context.ts";
 import { useLeaveWarning } from "./use-leave-warning.ts";
 
+/** Scrolled to from "Needs work": clear of the head that stays in view. */
+const HEAD_CLEAR = "md:scroll-mt-(--product-head)";
 const TILE = "flex flex-col gap-3 rounded-tile border p-4 md:p-5";
 
 /**
@@ -46,6 +49,13 @@ export function DataCheck() {
     queryFn: () => adminFetch<CheckAnswer>(checksPath(product.id)),
     refetchOnWindowFocus: false,
   });
+  // A save that changes the product can make it look like another one, or no longer.
+  const seen = useRef(product.updated_at);
+  useEffect(() => {
+    if (seen.current === product.updated_at) return;
+    seen.current = product.updated_at;
+    void readAgain(qc, ["product-check", product.id]);
+  }, [qc, product.id, product.updated_at]);
   const [done, setDone] = useState<string | null>(null);
   const refresh = (said: string) => {
     setDone(said);
@@ -55,30 +65,42 @@ export function DataCheck() {
   };
 
   // The banner is a hint: while it loads, or when it could not be read, the screen goes on
-  // without it (Retry stays offered, one line).
-  if (query.isPending) return null;
-  if (query.isError) {
-    const state = query.error instanceof ApiError ? query.error.state : "error";
-    if (state === "forbidden" || state === "session") return null;
-    const text = SCREEN_STATES[state === "unavailable" ? "unavailable" : "error"];
+  // without it (Retry stays offered, one line). "Needs work" links here in every state; empty,
+  // it takes no room among the cards.
+  if (query.isPending) return <div id={SECTION.checks} className={`absolute ${HEAD_CLEAR}`} />;
+  const state = query.isError
+    ? query.error instanceof ApiError
+      ? query.error.state
+      : "error"
+    : null;
+  if (state === "forbidden" || state === "session") return null;
+  const text = SCREEN_STATES[state === "unavailable" ? "unavailable" : "error"];
+  const failed = state ? (
+    <Alert
+      variant="warning"
+      title={text.title}
+      action={
+        <Button type="button" variant="secondary" onClick={() => void query.refetch()}>
+          {text.action}
+        </Button>
+      }
+    >
+      {text.body}
+    </Alert>
+  ) : null;
+  // Read before: what is known stays, and a flag being typed with it.
+  if (!query.data) {
     return (
-      <Alert
-        variant="warning"
-        title={text.title}
-        action={
-          <Button type="button" variant="secondary" onClick={() => void query.refetch()}>
-            {text.action}
-          </Button>
-        }
-      >
-        {text.body}
-      </Alert>
+      <div id={SECTION.checks} className={HEAD_CLEAR}>
+        {failed}
+      </div>
     );
   }
   const check = openCheck(query.data);
   const twins = query.data.twins;
   return (
-    <div id={SECTION.checks} className="flex flex-col gap-3 md:scroll-mt-(--product-head)">
+    <div id={SECTION.checks} className={`flex flex-col gap-3 ${HEAD_CLEAR}`}>
+      {failed}
       <p role="status" className="sr-only">
         {done ?? ""}
       </p>

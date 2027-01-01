@@ -2,13 +2,14 @@
 
 import { cx } from "@technova/ui";
 import { IconCheck } from "@technova/ui/icons";
-import { keepPreviousData, useIsMutating, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT, PRODUCTS } from "../../lib/messages.ts";
 import { readOverviewRow } from "../../lib/overview-row.ts";
 import { SECTION } from "../../lib/product.ts";
 import { workOf, type Work } from "../../lib/products-list.ts";
+import { readAgain } from "../../lib/read-again.ts";
 import { useProduct } from "./context.ts";
 
 const T = PRODUCT.work;
@@ -21,19 +22,19 @@ const CHIP = "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-bod
  */
 export function NeedsWork({ oldAdmin }: { oldAdmin: string | null }) {
   const { product, rights } = useProduct();
+  const client = useQueryClient();
   const query = useQuery({
     queryKey: ["product-work", product.id, product.updated_at],
-    queryFn: async () => workOf(await readOverviewRow(product.id, product.handle)),
+    queryFn: async () => workOf(await readOverviewRow(product.id)),
     placeholderData: keepPreviousData,
   });
   // A price, stock or data check save leaves the product itself as it was: read again after those.
   const saving = useIsMutating() > 0;
   const saved = useRef(false);
-  const { refetch } = query;
   useEffect(() => {
-    if (saved.current && !saving) void refetch({ cancelRefetch: false });
+    if (saved.current && !saving) void readAgain(client, ["product-work", product.id]);
     saved.current = saving;
-  }, [saving, refetch]);
+  }, [saving, client, product.id]);
 
   if (query.isPending) {
     return (
@@ -55,7 +56,7 @@ export function NeedsWork({ oldAdmin }: { oldAdmin: string | null }) {
         <button
           type="button"
           className="rounded-md font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring max-md:min-h-11"
-          onClick={() => void refetch()}
+          onClick={() => void query.refetch()}
         >
           {T.retry}
         </button>
