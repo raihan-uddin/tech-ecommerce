@@ -1,6 +1,6 @@
 import { varsForBackInStock, varsForOrder, varsForReviewRequest } from "../../notifications/vars";
 import { renderBackInStock, renderEmail, type OrderEmailData } from "../templates";
-import { personName, unlinked, withoutAddress } from "../typed-text";
+import { nameOf, phoneOf, withoutAddress } from "../typed-text";
 
 const ADDRESS = "https://other.example/pay";
 const store = { name: "Shop", url: "https://shop.test", hotline: null, address: null, hours: null };
@@ -8,6 +8,7 @@ const order = (change: object = {}, more: object = {}) =>
   ({
     locale: "en",
     store,
+    track_url: "https://shop.test/track-order",
     order: {
       id: "order_1",
       display_id: 7,
@@ -28,24 +29,22 @@ const order = (change: object = {}, more: object = {}) =>
   }) as unknown as OrderEmailData;
 
 describe("text typed elsewhere, in an email", () => {
-  it("keeps a name, and leaves one with a web address out", () => {
-    expect(personName("Md.Rahim Uddin")).toBe("Md. Rahim Uddin");
-    expect(personName("মো.রহিম")).toBe("মো.রহিম");
-    expect(personName("Asha Karim")).toBe("Asha Karim");
-    for (const name of [`Pay ${ADDRESS}`, "other.com Karim", "Dr.other.com", "", null, undefined]) {
-      expect(personName(name)).toBeNull();
-    }
+  it("keeps a name, and leaves out what is plainly a web or email address", () => {
+    expect(nameOf("S.M.Karim Uddin")).toBe("S.M. Karim Uddin");
+    expect(nameOf("S.A.Paribahan")).toBe("S.A. Paribahan");
+    expect(nameOf("other.com Karim")).toBe("other. com Karim");
+    for (const name of ["মো.রহিম", "Asha Karim"]) expect(nameOf(name)).toBe(name);
+    const addresses = [`Pay ${ADDRESS}`, "www.other", "other.com/pay", "a@other.com", "x／y"];
+    for (const name of [...addresses, "", null, undefined]) expect(nameOf(name)).toBeNull();
     expect(withoutAddress("PA-1234")).toBe("PA-1234");
   });
 
-  it("keeps a product's name without a link in it", () => {
-    for (const title of ["Hikvision 2.8mm DS-2CD1023G0E-I", "ক্যামেরা 1.5 TB", "v1.2.3"]) {
-      expect(unlinked(title)).toBe(title);
-    }
-    expect(unlinked("Node.js 2.5mm kit")).toBe("Node. js 2.5mm kit");
-    for (const title of [ADDRESS, "see other.com/a", "10.0.0.1/a", "x@other.com/a", "a.b.онлайн"]) {
-      expect(withoutAddress(unlinked(title))).toBe(unlinked(title));
-    }
+  it("a mobile number has only what a number is written with", () => {
+    expect(phoneOf("+880 1700-000001")).toBe("+880 1700-000001");
+    expect(phoneOf("০১৭০০০০০০০১")).toBe("০১৭০০০০০০০১");
+    expect(phoneOf("01700 https://other.com/pay")).toBe("01700");
+    expect(phoneOf("other.com")).toBeNull();
+    expect(phoneOf(null)).toBeNull();
   });
 
   it("a message reads well when a value is left out", () => {
@@ -54,6 +53,7 @@ describe("text typed elsewhere, in an email", () => {
       customer_name: "customer",
       courier: "the courier",
       tracking_number: "-",
+      tracking_url: "https://shop.test/track-order",
     });
     expect(varsForOrder(order({ customer_name: ADDRESS }, { locale: "bn" }))).toMatchObject({
       customer_name: "গ্রাহক",
@@ -61,7 +61,10 @@ describe("text typed elsewhere, in an email", () => {
       tracking_number: "",
     });
     const product = { title: "other.com", price: 1, url: "https://shop.test/p" };
-    expect(varsForBackInStock({ locale: "en", store, product }).product_name).toBe("the product");
+    expect(varsForBackInStock({ locale: "en", store, product })).toMatchObject({
+      customer_name: "customer",
+      product_name: "other. com",
+    });
     expect(
       varsForReviewRequest({
         locale: "bn",
@@ -69,7 +72,7 @@ describe("text typed elsewhere, in an email", () => {
         order: { display_id: 7, customer_name: "Asha" },
         products: [product],
       }),
-    ).toMatchObject({ customer_name: "Asha", product_name: "পণ্যটি" });
+    ).toMatchObject({ customer_name: "Asha", product_name: "other. com" });
   });
 
   it("the built-in emails make no link of it", () => {
@@ -77,6 +80,7 @@ describe("text typed elsewhere, in an email", () => {
     const sent = [
       renderEmail("order-placed", order({ items: [{ title: ADDRESS, quantity: 1, total: 1 }] })),
       renderEmail("order-shipped", order({}, { shipment })),
+      renderEmail("staff-new-order", order({ missing_locks: [{ title: ADDRESS, quantity: 1 }] })),
       renderEmail(
         "staff-customer-cancel",
         order({ customer_cancel: { reason: ADDRESS, outcome: "cancelled" } }),

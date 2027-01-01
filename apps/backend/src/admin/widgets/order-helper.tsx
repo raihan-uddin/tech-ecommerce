@@ -603,8 +603,8 @@ function CourierForm({
               />
             ) : (
               <Help
-                en="Only a link to the website of a courier saved under Settings → Business & legal → Couriers. Without a link the customer gets the courier and the tracking number."
-                bn="শুধু সেই কুরিয়ারের ওয়েবসাইটের লিংক দিন, যার লিংক Settings → Business & legal → কুরিয়ার ট্যাবে সেভ করা আছে। লিংক না দিলে গ্রাহক কুরিয়ারের নাম ও ট্র্যাকিং নম্বর পাবেন।"
+                en="Only a link that starts with https://, to the website of a courier whose link is saved under Settings → Business & legal → Couriers. If you have none, leave this empty: the customer still gets the courier and the tracking number."
+                bn="শুধু https:// দিয়ে শুরু হওয়া লিংক দিন, আর তা এমন কুরিয়ারের ওয়েবসাইটের হতে হবে, যার লিংক Settings → Business & legal → কুরিয়ার ট্যাবে সেভ করা আছে। লিংক না থাকলে ঘরটি ফাঁকা রাখুন: গ্রাহক তবু কুরিয়ারের নাম ও ট্র্যাকিং নম্বর পাবেন।"
               />
             )}
             {urlError && (

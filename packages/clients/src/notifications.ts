@@ -220,8 +220,10 @@ export const notificationsSettingsSchema = z.strictObject({
 // A web address typed in a message: only the shop's own website, and only written the plain way,
 // so that every mail and SMS app and every browser reads the same address. An app makes a link of a
 // bare "name.com" too, so that counts. Links in `{..._url}` are made by the server.
+// Customers type names and addresses of any length: no pattern here may look at a text twice.
 
-const LABEL = "(?:[\\p{L}\\p{M}\\p{N}-]|\\uE000[a-z_]+\\uE001)";
+const WORD = "\\p{L}\\p{M}\\p{N}";
+const LABEL = `(?:[${WORD}-]|\\uE000[a-z_]+\\uE001)`;
 /** A letter of another script than Bangla: "মো.রহিম" is a name, "shop.рф" an address. */
 const LETTER = "(?:(?!\\p{Script=Bengali})[\\p{L}\\p{M}])";
 /** A variable that can be a word; a number or a link cannot end a domain name. */
@@ -229,54 +231,74 @@ const WORD_VARIABLE = "\\uE000(?!order_no|total|price|alert_price|[a-z_]*_url)[a
 const ENDING =
   `(?:xn--[a-z\\d-]+|${LETTER}{2,}(?![a-z\\d])|(?!\\p{Script=Latin})${LETTER}` +
   `|(?:বাংলা|ভারত)(?![\\p{L}\\p{M}])|${WORD_VARIABLE})`;
-/** What may be an address: with a scheme, an email address, a domain name, or an IP address. */
-const ADDRESS = new RegExp(
-  "(?<scheme>(?<![a-z])(?:[a-z][a-z\\d+-]*:[/\\\\]{2}|https?:))" +
-    "|(?<email>(?<![\\p{L}\\p{M}\\p{N}._%+-])[a-z\\d._%+-]+@(?:[a-z\\d-]+\\.)+[a-z]{2,}(?![a-z\\d]))" +
-    `|(?<![\\p{L}\\p{M}\\p{N}\\uE001-])(?:(?:${LABEL}+\\.)+${ENDING}|(?:\\d{1,3}\\.){3}\\d{1,3}(?!\\d))`,
-  "iu",
+/**
+ * What may be an address: with a scheme, an email address, a domain name (from its first word on,
+ * never again at its later full stops), or an IP address.
+ */
+const ADDRESS =
+  "(?<scheme>(?<![a-z])(?:[a-z][a-z\\d+-]{0,30}:[/\\\\]{2}|https?:(?=\\S)))" +
+  "|(?<email>(?<![\\p{L}\\p{M}\\p{N}._%+-])[a-z\\d._%+-]+@(?:[a-z\\d-]+\\.)+[a-z]{2,}(?![a-z\\d]))" +
+  `|(?<name>(?<![${WORD}\\uE001-])(?<![${WORD}\\uE001-]\\.)(?:${LABEL}+\\.)+${ENDING})` +
+  `|(?<![${WORD}\\uE001-])(?:\\d{1,3}\\.){3}\\d{1,3}(?!\\d)`;
+const FIRST_ADDRESS = new RegExp(ADDRESS, "iu");
+const ALL_ADDRESSES = new RegExp(ADDRESS, "giu");
+const BEFORE_ENDING = new RegExp(`\\.(?=${ENDING})`, "giu");
+/** Characters that show nothing; not a joiner inside a Bangla word, which is normal spelling. */
+const JOINER = /(?<=\p{Script=Bengali})[\u200C\u200D](?=\p{Script=Bengali})/u;
+const INVISIBLE = new RegExp(
+  `(?!${JOINER.source})[\\p{Cf}\\p{Cc}\\p{Default_Ignorable_Code_Point}]`,
+  "gu",
 );
-/** Characters that show nothing. A joiner inside a Bangla word is normal spelling. */
-const INVISIBLE =
-  /[\p{Cf}\p{Cc}\p{Variation_Selector}\u115F\u1160\u3164\uFFA0]|\u034F|\u17B4|\u17B5/gu;
-const BANGLA_JOINER = /(?<=\p{Script=Bengali})[\u200C\u200D](?=\p{Script=Bengali})/gu;
-const END = /[\p{P}\p{S}]+$/u;
+const JOINERS = new RegExp(JOINER.source, "gu");
 /** The rest of a web address. It ends at the first other character, and the check goes on there. */
 const PATH = /^[/?#][a-z\d\-._~$&+=:@%/?#\uE000\uE001]*/i;
-/** Right after a domain name these make it another address. */
-const GOES_ON = /^(?:[@\\%_]|[.-]*\uE000|(?!\p{Script=Bengali})[\p{L}\p{M}\p{N}])/u;
+/** Right after a bare domain name these make it another address. */
+const GOES_ON =
+  /^(?:[@\\%_]|[.&+-]*(?:\uE000|(?!\p{Script=Bengali})[\p{L}\p{M}\p{N}])|[.&+-]*\.\p{S})/u;
+
+/** As an app or a browser reads it: "．" and "。" are a full stop. */
+const plain = (text: string) => text.normalize("NFKC").replace(/[。｡]/g, ".");
+
+/** Without the punctuation at its end. */
+function withoutEnd(text: string): string {
+  const chars = [...text];
+  while (chars.length && /[\p{P}\p{S}]/u.test(chars.at(-1)!)) chars.pop();
+  return chars.join("");
+}
 
 /** The first address in `word` that is not on `own`, or null. */
 function otherAddress(word: string, own: (host: string) => boolean): string | null {
   for (let rest = word; ;) {
-    const match = ADDRESS.exec(rest);
+    const match = FIRST_ADDRESS.exec(rest);
     if (!match) return null;
+    const refused = () => withoutEnd(rest.slice(match.index)).replace(/\uE000(.*?)\uE001/g, "{$1}");
     const { scheme, email } = match.groups!;
-    const refused = rest
-      .slice(match.index)
-      .replace(END, "")
-      .replace(/\uE000(.*?)\uE001/g, "{$1}");
     let after = rest.slice(match.index + match[0].length);
     if (email) {
-      if (/^(?:[/@\\%_\uE000]|[:?#][^\p{P}\p{S}])/u.test(after)) return refused;
+      if (/^(?:[/@\\%_\uE000]|[:?#][^\p{P}\p{S}])/u.test(after)) return refused();
     } else {
       let host = match[0];
       if (scheme) {
-        if (!after.replace(END, "")) return null; // "https://" and no more
-        const name = scheme.endsWith("//") ? /^[a-z\d.-]*[a-z\d]/i.exec(after)?.[0] : undefined;
-        if (!/^https?:/i.test(scheme) || !name) return refused;
-        // A browser takes what stands before an "@" for a user's name.
-        if (/^[^/?#]*@/.test(after)) return refused;
-        host = name;
-        after = after.slice(name.length);
+        const all = /^[^/?#]*/.exec(after)![0];
+        // Everything up to the path: a browser may read another website than the eye.
+        const site = all.length < after.length ? all : withoutEnd(all);
+        if (!site && !after.slice(all.length)) return null; // "https://" and no more
+        if (!/^https?:\/\/$/i.test(scheme) || !/^[a-z\d.-]+(?::\d+)?$/i.test(site)) {
+          return refused();
+        }
+        host = site.replace(/:\d+$/, "");
+        after = after.slice(site.length);
+      } else {
+        after = after.replace(/^:\d+/, "");
       }
-      if (!/^[a-z\d.-]+$/i.test(host) || !URL.canParse(`https://${host}`)) return refused;
-      if (!own(new URL(`https://${host}`).hostname)) return refused;
-      after = after.replace(/^:\d+/, "");
-      if (GOES_ON.test(after)) return refused;
+      const url = `https://${host}`;
+      if (!/^[a-z\d.-]+$/i.test(host) || !URL.canParse(url) || !own(new URL(url).hostname)) {
+        return refused();
+      }
+      if (!scheme && GOES_ON.test(after)) return refused();
       const path = PATH.exec(after)?.[0] ?? "";
       // A second address in the path; one in the query is a value.
-      if (/:\/\/|:\\/.test(path.replace(/\?[^#]*/, ""))) return refused;
+      if (/:\/\//.test(path.replace(/\?[^#]*/, ""))) return refused();
       after = after.slice(path.length);
     }
     rest = after;
@@ -290,17 +312,39 @@ function otherAddress(word: string, own: (host: string) => boolean): string | nu
 export function otherAddresses(template: string, hosts: readonly string[]): string[] {
   const own = (host: string) => hosts.some((h) => host === h || host.endsWith(`.${h}`));
   const words = template
-    .normalize("NFKC")
     .replace(/[\uE000\uE001]/g, "")
-    .replace(/[。｡]/g, ".")
-    .replace(BANGLA_JOINER, "")
+    .replace(JOINERS, "")
     // A variable stands for some text: "{store_name}.com" is an address.
     .replace(PLACEHOLDER, "\uE000$1\uE001")
     .split(/[^\S\uFEFF]+/);
   return words.flatMap((word) => {
     const visible = word.replace(INVISIBLE, "");
     // An address with a character that nobody sees is not read the same way everywhere.
-    return otherAddress(visible, visible === word ? own : () => false) ?? [];
+    const allowed = visible === word ? own : () => false;
+    // As typed too: "com²" ends an address, "com2" does not.
+    return otherAddress(plain(visible), allowed) ?? otherAddress(visible, allowed) ?? [];
+  });
+}
+
+/**
+ * A text from somebody else, written so that no app makes a link of a part of it: a space after
+ * the full stop or colon that makes an address ("S.M.Karim" → "S.M. Karim"), and instead of an "@"
+ * beside one. All words stay, and a word without an address stays exactly as it is.
+ */
+export function unlinked(text: string): string {
+  return text.replace(/(?:\S|\uFEFF)+/g, (word) => {
+    const visible = word.replace(/[\uE000\uE001]/g, "").replace(INVISIBLE, "");
+    let out = [plain(visible), visible].find((form) => FIRST_ADDRESS.test(form));
+    if (!out) return word;
+    out = out.replaceAll("@", " ");
+    for (let i = 0; i < 3 && FIRST_ADDRESS.test(out); i++) {
+      out = out.replace(ALL_ADDRESSES, (address: string, ...rest) => {
+        const { scheme, name } = rest.at(-1) as Record<string, string | undefined>;
+        if (scheme) return scheme.replace(":", ": ");
+        return name ? name.replace(BEFORE_ENDING, ". ") : address.replace(/\.(?=\d+$)/, ". ");
+      });
+    }
+    return FIRST_ADDRESS.test(out) ? out.replace(/[.:/\\@]+/g, " ") : out;
   });
 }
 

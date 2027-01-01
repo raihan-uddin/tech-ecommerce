@@ -190,7 +190,7 @@ medusaIntegrationTestRunner({
             [{ tracking_url: "http://track.example.test/1" }, "pathao", PARCEL_LINK_REFUSED],
             [{ label_url: "https://other.example.test/1" }, "Other van", PARCEL_LINK_REFUSED],
             [{ tracking_number: "other.test/PA1234" }, "pathao", PARCEL_NUMBER_ADDRESS],
-            [{}, "other.test", COURIER_NAME_ADDRESS],
+            [{}, "www.other.test", COURIER_NAME_ADDRESS],
           ] as const) {
             const res = await api.post(
               `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,

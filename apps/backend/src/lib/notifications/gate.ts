@@ -24,6 +24,7 @@ export const nextReviewRequestSince = templates.nextReviewRequestSince;
 export const otherAddresses = templates.otherAddresses;
 export const eventLabels: Record<string, { en: string; bn: string } | undefined> =
   templates.EVENT_LABELS;
+export const unlinked = templates.unlinked;
 export const otherAddressesIn = templates.otherAddressesIn;
 type Locale = import("@technova/clients/notifications", {
   with: { "resolution-mode": "import" },
@@ -80,7 +81,7 @@ export const addressRefused = (address: string) =>
 
 /** The same for the shop's name and showroom address. */
 export const shopTextRefused = (address: string) =>
-  `Nothing was saved: “${address}” is not on the shop's own website. The shop's name and address are in every email to customers, so a web address in them can only be the shop's own. If you did not mean to write a web address, put a space after the full stop.`;
+  `Nothing was saved: “${address}” is not on the shop's own website. The shop's name and showroom address are in every email to customers, so a web address in them can only be the shop's own. If you did not mean to write a web address, put a space after the full stop.`;
 
 function registered(container: MedusaContainer, key: string): boolean {
   const fn = (container as { hasRegistration?: (k: string) => boolean }).hasRegistration;

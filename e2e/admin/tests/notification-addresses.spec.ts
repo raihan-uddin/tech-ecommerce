@@ -35,3 +35,24 @@ test("another website's address: refused in বাংলা, and a saved one is 
   await page.getByRole("button", { name: "সেভ করুন" }).click();
   await expect(page.getByText(/^কিছু সেভ হয়নি: “other\.example\/pay” শপের নিজের/)).toBeVisible();
 });
+
+// Settings → Store is Medusa's own form, which shows a refusal in English only: our notice says it.
+test("the shop's name with another website's address: refused in বাংলা on Settings → Store", async ({
+  page,
+}) => {
+  const { user } = await ok<{ user: { id: string } }>(
+    await (await staffApi("owner")).get("/admin/users/me"),
+  );
+  await page.addInitScript(
+    (id) => localStorage.setItem(`technova.admin.lang.${id}`, "bn"),
+    user.id,
+  );
+  await page.goto("/app/settings/store/edit", { waitUntil: "domcontentloaded" });
+  const name = page.locator('input[name="name"]');
+  await expect(name).not.toHaveValue("");
+  await name.fill("Shop other.example/pay");
+  await page.getByRole("dialog").locator('button[type="submit"]').click();
+  await expect(
+    page.getByText(/^কিছু সেভ হয়নি: “other\.example\/pay” শপের .*শপের নাম ও শোরুমের ঠিকানা/),
+  ).toBeVisible();
+});

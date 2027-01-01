@@ -171,22 +171,39 @@ medusaIntegrationTestRunner({
         expect(sent).toHaveLength(2);
       });
 
-      it("a web address typed as name or delivery address is in no email; the order is taken", async () => {
+      it.each([
+        [
+          { first_name: "S.M.Karim", address_1: "12/A R.K.Mission Road", address_2: "P.O.Savar" },
+          "12/A R.K. Mission Road, P.O. Savar, ",
+          "S.M. Karim",
+        ],
+        [
+          {
+            first_name: "Pay https://other.test/pay",
+            address_1: "www.other.test",
+            phone: "01700000000 other.test",
+          },
+          "www. other. test, ",
+          "01700000000",
+        ],
+      ])("the delivery address is in every email, and no web address: %j", async (...row) => {
+        const [address, line, inStaffEmail] = row;
         const container = getContainer();
         await configureEmail(container);
         alertEmails = ["staff@example.test"];
         await placeOrder(api, container, {
           option: DELIVERY_DHAKA,
           provider: COD_PROVIDER,
-          address: { first_name: "Pay https://other.test/pay", address_1: "www.other.test" },
+          address,
         });
         await waitForNotifications(container, 2);
         expect(sent).toHaveLength(2);
         for (const { text } of sent) {
-          expect(text).not.toContain("other.test");
+          expect(text).toContain(line);
           expect(text).toContain("Dhaka");
+          expect(text).not.toContain("other.test");
         }
-        expect(sent.find((s) => s.to === "staff@example.test")!.text).toContain("01700000000");
+        expect(sent.find((s) => s.to === "staff@example.test")!.text).toContain(inStaffEmail);
       });
 
       it("order without an email: the staff alert to every address, once; nothing to the customer", async () => {
