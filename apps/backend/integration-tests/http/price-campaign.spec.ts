@@ -415,10 +415,11 @@ medusaIntegrationTestRunner({
         const before = await listPrices(id);
         const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         const pricing = container.resolve(Modules.PRICING);
-        // A kept price of a sold-out product, which no failed fill below changes.
+        // A kept price of a sold-out product, which no failed fill below changes. Rows that are not
+        // a price change nothing.
         const kept = { variant_id: variant.Hik, amount: 100, currency_code: "bdt" };
         await pricing.updatePriceLists([
-          { id, metadata: { flash_sold_out: { [product.Hik!]: [kept] } } },
+          { id, metadata: { flash_sold_out: { [product.Hik!]: [null, kept] } } },
         ]);
         // The fill's own log entry (its last step) fails: the workflow undoes its steps.
         const real = audit.createAuditEntries.bind(audit);
@@ -479,17 +480,23 @@ medusaIntegrationTestRunner({
             rows.flatMap((r) => r[of] ?? []).sort((a, b) => a - b);
           expect([sorted("was"), sorted("now")]).toEqual([before, now]);
 
-          // The list's settings cannot be read: said, whatever the prices are. And the prices'
-          // own entry fails: the first one is there all the same.
+          // The list's settings cannot be read: said, whatever the prices are. And the first try of
+          // both entries fails: they are written a moment later, in the same order.
+          calls = 9; // no write fails: the list gets prices again
+          expect((await post(`price-lists/${id}/campaign`, other)).status).toBe(200);
           calls = 0;
           const lists = pricing.listPriceLists.bind(pricing);
           const broken = jest
             .spyOn(pricing, "listPriceLists")
             .mockImplementation(((...args: Parameters<typeof lists>) =>
               calls >= 2 ? Promise.reject(new Error("no answer")) : lists(...args)) as never);
-          write.mockImplementation(((data: { action: string; after: object }[]) => {
+          const tried: string[] = [];
+          write.mockImplementation(((data: { action: string }[]) => {
             calls += 1;
-            if (calls === 2 || data[0]?.action === "price_list.campaign.prices") {
+            const action = data[0]?.action ?? "";
+            if (calls > 1) tried.push(action.split(".").at(-1)!);
+            // The fill's own entry, then the first try of each of the two.
+            if (calls === 2 || tried.filter((a) => a === tried.at(-1)).length === 1) {
               return Promise.reject(new Error("audit down"));
             }
             return real(data as never);
@@ -502,8 +509,13 @@ medusaIntegrationTestRunner({
           } finally {
             broken.mockRestore();
           }
+          const until = Date.now() + 5000;
+          while ((await logged("prices")).length === entries && Date.now() < until) {
+            await new Promise((r) => setTimeout(r, 50));
+          }
           expect((await failed()).at(-1)).toMatchObject({ changed: true, readable: false });
-          expect(await logged("prices")).toHaveLength(entries);
+          expect(await logged("prices")).toHaveLength(entries + 1);
+          expect(tried.slice(1)).toEqual(["failed", "failed", "prices", "prices"]);
         } finally {
           write.mockRestore();
         }
