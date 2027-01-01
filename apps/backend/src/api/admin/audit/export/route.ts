@@ -12,6 +12,7 @@ import {
   buildAuditFilters,
   formatAuditCsvRow,
   summarizeExportFilters,
+  visibleEntries,
   type ExportableAuditEntry,
 } from "../../../../lib/audit/export";
 import { recordAudit } from "../../../../lib/audit/record";
@@ -33,7 +34,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const q = parsed.data;
   // The log keeps growing while we page through it: only rows that exist now are exported.
   const snapshot = new Date();
-  const baseFilters = atSnapshot(buildAuditFilters(q), snapshot);
+  const access = staffAccess(req);
+  const baseFilters = visibleEntries(access, atSnapshot(buildAuditFilters(q), snapshot));
   const audit = req.scope.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
 
   const [, totalMatching] = await audit.listAndCountAuditEntries(baseFilters, { take: 1 });
@@ -55,7 +57,6 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 
   // The export's own entry is newer than the snapshot, so it is not in the file.
   const exportFilters = baseFilters;
-  const access = staffAccess(req);
   const includeCost = can(access, "cost.view");
 
   res.setHeader("Content-Type", "text/csv; charset=utf-8");

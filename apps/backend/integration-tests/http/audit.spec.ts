@@ -826,6 +826,89 @@ medusaIntegrationTestRunner({
           expect(JSON.stringify(hidden)).not.toMatch(/cost|margin|4871|clearing/i);
           // Asking for the cost entries by name does not show that there are any.
           expect((await entriesFor(reader, "&action=cost.")).count).toBe(0);
+          expect((await entriesFor(owner.headers, "&action=cost.")).count).toBe(1);
+        });
+
+        it("the whole log and the export follow cost.view too, also for old entries", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const accounts = await staffUser(container, "accounts"); // cost.view
+          const reader = await withoutCost();
+          await entry({
+            action: "cost.update",
+            entity_type: "product_variant",
+            entity_id: variantId,
+            after: { cost_amount: 4871 },
+          });
+          await entry({
+            action: "price_list.campaign.update",
+            entity_type: "price_list",
+            entity_id: "plist_1",
+            after: { reason: "Clearing old stock", products: 3 },
+          });
+          await entry({
+            action: "promotions.activate",
+            entity_type: "promotion",
+            entity_id: "promo_1",
+            after: { code: "EID", reason: "Launch under cost" },
+          });
+          await entry({
+            action: "user.mfa_reset",
+            entity_type: "user",
+            entity_id: "user_1",
+            after: { reason: "lost phone" },
+          });
+          const read = async (path: string, headers: object) =>
+            api.get(path, { headers, responseType: "text", transformResponse: (d: unknown) => d });
+          const hidden = /4871|cost\.update|Clearing old stock|Launch under cost/;
+          const log = "/admin/audit?limit=200";
+          const file = "/admin/audit/export";
+          const all = async (path: string, headers: object) => {
+            const seen = String((await read(path, headers)).data);
+            for (const text of ["4871", "Clearing old stock", "Launch under cost"]) {
+              expect(seen).toContain(text);
+            }
+          };
+          const some = async (path: string, headers: object) => {
+            const seen = String((await read(path, headers)).data);
+            expect(seen).not.toMatch(hidden);
+            for (const left of ["price_list.campaign.update", "EID", "lost phone"]) {
+              expect(seen).toContain(left);
+            }
+          };
+          for (const staff of [owner, accounts]) {
+            await all(log, staff.headers);
+            await all(file, staff.headers);
+          }
+          await some(log, reader);
+          // A made role never exports; a default one can lose the cost price.
+          const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+          const [role] = await rbac.listRoles({ key: "accounts" });
+          const [cost_view] = await rbac.listRolePermissions({
+            role_id: role!.id,
+            permission_key: "cost.view",
+          });
+          await rbac.deleteRolePermissions(cost_view!.id);
+          await some(log, accounts.headers);
+          await some(file, accounts.headers);
+          // By the record's id and by the action's name as well.
+          const cost = async (query: string, headers: object) =>
+            (await api.get(`/admin/audit?${query}`, { headers })).data.count;
+          for (const query of [`entity_id=${variantId}`, "action=cost.update"]) {
+            expect(await cost(query, reader)).toBe(0);
+            expect(await cost(query, owner.headers)).toBe(1);
+          }
+        });
+
+        it("an empty product_id is refused, never the whole log", async () => {
+          const owner = await staffUser(getContainer(), "owner");
+          for (const value of ["", "x".repeat(101)]) {
+            const res = await api.get(`/admin/audit?product_id=${value}`, {
+              headers: owner.headers,
+              validateStatus: () => true,
+            });
+            expect(res.status).toBe(400);
+          }
         });
 
         it("needs audit.view, and an unknown product has no entries", async () => {
