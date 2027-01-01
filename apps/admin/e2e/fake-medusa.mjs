@@ -837,7 +837,7 @@ const server = createServer(async (req, res) => {
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)
   if (madeAnswer) return send(res, ...madeAnswer);
   if (pricesRoute(req, url, body, res)) return;
-  if (seoRoute(req, url, body, res)) return;
+  if (await seoRoute(req, url, body, res)) return;
   if (url.pathname === `/admin/products/${PRODUCT_ID}`) {
     if (req.method === "POST") {
       if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
@@ -1079,7 +1079,7 @@ function pricesRoute(req, url, body, res) {
 // --- Search appearance of the product screen (issue 2362) ---
 // POST /admin/products/:id/seo with the route table's rights; `/fake/seo {...}` sets metadata keys
 // (someone else's save, or a product that already has them).
-function seoRoute(req, url, body, res) {
+async function seoRoute(req, url, body, res) {
   if (req.method === "POST" && url.pathname === "/fake/seo") {
     product.metadata = { ...product.metadata, ...body };
     touch();
@@ -1089,7 +1089,11 @@ function seoRoute(req, url, body, res) {
   // Advanced SEO (issue 2363): the canonical check and the rule for Hide from Google.
   if (req.method === "GET" && url.pathname === "/admin/seo/canonical-check") {
     const path = url.searchParams.get("path") ?? "";
-    const known = new Set(products.map((p) => `/${p.handle}`));
+    // Product and category pages of the shop (a category's handle: its name in small letters).
+    const known = new Set([
+      ...products.map((p) => `/${p.handle}`),
+      ...CATEGORIES.map((c) => `/${c.name.toLowerCase()}`),
+    ]);
     const problem =
       path === "/hidden-page"
         ? "noindex"
@@ -1130,7 +1134,20 @@ function seoRoute(req, url, body, res) {
     }
     body.canonical_url = u.pathname;
   }
-  product.metadata = { ...product.metadata, ...body };
+  if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+  // As the server: text is stored with its spaces tidied, and "" removes the key.
+  const next = { ...product.metadata };
+  for (const [key, value] of Object.entries(body)) {
+    const v =
+      typeof value === "string" && key.startsWith("seo_")
+        ? value.replace(/\s+/g, " ").trim()
+        : key === "gtin" && typeof value === "string"
+          ? value.replace(/[\s-]/g, "")
+          : value;
+    if (v === "") delete next[key];
+    else next[key] = v;
+  }
+  product.metadata = next;
   touch();
   send(res, 200, { seo: body });
   return true;

@@ -114,6 +114,10 @@ test("the canonical page is checked as you type and found by product name", asyn
   await canonical.fill("/acme-dome-4mp");
   await expect(c.getByText("This page can be the canonical.")).toBeVisible();
   await expect(c.getByRole("alert")).toHaveCount(0);
+  // A category page is a page of the shop too.
+  await canonical.fill("/cameras");
+  await expect(c.getByText("This page can be the canonical.")).toBeVisible();
+  await expect(c.getByRole("alert")).toHaveCount(0);
 
   // Type-ahead: the products that match the words typed.
   await canonical.fill("Zenit");
@@ -150,12 +154,15 @@ test("GTIN: a wrong check digit is refused here; a right one is saved with the f
   await save(page).click();
   await expect(gtin).toBeFocused();
   expect(await writes()).toEqual([]);
-  await gtin.fill("4006381333931");
+  await gtin.fill("4006-3813 33931");
   await expect(c.getByText("Check digit is right.")).toBeVisible();
   await feedSwitch(page).click();
   await save(page).click();
   await expect(c.getByRole("status")).toHaveText("Saved");
-  expect(await posted(seoPath)).toEqual({ gtin: "4006381333931", merchant_feed: false });
+  expect(await posted(seoPath)).toEqual({ gtin: "4006-3813 33931", merchant_feed: false });
+  // The field shows what the server stored, and nothing is left to save.
+  await expect(gtin).toHaveValue("4006381333931");
+  await expect(save(page)).toHaveCount(0);
   expect(await metadata()).toMatchObject({ gtin: "4006381333931", merchant_feed: false });
 });
 
@@ -253,4 +260,22 @@ test("phone width: the card fits without sideways scrolling", async ({ page }) =
   );
   expect(overflow).toBeLessThanOrEqual(0);
   await shot(page, `seo-advanced-390-${process.env.CLIENT ?? "default"}`);
+});
+
+test("typing while a save runs is kept", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page);
+  const c = card(page);
+  const canonical = c.getByRole("combobox", { name: "Canonical page" });
+  await fakePost("/fake/slow", { ms: 1500 });
+  await canonical.fill("/acme-dome-4mp");
+  await save(page).click();
+  // While saving, the button's text is hidden behind a spinner.
+  const button = c.locator("button[type=submit]");
+  await expect(button).toHaveAttribute("aria-busy", "true");
+  await canonical.fill("/zenit-cable");
+  await expect(button).not.toHaveAttribute("aria-busy", "true");
+  expect(await posted(seoPath)).toEqual({ canonical_url: "/acme-dome-4mp" });
+  await expect(canonical).toHaveValue("/zenit-cable");
+  await expect(save(page)).toBeVisible();
 });

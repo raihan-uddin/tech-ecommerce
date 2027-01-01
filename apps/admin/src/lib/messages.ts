@@ -599,6 +599,7 @@ export const SEO = {
     help: "Shown when the page is shared on Facebook or WhatsApp. Empty: the first product photo is used.",
     none: "No sharing image of its own",
     current: "Current sharing image",
+    noPreview: "Preview not available. The link is kept; check it opens the photo.",
     fromPhotos: "Use one of the product's photos",
     usePhoto: (n: number) => `Use photo ${n}`,
     library: "Pick from library",

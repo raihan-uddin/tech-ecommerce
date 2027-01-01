@@ -2,14 +2,17 @@
 
 import { Button, Input, Modal, Toggle } from "@technova/ui";
 import { validGtin } from "@technova/clients/content-rules";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useId, useRef, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { PRODUCT, SEO_ADVANCED } from "../../lib/messages.ts";
+import type { Product } from "../../lib/product.ts";
+import { useSettled } from "../../lib/use-settled.ts";
 import {
   advancedChanges,
   advancedErrors,
   advancedOf,
+  afterSave,
   canonicalCheckPath,
   canonicalSearch,
   canonicalToCheck,
@@ -24,16 +27,6 @@ import { useLeaveWarning } from "./use-leave-warning.ts";
 const T = SEO_ADVANCED;
 type Row = { id: string; title?: string; handle?: string };
 
-/** The value a moment after typing stops. */
-function useSettled<V>(value: V, ms: number): V {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return settled;
-}
-
 /**
  * Advanced SEO (issue 2363, A05 143:414 "Advanced"): Show in Google (Hide from Google asks
  * first), the canonical page with a live check and product type-ahead, the Google and Meta feed
@@ -42,6 +35,7 @@ function useSettled<V>(value: V, ms: number): V {
  */
 export function AdvancedSeoCard() {
   const { product, rights, send, save } = useProduct();
+  const qc = useQueryClient();
   const [saved, setSaved] = useState<Advanced>(() => advancedOf(product.metadata));
   const [form, setForm] = useState<Advanced>(saved);
   const [confirming, setConfirming] = useState(false);
@@ -56,19 +50,23 @@ export function AdvancedSeoCard() {
 
   const mutation = useMutation({
     mutationFn: async (sent: typeof changes) => {
+      // Each write reads the product again: the saved values are what the server stored (it
+      // keeps a link of this shop as its path and drops GTIN spaces and dashes). A field typed in
+      // while the save ran keeps the typing.
+      const keep = (part: Partial<Advanced>) => {
+        const fresh = qc.getQueryData<{ product: Product }>(["product", product.id])?.product;
+        const stored = advancedOf(fresh?.metadata);
+        setSaved((s) => ({ ...s, ...afterSave(s, part, stored).saved }));
+        setForm((f) => afterSave(f, part, stored).form);
+      };
       if (Object.keys(sent.seo).length) {
         await send(seoPath(product.id), sent.seo);
-        setSaved((s) => ({ ...s, ...sent.seo }));
+        keep(sent.seo);
       }
       if (sent.noindex !== null) {
         await save({ metadata: { seo_noindex: sent.noindex } });
-        setSaved((s) => ({ ...s, noindex: sent.noindex! }));
+        keep({ noindex: sent.noindex });
       }
-      setForm((f) => ({
-        ...f,
-        ...(sent.seo.canonical_url !== undefined ? { canonical_url: sent.seo.canonical_url } : {}),
-        ...(sent.seo.gtin !== undefined ? { gtin: sent.seo.gtin } : {}),
-      }));
     },
   });
 

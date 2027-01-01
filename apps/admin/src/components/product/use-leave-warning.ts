@@ -2,14 +2,19 @@
 
 import { useEffect } from "react";
 
-/** While `dirty`, closing or reloading the tab asks first (the browser's own question). */
+/**
+ * The browser's own "Leave site?" question while a card has unsaved changes (closing the tab,
+ * reloading, typing another address). Browsers show their own text, not ours.
+ */
 export function useLeaveWarning(dirty: boolean) {
   useEffect(() => {
     if (!dirty) return;
-    const ask = (event: BeforeUnloadEvent) => {
+    const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
+      // Older Chromium asks only when returnValue is set.
+      event.returnValue = "";
     };
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 }

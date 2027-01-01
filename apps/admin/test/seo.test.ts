@@ -3,6 +3,7 @@ import {
   advancedChanges,
   advancedErrors,
   advancedOf,
+  afterSave,
   canonicalCheckPath,
   canonicalSearch,
   canonicalToCheck,
@@ -14,6 +15,7 @@ import {
   seoFormOf,
   serpCut,
   serpUrl,
+  sharingImageSrc,
   titleBnSuggestion,
   titleSuggestion,
   type SeoForm,
@@ -218,5 +220,41 @@ describe("advanced (issue 2363)", () => {
     expect(canonicalSearch("a")).toBe("");
     expect(canonicalSearch("https://x.example/a")).toBe("");
     expect(canonicalSearch("x".repeat(150))).toHaveLength(100);
+  });
+});
+
+describe("afterSave", () => {
+  const sent = { seo_title: "A  b", og_image: "" };
+  const stored = { ...seoFormOf({}), seo_title: "A b" };
+
+  it("takes what the server stored for the sent keys", () => {
+    const form = { ...seoFormOf({}), seo_title: "A  b", seo_description: "typed" };
+    const out = afterSave(form, sent, stored);
+    expect(out.saved).toEqual({ seo_title: "A b", og_image: "" });
+    // The field still showing what was sent shows the stored text; others stay as typed.
+    expect(out.form.seo_title).toBe("A b");
+    expect(out.form.seo_description).toBe("typed");
+  });
+
+  it("keeps what was typed while the save ran", () => {
+    const form = { ...seoFormOf({}), seo_title: "A b c", og_image: "/new.jpg" };
+    const out = afterSave(form, sent, stored);
+    expect(out.form.seo_title).toBe("A b c");
+    expect(out.form.og_image).toBe("/new.jpg");
+    expect(out.saved.seo_title).toBe("A b");
+  });
+});
+
+describe("sharingImageSrc", () => {
+  it("puts a path of the shop on the shop's host", () => {
+    expect(sharingImageSrc("/media/a.jpg", "shop.example")).toBe(
+      "https://shop.example/media/a.jpg",
+    );
+    expect(sharingImageSrc("https://cdn.example/a.jpg", "shop.example")).toBe(
+      "https://cdn.example/a.jpg",
+    );
+    expect(sharingImageSrc("/media/a.jpg", "")).toBeNull();
+    expect(sharingImageSrc("//evil.example/a.jpg", "shop.example")).toBeNull();
+    expect(sharingImageSrc("", "shop.example")).toBeNull();
   });
 });
