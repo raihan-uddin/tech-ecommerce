@@ -11,7 +11,8 @@ Source: issue 2308, epic 374 (Admin R1), `infra/compose.prod.yaml` (service `adm
   - **strong, unique passwords**: every staff account uses a password of its own (a password manager), never one used anywhere else. Medusa refuses fewer than 12 characters, common passwords and the last 5 (issue 288); two-factor is not required for now (owner, 31 Dec 2026), so the password is the only secret;
   - the Cloudflare rate-limit rule below, at the edge (stock Caddy has no rate limiter);
   - Caddy (`panel.` block): request bodies of at most **1 MiB**, **9 MiB** on `/api/admin/uploads` (413 above); the visitor's own `CF-Connecting-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` are always replaced (`upstream`); `noindex` on every answer and a `robots.txt` that disallows everything;
-  - headers: the app's own Content-Security-Policy (`frame-ancestors 'none'`); Caddy adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and HSTS to every answer, and a deny-all policy to its own answers. The session cookie is host-only on `panel.<domain>`, `HttpOnly` and `Secure` (its exact name and `SameSite` are set by the app, issue 2320);
+  - headers: the app's own Content-Security-Policy (`frame-ancestors 'none'`; scripts run only with a per-request nonce made in `src/proxy.ts`, issue 2322, so no page may be cached at Cloudflare or anywhere else); Caddy adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and HSTS to every answer, and a deny-all policy to its own answers. The session cookie is host-only on `panel.<domain>`, `HttpOnly` and `Secure` (its exact name and `SameSite` are set by the app, issue 2320);
+  - nothing is cached: Caddy sends `Cache-Control: no-store` on every answer of `panel.` except `/_next/static/*` (build files named by their content, which keep Next's immutable caching), over the app's own value (issue 2466). Every page carries its own script nonce, so a kept copy must never be handed out again; `deploy.sh` checks the header on `/login`;
   - port 3100 is never published: the tunnel is the only way in.
 - The browser never calls the API: the app asks `medusa-server:9000` from its server with the staff member's token. `ADMIN_CORS` and `AUTH_CORS` do not list `panel.<domain>`, and a request from `panel.<domain>` straight to the API is refused (`apps/backend/integration-tests/http/admin-write-guard.spec.ts`).
 - It is **off by default**: the service is in the Compose profile `admin`, which only runs when `COMPOSE_PROFILES` in the env file names it. With it off, a deploy changes nothing for the shop.
@@ -37,7 +38,7 @@ Needs a release that has the `admin` service (this one or newer); `release.yml` 
 
 1. In `/srv/<project>/.env`, add `admin` to `COMPOSE_PROFILES`, e.g. `COMPOSE_PROFILES=storefront,cms,admin`.
 2. Deploy the live version again (or the next one): `~/tech-ecommerce/infra/scripts/deploy.sh /srv/<project> <version>`. The deploy pulls `admin-<client>`, starts it and smoke-tests it; the log shows
-   `✔ panel.<domain>/login → 200` and `✔ panel.<domain>/robots.txt disallows everything`. If either fails, the deploy rolls back by itself.
+   `✔ panel.<domain>/login → 200`, `✔ panel.<domain>/robots.txt disallows everything` and `✔ panel.<domain>/login is sent with Cache-Control: no-store`. If any fails, the deploy rolls back by itself.
 3. From outside: `https://panel.<domain>/login` shows the sign-in page; sign in as a staff member; `https://admin.<domain>/app` and `/cms` work as before (still behind Access).
 4. Pilot (owner, 31 Dec): the owner and one or two staff first.
 

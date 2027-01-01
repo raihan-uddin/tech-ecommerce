@@ -483,7 +483,9 @@ test("a failed fill keeps the form, the new list stays off, and the retry uses i
   await save.click();
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "could not be saved" })).toBeVisible();
-  await expect(page).toHaveURL(/\/promotions\/campaigns\/new$/);
+  // The list it made is this page's now: its address and its name (issue 2429).
+  await expect(page).toHaveURL(/\/promotions\/campaigns\/plist_/);
+  await expect(page.getByRole("heading", { level: 1, name: "Retry sale" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Retry sale");
   const kept = (await state()).lists.filter((l) => l.title === "Retry sale");
   expect(kept.map((l) => l.status)).toEqual(["draft"]);
@@ -495,6 +497,9 @@ test("a failed fill keeps the form, the new list stays off, and the retry uses i
   await save.click();
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/promotions\/campaigns\/plist_/);
+  // The saved campaign's page: nothing left to save.
+  await expect(page.getByText(/Sale campaign · Running/)).toBeVisible();
+  await expect(save).toBeDisabled();
   const after = (await state()).lists.filter((l) => l.title === "Retry sale");
   expect(after.map((l) => [l.status, l.products])).toEqual([["active", [BULLET]]]);
 });

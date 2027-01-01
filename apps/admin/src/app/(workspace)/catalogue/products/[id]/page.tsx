@@ -4,6 +4,7 @@ import { isProductId } from "../../../../../lib/admin-api.ts";
 import { PRODUCT, SIGN_IN_ERRORS } from "../../../../../lib/messages.ts";
 import { priceRights } from "../../../../../lib/price.ts";
 import { readStaff } from "../../../../../lib/staff.ts";
+import { SessionEnded } from "../../../../../components/session-ended.tsx";
 
 export const metadata = { title: PRODUCT.pageTitle };
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const staff = await readStaff();
   if (staff.kind === "anonymous") redirect("/login");
-  if (staff.kind === "gone") redirect("/api/session/clear");
+  if (staff.kind === "gone") return <SessionEnded />;
   if (staff.kind === "down") {
     return (
       <main>
