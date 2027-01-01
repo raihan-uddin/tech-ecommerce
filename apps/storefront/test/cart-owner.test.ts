@@ -44,6 +44,8 @@ let paymentId: string;
 let noAnswer: boolean;
 /** Money came for it that the shop has to check (issue 2267). */
 let needsCheck: boolean;
+/** What the backend answers when it is asked about the open payment; null = it is down. */
+let asked: string | null;
 /** The backend finds out on a renewal that the old payment arrived. */
 let renewal: { skipped: number; status: number; paid?: boolean; body?: string };
 let completion: { status: number; body: unknown };
@@ -68,6 +70,7 @@ beforeEach(() => {
   paymentId = "payses_1";
   noAnswer = false;
   needsCheck = false;
+  asked = "settled";
   renewal = { skipped: 0, status: 200 };
   completion = {
     status: 400,
@@ -102,6 +105,9 @@ beforeEach(() => {
     }
     if (pathname === "/store/carts/cart_old/cancel-payment" && old === "open") {
       return json({ status: cancelled });
+    }
+    if (pathname === "/store/carts/cart_old/open-payment" && old === "open") {
+      return asked ? json({ status: asked }) : json({ message: "down" }, 500);
     }
     // Reading the shopper's own cart works while its payment is open.
     if (pathname === "/store/carts/cart_old" && old === "open" && calls.at(-1)!.startsWith("GET")) {
@@ -438,10 +444,15 @@ describe("the shopper's own cart while its payment is open (issue 1887)", () => 
       expect(calls.some((c) => c.endsWith("/open-payment"))).toBe(false);
     });
 
-    it("money came that the shop has to check: never failed, and no second payment (issue 2267)", async () => {
-      needsCheck = true;
-      expect(await confirmPayment("en")).toEqual({ status: "problem" });
-    });
+    it.each(["held", null])(
+      "money came that the shop has to check: staff are told now, and the page says so (issue 2267): %s",
+      async (answer) => {
+        needsCheck = true;
+        asked = answer;
+        expect(await confirmPayment("en")).toEqual({ status: "problem" });
+        expect(calls.filter((c) => c === "GET /store/carts/cart_old/open-payment")).toHaveLength(1);
+      },
+    );
 
     it("still failed: back to checkout", async () => {
       completion = {

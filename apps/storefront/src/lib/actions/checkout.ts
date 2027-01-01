@@ -374,8 +374,9 @@ async function tryOrder(
       }
       if (payment === "failed" && ("pending" in completion || "problem" in completion)) {
         // Every method is free only when the gateway was asked and it still failed. An error may
-        // have come before the question, or money came that staff decide about (issue 2267).
-        const answer = "problem" in completion ? await askOpenPayment(cart!.id) : null;
+        // have come before the question, and "pending" is also the answer when money came that
+        // staff decide about (issue 2267).
+        const answer = await askOpenPayment(cart!.id);
         const now = await getCart();
         closed = !now;
         open =
@@ -731,7 +732,12 @@ async function confirm(locale: "en" | "bn", paying?: string): Promise<ConfirmPay
     if (!after) return { status: "none" };
     if (replaced) return { status: "replaced" };
     // Not failed: money came, and staff look at it. Nobody is asked to pay again (issue 2267).
-    if (after === "failed" && needsCheck) return { status: "problem" };
+    // Asking puts it on their list now, not at the next payment check. It never throws: without an
+    // answer the page is the same.
+    if (after === "failed" && needsCheck) {
+      await askOpenPayment(cartId);
+      return { status: "problem" };
+    }
     if (after !== "pending") redirect(failed);
     // Kept by the backend as it asked just now. Another customer's cart does not say it.
     return { status: noAnswer ? "unsure" : "pending", payment };

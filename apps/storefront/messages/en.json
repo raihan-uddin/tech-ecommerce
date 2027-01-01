@@ -1032,7 +1032,7 @@
     "payCheckAgain": "Check again",
     "payBack": "Back to checkout",
     "payCart": "View Cart",
-    "payProblem": "Your payment is safe, but we could not place your order automatically. Our team will check it and contact you. Please do not pay again.",
+    "payProblem": "Your payment is safe, but your order has not been placed yet. Please do not pay again. Our team will check it and contact you.",
     "paySoldOut": "No money was taken, and no order was placed. Before your payment was confirmed, there was no longer enough stock for something in your cart. Please check your cart.",
     "payProblemCall": "You can also call us on {phone}.",
     "payBackWarn": "Go back only if you did not pay. If money was taken and you pay again, you will be charged twice.",

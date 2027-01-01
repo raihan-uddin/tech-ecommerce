@@ -59,7 +59,7 @@ type Cart = {
     | "other_amount"
     | "yesterday";
   /** What the gateway says of a "failed" payment when it is asked once more (issue 2101). */
-  gateway_then?: "paid" | "silent" | "problem";
+  gateway_then?: "paid" | "silent" | "problem" | "needs_check";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
   /** Options without a price for this cart (POST /__mock/carts/:id/no-price, codes). */
@@ -249,6 +249,11 @@ const PAYMENT_OPEN = {
   type: "not_allowed",
   code: "cart_payment_open",
   message: "An online payment for this cart is open.",
+};
+const PAYING = {
+  type: "not_allowed",
+  code: "cart_paying",
+  message: "A payment for this cart is in progress.",
 };
 
 export const shippingOptions = [
@@ -506,7 +511,9 @@ const PRICE_CHANGED = {
 
 /** Like the backend: a payment that failed is asked about once more. */
 function askAgain(c: Cart) {
-  if (c.gateway === "failed" && c.gateway_then) c.gateway = c.gateway_then;
+  if (c.gateway !== "failed" || !c.gateway_then) return;
+  if (c.gateway_then === "needs_check") c.needs_check = true;
+  else c.gateway = c.gateway_then;
 }
 
 /** The cart's products total, without the payment fee line. */
@@ -712,7 +719,7 @@ export function handleCarts(
   // "silent" = the gateway does not say whether it was paid;
   // "other_amount" = the shop received money, but not the amount of the order.
   // "yesterday" = its order is older than 24 hours: the confirmation does not open again.
-  // {then: "paid" | "silent" | "problem"} with "failed": what it says when it is asked once more.
+  // {then: "paid" | "silent" | "problem" | "needs_check"} with "failed": what it says when it is asked once more.
   // {reason: "cancelled" | "failed"} with "failed": which one the gateway told the backend.
   // {needs_check: true} with "failed": money of another amount came, and staff decide about it.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
@@ -855,11 +862,7 @@ export function handleCarts(
       askAgain(c);
       if (isGateway(c.provider_id) && c.gateway !== "failed") return json(res, 409, PAYMENT_OPEN);
       if (c.needs_check) {
-        return json(res, 409, {
-          type: "not_allowed",
-          code: "cart_paying",
-          message: "A payment for this cart is in progress.",
-        });
+        return json(res, 409, PAYING);
       }
       const providerId = String(body.provider_id);
       if (providerId === SHOWROOM && !pickupOn) return json(res, 400, PICKUP_OFF);
@@ -1214,6 +1217,14 @@ export function handleCarts(
   if (held && method !== "GET" && !["renew", "complete", "cancel-payment"].includes(sub ?? "")) {
     return (json(res, 409, PAYMENT_OPEN), true);
   }
+  // Nor while staff decide about money that came for it (issue 2267).
+  if (
+    c.needs_check &&
+    method !== "GET" &&
+    !["renew", "complete", "cancel-payment"].includes(sub ?? "")
+  ) {
+    return (json(res, 409, PAYING), true);
+  }
   /** Not paid, and it can still be: also when the products are sold out meanwhile. */
   const unpaid = c.gateway === "unpaid" || c.gateway === "sold_out";
   if (sub === "open-payment" && method === "GET") {
@@ -1226,13 +1237,15 @@ export function handleCarts(
       ? isGateway(c.provider_id)
         ? "paid"
         : "ordered"
-      : !held || unpaid
-        ? "cancelled"
-        : c.gateway === "silent"
-          ? "unknown"
-          : c.gateway === "other_amount"
-            ? "cancelled_paid"
-            : "paid";
+      : c.needs_check
+        ? "paid"
+        : !held || unpaid
+          ? "cancelled"
+          : c.gateway === "silent"
+            ? "unknown"
+            : c.gateway === "other_amount"
+              ? "cancelled_paid"
+              : "paid";
     if (status.startsWith("cancelled")) {
       c.provider_id = undefined;
       c.fee = undefined;

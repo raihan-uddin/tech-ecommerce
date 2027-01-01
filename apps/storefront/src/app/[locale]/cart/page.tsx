@@ -35,7 +35,7 @@ import { toCardProduct } from "../../../lib/catalog/products.ts";
 import { linkablePages } from "../../../lib/data/cms-pages.ts";
 import { getProductsByIds, getStockStates } from "../../../lib/data/products.ts";
 import { askOpenPayment } from "../../../lib/checkout-data.ts";
-import { gatewayPayment, openPaymentUrl } from "../../../lib/checkout.ts";
+import { gatewayPayment, gatewaySession, openPaymentUrl } from "../../../lib/checkout.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { parseRecentIds, RECENT_COOKIE, showRecentRow } from "../../../lib/recently-viewed.ts";
 import { accountsLive, routes } from "../../../lib/routes.ts";
@@ -89,8 +89,10 @@ export default async function CartPage({ params, searchParams }: Props) {
   const cart = raw ? toCartView(raw) : null;
   // Its payment is open: the cart stays as it is until that is settled (issue 1887).
   const paying = !!raw && gatewayPayment(raw) === "pending";
+  // Money came for it that the shop has to check: the same until staff settled it (issue 2267).
+  const held = !!raw && !paying && !!gatewaySession(raw)?.needsCheck;
   const hotline =
-    paying || query.payment === "cancelled_paid"
+    paying || held || query.payment === "cancelled_paid"
       ? (await getBusinessSettings())?.hotline
       : undefined;
 
@@ -230,6 +232,18 @@ export default async function CartPage({ params, searchParams }: Props) {
             phone={hotline}
           />
         </NextIntlClientProvider>
+      ) : held ? (
+        <Alert variant="warning">
+          <span className="flex flex-col items-start gap-3">
+            <span>
+              {tCheckout("payProblem")}
+              {hotline ? <> {tCheckout("payProblemCall", { phone: hotline })}</> : null}
+            </span>
+            <ButtonLink href={href(routes.paymentReturn, locale)} variant="secondary">
+              {tCheckout("payCheckAgain")}
+            </ButtonLink>
+          </span>
+        </Alert>
       ) : query.payment === "cancelled" ? (
         <PaymentCancelled text={tCheckout("openCancelled")} />
       ) : query.payment === "cancelled_paid" ? (
@@ -243,7 +257,7 @@ export default async function CartPage({ params, searchParams }: Props) {
       ) : null}
       {/* A disabled fieldset disables every control in it. */}
       <fieldset
-        disabled={paying}
+        disabled={paying || held}
         className="grid min-w-0 grid-cols-1 items-start gap-4 md:gap-6 lg:grid-cols-[1fr_--spacing(88)] xl:grid-cols-[1fr_--spacing(95)]"
       >
         {/* Left column (T-06 198:6745): the lines, then the cross-sell row. Below lg the wrapper
