@@ -419,7 +419,7 @@ medusaIntegrationTestRunner({
 
         const { status, data } = await figures(manager);
         expect(status).toBe(200);
-        expect(data).toMatchObject({ tests: 0, capped: false, own_location: false });
+        expect(data).toMatchObject({ tests: 0, cancelled: 0, capped: false, own_location: false });
         expect(data.couriers).toEqual([
           {
             courier: "Sundarban Courier",
@@ -444,7 +444,7 @@ medusaIntegrationTestRunner({
         ]);
         // Each figure is what the list shows for the same courier and days.
         for (const c of data.couriers) {
-          const q = `?courier=${encodeURIComponent(c.courier!)}&from=${data.from}&to=${data.to}`;
+          const q = `?counted=1&courier=${encodeURIComponent(c.courier!)}&from=${data.from}&to=${data.to}`;
           expect((await list(manager, q)).data.counts).toMatchObject({
             all: c.parcels,
             delivered: c.delivered,
@@ -468,6 +468,75 @@ medusaIntegrationTestRunner({
           .createStockLocations({ name: "Another branch" });
         await rbac.setUserRole(warehouse.user.id, "warehouse_stock", elsewhere.id);
         expect((await figures(warehouse)).data).toMatchObject({ couriers: [], own_location: true });
+      });
+
+      it("performance: a booking cancelled before pickup is no courier's; the list shows what counts (issue 581)", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        await connect(container);
+        const post = async (path: string, body: object) => {
+          const res = await api.post(path, body, opts(manager.headers));
+          expect([path, res.status, res.data]).toEqual([path, 200, expect.anything()]);
+        };
+        type P = Awaited<ReturnType<typeof packed>>;
+        const url = (p: P) => `/admin/orders/${p.order.id}/fulfillments/${p.id}`;
+        const book = (p: P) => post(`${url(p)}/courier-booking`, { courier: FAKE_COURIER });
+        const cancel = (p: P) =>
+          post(`${url(p)}/courier-booking/cancel`, { reason: "Customer changed mind" });
+        const fulfillments = container.resolve(Modules.FULFILLMENT);
+        const change = async (p: P, booking: object) => {
+          const { metadata } = await fulfillments.retrieveFulfillment(p.id);
+          const courier_booking = { ...(metadata!.courier_booking as object), ...booking };
+          await fulfillments.updateFulfillment(p.id, {
+            metadata: { ...metadata, courier_booking },
+          });
+        };
+
+        // Picked up, then cancelled: by our staff, and by the courier itself.
+        const byUs = await packed(container, manager);
+        const byCourier = await packed(container, manager);
+        await book(byUs);
+        await book(byCourier);
+        courier.state.status = "in_transit";
+        await syncCourierStatuses(container);
+        await cancel(byUs);
+        courier.state.status = "cancelled";
+        await syncCourierStatuses(container);
+        // Never picked up: cancelled, also by the courier; put back in the stock after it; and one
+        // from before the store kept the status that a cancel ended.
+        const early = await packed(container, manager);
+        const refused = await packed(container, manager);
+        const back = await packed(container, manager);
+        const old = await packed(container, manager);
+        await book(refused);
+        await syncCourierStatuses(container);
+        for (const p of [early, back, old]) {
+          await book(p);
+          await cancel(p);
+        }
+        await post(`${url(back)}/not-arrived`, { result: "came_back", sellable: true });
+        await change(old, { cancelled_from: null });
+        // A test booking, and a parcel that still waits but names a courier.
+        const test = await packed(container, manager);
+        await book(test);
+        await change(test, { sandbox: true });
+        const waiting = await packed(container, manager);
+        await fulfillments.updateFulfillment(waiting.id, { metadata: { courier: FAKE_COURIER } });
+
+        const res = await api.get("/admin/shipments/performance", opts(manager.headers));
+        expect(res.data).toMatchObject({
+          couriers: [{ courier: FAKE_COURIER, parcels: 2, open: 0, delivered: 0, returned: 2 }],
+          tests: 1,
+          cancelled: 4,
+        });
+        const q = `?courier=${FAKE_COURIER}&from=${res.data.from}&to=${res.data.to}`;
+        expect((await list(manager, q)).data.counts).toMatchObject({ all: 8, returning: 6 });
+        const counted = await list(manager, `${q}&counted=1`);
+        expect(counted.data.counts).toMatchObject({ all: 2, returning: 2, waiting: 0, booked: 0 });
+        expect(counted.data.shipments.map((s) => s.id).sort()).toEqual(
+          [byUs.id, byCourier.id].sort(),
+        );
+        expect((await list(manager, "?counted=yes")).status).toBe(400);
       });
 
       it("permissions: no orders.view is refused; no customers.view hides the phone; limits", async () => {

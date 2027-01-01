@@ -11,8 +11,8 @@ import { loadShipments } from "../../../../lib/shipments-list";
 /**
  * GET /admin/shipments/performance (`orders.view`, issue 581): how each courier did with the
  * parcels packed in the last PERFORMANCE_DAYS days (Dhaka), from the rows GET /admin/shipments
- * lists for the same days → { couriers: CourierPerformance[], tests (test bookings, not counted),
- * capped, from, to, own_location }. Counts and days only: no customer, no amount.
+ * lists for the same days with `counted=1` → { couriers: CourierPerformance[], tests (test
+ * bookings) and cancelled (bookings cancelled before the pickup), both not counted, capped, from, to, own_location }. Counts and days only: no customer, no amount.
  *
  * Staff limited to a location get the figures of their own location's parcels, as in the list.
  */

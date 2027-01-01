@@ -39,6 +39,18 @@ async function ready(page: Page) {
   ).toBeVisible();
 }
 
+/**
+ * The product searches this page sends from now on. Not the fake API's log: it also holds a late
+ * request of the test before, and what the page read on the server (Home's counts).
+ */
+function productSearches(page: Page) {
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/admin/products-overview")) asked.push(r.url());
+  });
+  return asked;
+}
+
 async function shot(page: Page, name: string) {
   if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
 }
@@ -82,12 +94,14 @@ test("⌘K opens the palette; typing ranks pages and Enter jumps", async ({ page
 
 test("⌘K finds a product by name or SKU and an action", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  const asked = productSearches(page);
   await as(page, OWNER);
   await page.goto("/");
   await page.getByRole("button", { name: /Search products or pages/ }).click();
   await search(page).fill("TN-NVR");
   const product = palette(page).getByRole("option", { name: /Zenit Recorder 16/ });
   await expect(product).toContainText("SKU TN-NVR-0016");
+  expect(asked).not.toEqual([]); // the tests below count on seeing them
   await shot(page, "palette-1440");
   await product.click();
   await expect(page).toHaveURL(/\/catalogue\/products\/prod_/);
@@ -105,6 +119,7 @@ test("⌘K finds a product by name or SKU and an action", async ({ page }) => {
 
 test("⌘K offers only what the role may use", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  const asked = productSearches(page);
   await as(page, ["orders.view"], ["/settings/store"]);
   await page.goto("/");
   await ready(page);
@@ -114,31 +129,22 @@ test("⌘K offers only what the role may use", async ({ page }) => {
   await expect(palette(page).getByRole("option", { name: /Settings/ })).toHaveCount(0);
   await search(page).fill("acme");
   await expect(palette(page).getByRole("status")).toHaveText("Nothing matches.");
-  expect(
-    ((await (await fetch(`${fake}/log`)).json()) as string[]).filter((l) =>
-      l.startsWith("GET /admin/products-overview"),
-    ),
-  ).toEqual([]);
+  expect(asked).toEqual([]);
 });
 
 test("⌘K finds no products when the shop hides the products menu", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   // The role may view the catalogue, but the shop hid its menu item (hidden_menu).
+  const asked = productSearches(page);
   await as(page, OWNER, ["/products"]);
   await page.goto("/");
   await ready(page);
-  // What the palette asks, not what the page itself read on the server (Home's counts).
-  const before = ((await (await fetch(`${fake}/log`)).json()) as string[]).length;
   await page.keyboard.press("ControlOrMeta+k");
   await expect(palette(page).getByRole("option", { name: "Orders", exact: true })).toBeVisible();
   await search(page).fill("TN-NVR");
   await expect(palette(page).getByRole("status")).toHaveText("Nothing matches.");
   await expect(palette(page).getByRole("option", { name: /Zenit Recorder 16/ })).toHaveCount(0);
-  expect(
-    ((await (await fetch(`${fake}/log`)).json()) as string[])
-      .slice(before)
-      .filter((l) => l.startsWith("GET /admin/products-overview")),
-  ).toEqual([]);
+  expect(asked).toEqual([]);
 });
 
 test("the account menu shows the role and signs out", async ({ page }) => {

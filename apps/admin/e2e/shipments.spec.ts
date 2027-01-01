@@ -93,14 +93,14 @@ test("the list: counts, statuses, cash, and the order of a parcel", async ({ pag
   await expect(page).toHaveURL(/\/orders\/shipments$/);
   await expect(page.getByRole("heading", { level: 1, name: "Shipments" })).toBeVisible();
   for (const [name, count] of [
-    ["All", 57],
-    ["Waiting for a courier", 2],
+    ["All", 60],
+    ["Waiting for a courier", 3],
     ["Booked", 2],
     ["On the way", 3],
     ["On hold", 1],
     ["Failed attempt", 1],
-    ["Returned or cancelled", 2],
-    ["Delivered", 46],
+    ["Returned or cancelled", 3],
+    ["Delivered", 47],
   ] as const) {
     await expect(tab(page, new RegExp(`^${name} ${count}$`))).toBeVisible();
   }
@@ -137,7 +137,7 @@ test("the list: counts, statuses, cash, and the order of a parcel", async ({ pag
   await shot(page, "shipments-1440");
 
   await page.getByRole("link", { name: "Next page" }).click();
-  await expect(page.getByText("51–57 of 57")).toBeVisible();
+  await expect(page.getByText("51–60 of 60")).toBeVisible();
   await page.goBack();
   await page.getByRole("link", { name: `Open order ${no(1100)}` }).click();
   await expect(page).toHaveURL(new RegExp(`order=${FIRST}`));
@@ -192,6 +192,7 @@ test("labels: the chosen parcels' orders in one PDF, a double-click opens it onc
   await pick(1097, " (1/2)").check();
   const bar = page.getByRole("region", { name: "Print labels" });
   await expect(bar).toContainText("2 parcels selected");
+  await expect(bar).toContainText("every packed parcel of these orders that is not delivered yet");
   await shot(page, "shipments-labels-1440", false);
   expect(await violations(page)).toEqual([]);
 
@@ -212,9 +213,11 @@ test("labels: the chosen parcels' orders in one PDF, a double-click opens it onc
   // Select all takes the parcels that can have a label.
   await tab(page, /^All/).click();
   await page.getByRole("checkbox", { name: /^Select all parcels/ }).check();
-  await expect(bar).toContainText("9 parcels selected");
-  await bar.getByRole("button", { name: "Clear the selection" }).click();
+  await expect(bar).toContainText("10 parcels selected");
+  // By keyboard: the button goes with the bar, and the focus is on the list's tabs.
+  await bar.getByRole("button", { name: "Clear the selection" }).press("Enter");
   await expect(bar).toHaveCount(0);
+  await expect(tab(page, /^All/)).toBeFocused();
 });
 
 test("the labels' tab says in one sentence why there is no PDF", async ({ page }) => {
@@ -245,19 +248,38 @@ test("courier performance: counts first, and each count opens the same parcels",
   await expect(of("Own delivery")).toContainText("1 of 1");
   await expect(of("Own delivery")).not.toContainText("%");
   await expect(of("Own delivery")).toContainText("Under 1 day");
-  await expect(page.getByText("1 test booking is not counted.")).toBeVisible();
+  await expect(page.getByText("2 test bookings are not counted.")).toBeVisible();
+  await expect(
+    page.getByText("1 booking cancelled before pickup. It is not counted."),
+  ).toBeVisible();
+  await expect(page.getByText(/^Not shown yet: how many parcels came on time/)).toBeVisible();
   await expect(page.getByText(/^Finished: delivered, or returned or lost/)).toBeVisible();
   expect(await fits(page)).toBe(true);
   expect(await violations(page)).toEqual([]);
   await shot(page, "performance-1440");
 
   await page.getByRole("link", { name: /^Delivered: 23 of 24, Pathao/ }).click();
-  await expect(page).toHaveURL(/tab=delivered&courier=Pathao&from=.+&to=/);
+  await expect(page).toHaveURL(/tab=delivered&courier=Pathao&counted=1&from=.+&to=/);
   await expect(tab(page, /^Delivered 23$/)).toHaveAttribute("aria-selected", "true");
   await expect(tab(page, /^All 27$/)).toBeVisible();
+  // The filter shows, and without it the test and the parcel that waits are back.
+  const counted = page.getByRole("checkbox", {
+    name: "Only parcels counted in Courier performance",
+  });
+  await expect(counted).toBeChecked();
+  await expect(page.getByText(/^Not shown now: /)).toBeVisible();
+  await shot(page, "shipments-counted-1440", false);
+  await counted.click();
+  await expect(page).not.toHaveURL(/counted/);
+  await expect(tab(page, /^Delivered 24$/)).toBeVisible();
+  await expect(tab(page, /^All 29$/)).toBeVisible();
+  await expect(counted).toBeFocused();
   await page.goBack();
-  await page.getByRole("link", { name: /^Returned or lost: 1 of 24, Pathao/ }).click();
+  await expect(counted).toBeChecked();
+  await page.goBack();
+  await page.getByRole("link", { name: /^Returned or lost: 1 of 23, Steadfast/ }).click();
   await expect(rows(page)).toHaveCount(1);
+  await expect(tab(page, /^All 25$/)).toBeVisible();
 });
 
 test("a role sees what it may: no phone, no cash page, 31 days", async ({ page }) => {
@@ -342,7 +364,9 @@ for (const width of [1280, 820, 390]) {
     expect(await violations(page)).toEqual([]);
     await shot(page, `shipments-labels-${width}`, false);
     await page.goto("/orders/shipments/performance");
-    await expect(page.getByText("23 of 24").filter({ visible: true })).toBeVisible();
+    const figure = page.getByText("23 of 24").filter({ visible: true });
+    await expect(figure).toBeVisible();
+    expect((await figure.boundingBox())!.height).toBeGreaterThanOrEqual(24);
     expect(await fits(page)).toBe(true);
     expect(await violations(page)).toEqual([]);
     await shot(page, `performance-${width}`);

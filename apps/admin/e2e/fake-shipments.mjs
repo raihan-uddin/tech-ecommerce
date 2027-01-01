@@ -42,6 +42,7 @@ function parcel(i, group, more = {}) {
     carried_by: null,
     sandbox: false,
     booking_unclear: false,
+    booking_cancelled: false,
     not_arrived: null,
     bookable: !courier,
     cod_amount: 2500 + i * 10,
@@ -80,6 +81,11 @@ const PARCELS = [
   parcel(8, "returning", { not_arrived: "lost", cod_amount: 0 }),
   parcel(9, "returning", { ...STEADFAST, status: "returned", cod_amount: 0 }),
   parcel(10, "booked", { ...STEADFAST, status: "packed", sandbox: true, cod_amount: null }),
+  // A test that was delivered, a booking cancelled before pickup, and one parcel packed again that
+  // still has its courier's name: in the list, in no figure.
+  delivered(57, 1, { sandbox: true }),
+  parcel(58, "returning", { ...STEADFAST, status: "cancelled", booking_cancelled: true }),
+  parcel(59, "waiting", { courier: "Pathao" }),
   delivered(11, 2, { failed_before: true }),
   delivered(12, 1),
   delivered(13, 0.4, OWN),
@@ -88,6 +94,7 @@ const PARCELS = [
   ...Array.from({ length: 42 }, (_, n) => delivered(15 + n, 2, n % 2 ? STEADFAST : {})),
 ];
 
+const isCounted = (r) => r.group !== "waiting" && !r.sandbox && !r.booking_cancelled;
 const PUBLIC = (limited) => (row) => {
   const out = { ...row };
   delete out.failed_before;
@@ -124,8 +131,8 @@ export function shipmentsRoute(req, url, me) {
   const capped = !!options.capped;
   if (url.pathname === "/admin/shipments/performance") {
     const [from, to] = [day(NOW - 29 * DAY), day(NOW)];
-    const sent = within(from, to).filter((r) => r.group !== "waiting");
-    const real = sent.filter((r) => !r.sandbox);
+    const packed = within(from, to);
+    const real = packed.filter(isCounted);
     const couriers = [...new Set(real.map((r) => r.courier))].map((courier) => {
       const mine = real.filter((r) => r.courier === courier);
       const count = (is) => mine.filter(is).length;
@@ -151,8 +158,9 @@ export function shipmentsRoute(req, url, me) {
       };
     });
     couriers.sort((a, b) => b.parcels - a.parcels);
-    const tests = sent.length - real.length;
-    return [200, { couriers, tests, capped, from, to, own_location }];
+    const tests = packed.filter((r) => r.group !== "waiting" && r.sandbox).length;
+    const cancelled = packed.filter((r) => r.booking_cancelled).length;
+    return [200, { couriers, tests, cancelled, capped, from, to, own_location }];
   }
 
   const limited = !can("customers.export");
@@ -172,7 +180,9 @@ export function shipmentsRoute(req, url, me) {
   const inDays = within(from, to);
   const courier = q.get("courier");
   const filtered = inDays.filter(
-    (r) => !courier || r.courier === (courier === "none" ? null : courier),
+    (r) =>
+      (!courier || r.courier === (courier === "none" ? null : courier)) &&
+      (!q.has("counted") || isCounted(r)),
   );
   const rows = status === "all" ? filtered : filtered.filter((r) => r.group === status);
   const counts = { all: filtered.length };

@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { SHIPPING_MODULE } from "../modules/shipping";
 import type ShippingModuleService from "../modules/shipping/service";
-import type { ShipmentRow } from "./shipments-list";
+import { isCounted, type ShipmentRow } from "./shipments-list";
 
 /** "Courier performance" is about the parcels packed in this many days, today included. */
 export const PERFORMANCE_DAYS = 30;
@@ -20,7 +20,7 @@ export type CourierPerformance = {
   /** Of `open`: booked and not picked up yet. */
   booked: number;
   delivered: number;
-  /** The list's "Returned or cancelled": coming back, came back, lost, or cancelled after it left. */
+  /** The list's "Returned or cancelled": coming back, came back, lost, or cancelled after the pickup. */
   returned: number;
   /** Of `returned`: those staff said are lost. */
   lost: number;
@@ -36,16 +36,16 @@ export type CourierPerformance = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * One line per courier, most parcels first. Left out: parcels still waiting for a courier, and
- * test bookings (`tests`), which are no real parcels. `failedIds`: parcels staff entered a failed
+ * One line per courier, most parcels first, of the parcels that count (`isCounted`). Left out and
+ * told apart: test bookings (`tests`), and real bookings cancelled before the pickup (`cancelled`).
+ * `failedIds`: parcels staff entered a failed
  * attempt for.
  */
 export function courierPerformance(
   rows: ShipmentRow[],
   failedIds: ReadonlySet<string>,
-): { couriers: CourierPerformance[]; tests: number } {
-  const out = rows.filter((r) => r.group !== "waiting");
-  const real = out.filter((r) => !r.sandbox);
+): { couriers: CourierPerformance[]; tests: number; cancelled: number } {
+  const real = rows.filter(isCounted);
   const names = [...new Set(real.map((r) => r.courier))];
   const couriers = names.map((courier): CourierPerformance => {
     const all = real.filter((r) => r.courier === courier);
@@ -80,7 +80,8 @@ export function courierPerformance(
     couriers: couriers.sort(
       (a, b) => b.parcels - a.parcels || (a.courier ?? "").localeCompare(b.courier ?? ""),
     ),
-    tests: out.length - real.length,
+    tests: rows.filter((r) => r.group !== "waiting" && r.sandbox).length,
+    cancelled: rows.filter((r) => r.booking_cancelled && !r.sandbox).length,
   };
 }
 

@@ -201,12 +201,15 @@ Open **Orders** and press **Shipments**. The list shows every packed parcel, las
 - **The tabs** say where the parcels are, for example **Waiting for a courier**, **On the way** or **Failed attempt**. Choose a **Courier** or the days the parcels were packed to see fewer.
 - **The cash** at the top is what customers still have to pay for parcels that are out: once for the couriers, once for your own team. A parcel whose amount is not certain is not in it.
 - Press an order number to see the order. Press a tracking number to open the courier's page.
-- **Print labels:** tick the parcels and choose the paper. The PDF opens in a new tab. It has every packed parcel of these orders.
+- **Print labels:** tick the parcels and choose the paper. The PDF opens in a new tab. It has every packed parcel of these orders that is not delivered yet.
 - **"Booking not certain"**: the courier may have the parcel already. Look on the courier's website before you book it again.
 - To book a courier or to enter what happened to a parcel, press **Book and update parcels**. It opens the old admin.
 
 **Courier performance** (top right) shows, for each courier and your own team, what happened to the parcels packed in the last 30 days: how many were delivered, how long it took, and how many had a failed attempt, came back or got lost. Press a number to see these parcels. Below the table you read what each number counts.
 
+- The list that opens has only the parcels that are counted. Take the tick away at **Only parcels counted in Courier performance** to see all of them again.
+- A booking that is cancelled before the courier picks the parcel up counts for no courier. Its number is above the table. If the shop does not know whether the parcel was picked up, it is a cancelled booking too.
+- Not shown yet: how many parcels came on time, and how long a courier takes to pay out the cash on delivery.
 - The numbers are only as good as what staff enter. A parcel that you mark as delivered two days late makes the courier look two days slower.
 - With few parcels, look at "3 of 4", not at which courier is better.
 

@@ -29,6 +29,7 @@ const row = (more: Partial<ShipmentRow>): ShipmentRow => ({
   carried_by: null,
   sandbox: false,
   booking_unclear: false,
+  booking_cancelled: false,
   not_arrived: null,
   bookable: false,
   cod_amount: 0,
@@ -40,7 +41,8 @@ const delivered = (days: number, more: Partial<ShipmentRow> = {}) =>
 describe("courier performance (issue 581)", () => {
   it("every parcel is open, delivered or returned, and only in one of them", () => {
     const again = delivered(3); // delivered after a failed attempt
-    const { couriers, tests } = courierPerformance(
+    const cancelled = { group: "returning", status: "cancelled", by_api: true } as const;
+    const figures = courierPerformance(
       [
         delivered(1),
         again,
@@ -51,12 +53,16 @@ describe("courier performance (issue 581)", () => {
         row({ group: "returning", status: "returning" }),
         row({ group: "returning", not_arrived: "came_back" }),
         row({ group: "returning", not_arrived: "lost" }),
-        row({ group: "waiting", status: null, courier: null, sent_at: null }),
+        // Not counted: packed again and still here, a test, and bookings nobody picked up.
+        row({ group: "waiting", status: null, sent_at: null }),
         delivered(1, { sandbox: true }),
+        row({ ...cancelled, booking_cancelled: true }),
+        row({ ...cancelled, booking_cancelled: true, courier: "RedX" }),
+        row({ ...cancelled, booking_cancelled: true, sandbox: true }),
       ],
       new Set([again.id]),
     );
-    expect(couriers).toEqual([
+    expect(figures.couriers).toEqual([
       {
         courier: "Pathao",
         parcels: 9,
@@ -71,7 +77,7 @@ describe("courier performance (issue 581)", () => {
         timed: 2,
       },
     ]);
-    expect(tests).toBe(1);
+    expect(figures).toMatchObject({ tests: 2, cancelled: 2 });
   });
 
   it("the days are the mean of the parcels whose times are known", () => {

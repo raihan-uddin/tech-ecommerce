@@ -2326,8 +2326,11 @@ export const SHIPMENTS = {
     courierNone: "No courier yet",
     from: "Packed from",
     to: "Packed until",
+    counted: "Only parcels counted in Courier performance",
     clear: "Clear filters",
   },
+  countedHelp:
+    "Not shown now: parcels that still wait for a courier, test bookings, and bookings cancelled before the courier picked the parcel up.",
   cash: {
     title: "Cash on its way",
     couriers: "Couriers still have to collect",
@@ -2361,7 +2364,7 @@ export const SHIPMENTS = {
     small: "Labels 100 × 150 mm",
     a4: "Labels on A4",
     bangla: "in বাংলা",
-    help: "Prints every packed parcel of the selected orders.",
+    help: "Prints every packed parcel of these orders that is not delivered yet.",
     clear: "Clear the selection",
   },
   /** The tab that did not get the labels' PDF. */
@@ -2425,12 +2428,14 @@ export const SHIPMENTS = {
     meaning: {
       title: "What is counted",
       lines: [
-        "Parcels: packed in these 30 days and given to a courier or to our own team, or booked. Not counted: parcels that still wait for a courier, store pickups and test bookings.",
+        "Parcels: packed in these 30 days and given to a courier or to our own team, or booked. Not counted: parcels that still wait for a courier, store pickups, test bookings and cancelled bookings.",
+        "Cancelled booking: cancelled before the courier picked the parcel up. Where the shop does not know if it was picked up, it is a cancelled booking too. It counts for no courier.",
         "Finished: delivered, or returned or lost. The rest is still booked, on the way, on hold or waits for another attempt.",
         "Delivered: our staff marked the parcel as delivered, or the courier's system said so. Shown out of the finished parcels.",
-        "Returned or lost: it is coming back, came back, was lost, or was cancelled at the courier after it left. Products that a customer sends back after the delivery are not here.",
+        "Returned or lost: it is coming back, came back, was lost, or was cancelled after the courier picked it up. Products that a customer sends back after the delivery are not here.",
         "Time to deliver: from the moment the parcel was marked as sent, or was booked through the courier's system, to delivered. A parcel marked late makes the time longer than it was.",
         "Failed attempt: parcels with at least one failed attempt on record, out of those that left the shop. A later delivery does not remove it.",
+        "Not shown yet: how many parcels came on time, and how long a courier takes to pay out the cash on delivery.",
       ],
       partly:
         "Where it says “Newest status only”, parcels were booked through the courier's system. The shop keeps only the newest status of those, so a failed attempt before it is missing from the figure.",
@@ -2439,6 +2444,10 @@ export const SHIPMENTS = {
     },
     tests: (n: number, text: string) =>
       n === 1 ? "1 test booking is not counted." : `${text} test bookings are not counted.`,
+    cancelled: (n: number, text: string) =>
+      n === 1
+        ? "1 booking cancelled before pickup. It is not counted."
+        : `${text} bookings cancelled before pickup. They are not counted.`,
     empty: {
       title: "No parcels sent in the last 30 days",
       description: "The figures appear when parcels are given to a courier.",

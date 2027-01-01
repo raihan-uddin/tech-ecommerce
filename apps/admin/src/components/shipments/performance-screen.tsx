@@ -6,7 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { SHIPMENTS } from "../../lib/messages.ts";
-import { dayText } from "../../lib/orders.ts";
+import { dayText, NO_COURIER } from "../../lib/orders.ts";
 import {
   daysText,
   PERFORMANCE_PATH,
@@ -16,12 +16,12 @@ import {
   type PerformanceResponse,
   type Tab,
 } from "../../lib/shipments.ts";
-import { QueryView } from "../screen-state.tsx";
+import { EmptyState, QueryView } from "../screen-state.tsx";
 import { Card, PageHeader, ResponsiveTable, type Column } from "../ui/index.ts";
 
 const P = SHIPMENTS.performance;
 const LINK =
-  "rounded-md font-bold text-fg-primary underline decoration-line-strong underline-offset-4 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  "inline-flex min-h-6 items-center rounded-md font-bold text-fg-primary underline decoration-line-strong underline-offset-4 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 /**
  * Courier performance (issue 581): per courier, what became of the parcels packed in the last 30
@@ -41,20 +41,31 @@ export function PerformanceScreen() {
         back={{ href: "/orders/shipments", label: P.back }}
         meta={data ? P.range(dayText(data.from), dayText(data.to)) : null}
       />
-      <QueryView query={query} isEmpty={(d) => d.couriers.length === 0} empty={P.empty}>
+      <QueryView
+        query={query}
+        isEmpty={(d) => d.couriers.length === 0 && !d.tests && !d.cancelled}
+        empty={P.empty}
+      >
         {(d) => (
           <>
             {d.own_location ? <Note>{SHIPMENTS.ownLocation}</Note> : null}
             {d.capped ? <Note>{P.capped}</Note> : null}
             {d.tests > 0 ? <Note>{P.tests(d.tests, formatNumber(d.tests))}</Note> : null}
-            <ResponsiveTable
-              from="lg"
-              className="lg:rounded-3xl lg:border lg:border-line-default lg:bg-surface-card lg:px-2 lg:pb-2 lg:shadow-float"
-              caption={P.title}
-              columns={columns(d)}
-              rows={d.couriers}
-              rowKey={(c) => c.courier ?? ""}
-            />
+            {d.cancelled > 0 ? (
+              <Note>{P.cancelled(d.cancelled, formatNumber(d.cancelled))}</Note>
+            ) : null}
+            {d.couriers.length ? (
+              <ResponsiveTable
+                from="lg"
+                className="lg:rounded-3xl lg:border lg:border-line-default lg:bg-surface-card lg:px-2 lg:pb-2 lg:shadow-float"
+                caption={P.title}
+                columns={columns(d)}
+                rows={d.couriers}
+                rowKey={(c) => c.courier ?? ""}
+              />
+            ) : (
+              <EmptyState {...P.empty} />
+            )}
             <Card title={P.meaning.title}>
               <ul className="flex list-disc flex-col gap-1.5 pl-5 text-body text-fg-secondary">
                 {[
@@ -96,13 +107,18 @@ const joined = (...parts: (string | null)[]) => parts.filter(Boolean).join(" · 
 function columns(d: PerformanceResponse): Column<Performance>[] {
   const C = P.columns;
   const name = (c: Performance) => c.courier ?? P.noCourier;
-  // The list for these days. Without a courier's name its filter also holds the parcels that
-  // still wait for one, so only a tab of its own shows the same number.
+  // The list for these days, with the parcels that count only: it holds as many as the figure says.
   const linked = (c: Performance, tab: Tab, count: number, what: string, text: string) =>
-    count > 0 && (c.courier || tab !== "all") ? (
+    count > 0 ? (
       <Link
         className={LINK}
-        href={shipmentsHref({ tab, courier: c.courier ?? "none", from: d.from, to: d.to })}
+        href={shipmentsHref({
+          tab,
+          courier: c.courier ?? NO_COURIER,
+          counted: true,
+          from: d.from,
+          to: d.to,
+        })}
         aria-label={P.show(`${what}: ${text}`, name(c))}
       >
         {text}

@@ -14,7 +14,14 @@ import {
 import { IconX } from "@technova/ui/icons";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useEffectEvent, useState, type MouseEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { isOrderId } from "../../lib/admin-api.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
@@ -88,6 +95,7 @@ export function ShipmentsScreen({
   // Without customers.export the server gives the first ROW_CAP rows and 31 days.
   const limited = !permissions.includes("customers.export");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const list = useRef<HTMLDivElement>(null);
 
   const hrefFor = (next: Partial<ListParams>) => shipmentsHref({ ...params, ...next });
   const go = (next: Partial<ListParams>, how: "push" | "replace" = "push") => {
@@ -235,22 +243,25 @@ export function ShipmentsScreen({
         <Filters params={params} couriers={data?.couriers ?? []} go={go} />
       </section>
 
+      {params.counted ? <Note>{S.countedHelp}</Note> : null}
       {limited ? <Note>{S.rangeHelp}</Note> : null}
       {data?.own_location ? <Note>{S.ownLocation}</Note> : null}
       {data?.capped ? <Note>{S.capped}</Note> : null}
       {data ? <CashTiles cod={data.cod} /> : null}
 
-      <Tabs
-        variant="chip"
-        label={S.tabsLabel}
-        value={params.tab}
-        onChange={(tab) => go({ tab: tab as ListParams["tab"] })}
-        items={TABS.map((t) => ({
-          id: t,
-          label: data ? `${S.tabs[t]} ${formatNumber(data.counts[t] ?? 0)}` : S.tabs[t],
-          panel: t === params.tab ? body() : null,
-        }))}
-      />
+      <div ref={list}>
+        <Tabs
+          variant="chip"
+          label={S.tabsLabel}
+          value={params.tab}
+          onChange={(tab) => go({ tab: tab as ListParams["tab"] })}
+          items={TABS.map((t) => ({
+            id: t,
+            label: data ? `${S.tabs[t]} ${formatNumber(data.counts[t] ?? 0)}` : S.tabs[t],
+            panel: t === params.tab ? body() : null,
+          }))}
+        />
+      </div>
 
       <MoreWork permissions={permissions} storeHost={storeHost} />
 
@@ -258,7 +269,20 @@ export function ShipmentsScreen({
       <p role="status" className="sr-only">
         {picked.length ? S.labels.selected(picked.length, formatNumber(picked.length)) : ""}
       </p>
-      {picked.length ? <LabelsBar rows={picked} onClear={() => setSelected(new Set())} /> : null}
+      {picked.length ? (
+        <LabelsBar
+          rows={picked}
+          onClear={(e) => {
+            setSelected(new Set());
+            // The button goes with the bar. By keyboard (no mouse click), go on at the list's tabs.
+            if (e.detail === 0) {
+              list.current
+                ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+                ?.focus();
+            }
+          }}
+        />
+      ) : null}
 
       <OrderDrawer
         id={params.order}
@@ -328,8 +352,18 @@ function Filters({
         min={params.from}
         onChange={(to) => go({ to }, "replace")}
       />
+      <Checkbox
+        className="md:self-center"
+        label={T.counted}
+        checked={params.counted}
+        onChange={(e) => go({ counted: e.target.checked })}
+      />
       {isFiltered(params) ? (
-        <Button variant="ghost" onClick={() => go({ ...DEFAULTS, tab: params.tab })}>
+        <Button
+          className="md:self-center"
+          variant="ghost"
+          onClick={() => go({ ...DEFAULTS, tab: params.tab })}
+        >
           {T.clear}
         </Button>
       ) : null}
@@ -455,7 +489,7 @@ function MoreWork({
 }
 
 /** B05's dark bar (149:2125): the labels of the chosen parcels, as a PDF in a new tab. */
-function LabelsBar({ rows, onClear }: { rows: Shipment[]; onClear: () => void }) {
+function LabelsBar({ rows, onClear }: { rows: Shipment[]; onClear: (e: MouseEvent) => void }) {
   const T = S.labels;
   const action =
     "inline-flex min-h-10 items-center rounded-full px-3 text-body-sm font-semibold text-fg-inverse-subtle hover:bg-surface-dark-2 hover:text-fg-inverse focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";

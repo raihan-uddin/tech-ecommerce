@@ -25,12 +25,13 @@ describe("shipments URL state (issue 581)", () => {
   it("reads known values and drops everything else", () => {
     const p = parseParams(
       new URLSearchParams(
-        `tab=failed&courier=Own+delivery&from=2026-12-01&to=2026-12-31&page=2&order=${ORDER}&q=017`,
+        `tab=failed&courier=Own+delivery&counted=1&from=2026-12-01&to=2026-12-31&page=2&order=${ORDER}&q=017`,
       ),
     );
     expect(p).toEqual({
       tab: "failed",
       courier: "Own delivery",
+      counted: true,
       from: "2026-12-01",
       to: "2026-12-31",
       page: 2,
@@ -53,7 +54,13 @@ describe("shipments URL state (issue 581)", () => {
       "/admin/shipments?status=all&limit=50&offset=50",
     );
     const url = new URL(
-      shipmentsPath({ ...DEFAULTS, tab: "on_hold", courier: "none", from: "2026-12-01" }),
+      shipmentsPath({
+        ...DEFAULTS,
+        tab: "on_hold",
+        courier: "none",
+        counted: true,
+        from: "2026-12-01",
+      }),
       "http://x",
     );
     expect(Object.fromEntries(url.searchParams)).toEqual({
@@ -61,8 +68,10 @@ describe("shipments URL state (issue 581)", () => {
       limit: "50",
       offset: "0",
       courier: "none",
+      counted: "1",
       from: "2026-12-01",
     });
+    expect(isFiltered({ ...DEFAULTS, counted: true })).toBe(true);
     expect(isFiltered({ ...DEFAULTS, tab: "failed" })).toBe(false);
     expect(isFiltered({ ...DEFAULTS, to: "2026-12-01" })).toBe(true);
   });

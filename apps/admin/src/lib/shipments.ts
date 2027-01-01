@@ -68,6 +68,8 @@ export type ShipmentsResponse = {
 export type ListParams = {
   tab: Tab;
   courier: string;
+  /** Only the parcels that Courier performance counts. */
+  counted: boolean;
   /** Days the parcel was packed, YYYY-MM-DD, or "". */
   from: string;
   to: string;
@@ -78,6 +80,7 @@ export type ListParams = {
 export const DEFAULTS: ListParams = {
   tab: "all",
   courier: "",
+  counted: false,
   from: "",
   to: "",
   page: 1,
@@ -102,6 +105,7 @@ export function parseParams(search: URLSearchParams): ListParams {
   return {
     tab: TABS.find((t) => t === search.get("tab")) ?? "all",
     courier: (search.get("courier") ?? "").trim().slice(0, 100),
+    counted: search.get("counted") === "1",
     from: day("from"),
     to: day("to"),
     page: Number.isInteger(page) && page > 1 && page <= 10_000 ? page : 1,
@@ -114,6 +118,7 @@ export function toSearch(p: ListParams): string {
   const out = new URLSearchParams();
   if (p.tab !== "all") out.set("tab", p.tab);
   if (p.courier) out.set("courier", p.courier);
+  if (p.counted) out.set("counted", "1");
   if (p.from) out.set("from", p.from);
   if (p.to) out.set("to", p.to);
   if (p.page > 1) out.set("page", String(p.page));
@@ -135,13 +140,14 @@ export function shipmentsPath(p: ListParams): `/admin/${string}` {
     offset: String((p.page - 1) * PAGE_SIZE),
   });
   if (p.courier) out.set("courier", p.courier);
+  if (p.counted) out.set("counted", "1");
   if (p.from) out.set("from", p.from);
   if (p.to) out.set("to", p.to);
   return `/admin/shipments?${out.toString()}`;
 }
 
 /** Any filter narrows the list (the tab is not a filter: its count shows). */
-export const isFiltered = (p: ListParams): boolean => !!(p.courier || p.from || p.to);
+export const isFiltered = (p: ListParams): boolean => !!(p.courier || p.counted || p.from || p.to);
 
 /** The days the list is about, in words; null = all of them. */
 export function rangeText(from: string | undefined, to: string | undefined): string | null {
@@ -221,6 +227,8 @@ export type Performance = {
 export type PerformanceResponse = {
   couriers: Performance[];
   tests: number;
+  /** Bookings cancelled before the courier picked the parcel up: in no courier's figures. */
+  cancelled: number;
   capped: boolean;
   from: string;
   to: string;

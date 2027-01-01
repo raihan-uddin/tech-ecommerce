@@ -81,6 +81,11 @@ export type ShipmentRow = {
   sandbox: boolean;
   /** A booking got no clear answer: the courier may have the parcel already. */
   booking_unclear: boolean;
+  /**
+   * Its booking was cancelled at the courier and, as far as we know, the courier never picked it
+   * up: nothing the courier did (issue 581). Also when the status before the cancel is not known.
+   */
+  booking_cancelled: boolean;
   /** Staff said that it came back or is lost (issue 1965). */
   not_arrived: NotArrivedMark["result"] | null;
   /** Not with a courier yet, so it can be booked. */
@@ -163,6 +168,13 @@ export function toShipment(
       : status === "failed_attempt" && (!booking || isFailedAttempt(raw))
         ? "failed"
         : GROUP[status];
+  // A parcel staff put back in the stock after the cancel "came back" too, but "lost" is their word
+  // that it did leave.
+  const booking_cancelled =
+    group === "returning" &&
+    not_arrived !== "lost" &&
+    booking?.status === "cancelled" &&
+    (booking.cancelled_from ?? "packed") === "packed";
   const times = [f.created_at, f.shipped_at, f.delivered_at, f.canceled_at, now?.at]
     .map((t) => (t ? +new Date(t) : NaN))
     .filter((t) => !Number.isNaN(t));
@@ -183,6 +195,7 @@ export function toShipment(
     tracking_url: view.tracking_url,
     group,
     status,
+    booking_cancelled,
     not_arrived,
     raw_status: raw,
     by_hand: !booking && !!f.shipped_at,
@@ -201,6 +214,13 @@ export function matchesCourier(row: ShipmentRow, courier: string | undefined): b
   if (!courier) return true;
   return row.courier === (courier === NO_COURIER ? null : courierName(courier));
 }
+
+/**
+ * The parcels the couriers are judged by (issue 581, `lib/courier-performance.ts`): given to a
+ * courier or to our own people, or booked. Not a test booking, nor one cancelled before the pickup.
+ */
+export const isCounted = (r: ShipmentRow): boolean =>
+  r.group !== "waiting" && !r.sandbox && !r.booking_cancelled;
 
 export function groupCounts(rows: ShipmentRow[]): Record<ShipmentTab, number> {
   const counts = Object.fromEntries(SHIPMENT_TABS.map((t) => [t, 0])) as Record<
