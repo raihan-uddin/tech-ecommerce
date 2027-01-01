@@ -2,8 +2,10 @@ import { expect, test } from "@playwright/test";
 import { openScreen, staffState } from "../staff.ts";
 
 // Issue 2066: the only row of the last page is finished while staff look at the list. The screen
-// goes back to the last page that has rows. The server's answers are played in the browser: page 2
-// is asked for when 51 rows match, and answered when 50 are left.
+// goes back to the last page that has rows. Issue 2085: the other paged lists do the same
+// (Redirects here; Brands, Media, SEO, Reviews, Questions and Deletion requests use the same
+// hook). The server's answers are played in the browser: page 2 is asked for when 51 rows
+// match, and answered when 50 are left.
 
 test.use({ storageState: staffState("owner") });
 
@@ -49,13 +51,34 @@ const parcel = {
   cod_amount: 0,
 };
 
-for (const { screen, list, row, empty } of [
-  { screen: "/order-queue", list: "orders", row: order, empty: "No orders match these filters." },
+const redirect = {
+  id: "redir_e2e_last_page",
+  from_path: "/e2e-last-page",
+  to_path: "/",
+  type: "301",
+};
+
+for (const { screen, list, row, text, empty } of [
+  {
+    screen: "/order-queue",
+    list: "orders",
+    row: order,
+    text: "#90210",
+    empty: "No orders match these filters.",
+  },
   {
     screen: "/shipments",
     list: "shipments",
     row: parcel,
+    text: "#90210",
     empty: "No parcels match these filters.",
+  },
+  {
+    screen: "/redirects",
+    list: "redirects",
+    row: redirect,
+    text: "/e2e-last-page",
+    empty: "No redirects yet.",
   },
 ]) {
   test(`${screen}: an empty last page goes back to the page before`, async ({ page }) => {
@@ -72,11 +95,12 @@ for (const { screen, list, row, empty } of [
     await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
     await openScreen(page, screen);
     const main = page.locator("main");
-    await expect(main.getByText("#90210")).toBeVisible();
+    await expect(main.getByText(text)).toBeVisible();
 
-    await main.getByRole("button", { name: "Next" }).click();
+    // The list's own pager is the first on the screen.
+    await main.getByRole("button", { name: "Next" }).first().click();
     await expect.poll(() => finished).toBe(true);
-    await expect(main.getByText("#90210")).toBeVisible();
+    await expect(main.getByText(text)).toBeVisible();
     await expect(main.getByText(empty)).toHaveCount(0);
   });
 }
