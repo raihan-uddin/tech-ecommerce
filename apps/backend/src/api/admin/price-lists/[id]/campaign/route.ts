@@ -204,10 +204,10 @@ const priceKey = (rows: PriceRow[]) =>
  * `price_list.campaign.failed`, checked, not assumed: the list's prices, campaign settings and
  * kept sold-out prices are read again and compared with those from before the fill. `differs` names
  * what is not as it was; `readable: false`: not all of it could be read, counted as changed. When
- * changed, the prices before and now per variant follow, as a fill logs them
- * (`price_list.campaign.prices`, `state: "after_failed_fill"`), in a write of their own, so the
- * first entry never depends on them. A failure here is logged only: the fill's own error is the
- * answer.
+ * changed, the prices before and now per variant follow (the kept ones only when they differ), as a
+ * fill logs them (`price_list.campaign.prices`, `state: "after_failed_fill"`), in a write of their
+ * own, so the first entry never depends on them. A failure here is logged only: the fill's own
+ * error is the answer.
  */
 async function logFailedFill(
   req: MedusaRequest,
@@ -253,7 +253,7 @@ async function logFailedFill(
       ? auditPrices(
           list.id,
           { was, now },
-          keptNow ? { was: keptBefore, now: keptNow } : { was: null, now: null },
+          differs.includes("kept") ? { was: keptBefore, now: keptNow } : { was: null, now: null },
           { state: "after_failed_fill" },
         )
       : [];

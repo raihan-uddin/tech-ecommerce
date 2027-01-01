@@ -415,6 +415,11 @@ medusaIntegrationTestRunner({
         const before = await listPrices(id);
         const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         const pricing = container.resolve(Modules.PRICING);
+        // A kept price of a sold-out product, which no failed fill below changes.
+        const kept = { variant_id: variant.Hik, amount: 100, currency_code: "bdt" };
+        await pricing.updatePriceLists([
+          { id, metadata: { flash_sold_out: { [product.Hik!]: [kept] } } },
+        ]);
         // The fill's own log entry (its last step) fails: the workflow undoes its steps.
         const real = audit.createAuditEntries.bind(audit);
         let calls = 0;
@@ -467,7 +472,7 @@ medusaIntegrationTestRunner({
             clean,
             { changed: true, readable: true, differs: ["prices"] },
           ]);
-          // Every variant with its price before and now (issue 2428).
+          // Every variant with its price before and now (issue 2428), without the unchanged kept one.
           const [entry] = (await logged("prices")).filter((a) => a.state === "after_failed_fill");
           const rows = entry!.prices as { was: number | null; now: number | null }[];
           const sorted = (of: "was" | "now") =>

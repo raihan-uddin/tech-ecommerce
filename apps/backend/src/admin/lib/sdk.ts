@@ -123,6 +123,11 @@ const KNOWN_BN: Record<string, string> = {
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোলের আমন্ত্রণের লিংক কপি করতে পারেন।",
   "The link could not be copied. Try again, or use another browser.":
     "লিংক কপি করা যায়নি। আবার চেষ্টা করুন, অথবা অন্য ব্রাউজার ব্যবহার করুন।",
+  // src/lib/quantity-prices.ts, assertSaneTiers (issue 2415)
+  "Bulk prices need a normal price. Set the price first.":
+    "পাইকারি দাম দিতে সাধারণ দাম লাগে। আগে সাধারণ দাম দিন।",
+  "Each bulk price must start at a higher quantity.":
+    "প্রতিটি পাইকারি দাম আগেরটির চেয়ে বেশি পরিমাণ থেকে শুরু হতে হবে।",
   // src/lib/spec-import.ts (issue 2142)
   "Could not be saved. Try this line again later.": "সেভ করা যায়নি। পরে এই লাইনটি আবার চেষ্টা করুন।",
   // src/lib/plain-path.ts (issue 2142)
@@ -487,6 +492,12 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
     /^Line (\d+): more than one location is called "(.+)"\. Nothing was read\./,
     (line, name) =>
       `লাইন ${line}: "${name}" নামে একাধিক লোকেশন আছে। ফাইলের কিছুই নেওয়া হয়নি। শিটের location কলামে লোকেশনের ID লিখুন (Settings → Locations & Shipping-এ লোকেশনটি খুললে পেজের ঠিকানার শেষ অংশ), অথবা লোকেশনগুলোর আলাদা নাম দিন।`,
+  ],
+  // src/lib/quantity-prices.ts, assertSaneTiers (issue 2415)
+  [
+    /^Each bulk price must be lower than the one before it \(([\d.]+)\); got ([\d.]+)\.$/,
+    (before, got) =>
+      `প্রতিটি পাইকারি দাম আগের দামের চেয়ে কম হতে হবে। আগের দাম ৳${before}, আপনি দিয়েছেন ৳${got}।`,
   ],
   // assertCardFitsNewPrice in src/workflows/pricing/set-variant-shop-price.ts (issue 2350)
   [

@@ -4,6 +4,7 @@ import { FetchError } from "@medusajs/js-sdk";
 import { moneyOfOrder, refundOpen } from "../../../lib/erase-refusals";
 import * as notArrived from "../../../lib/not-arrived";
 import { TOO_MANY_LEVELS, TOO_MANY_PARTS, UNREADABLE_TEXT } from "../../../lib/plain-path";
+import { assertSaneTiers } from "../../../lib/quantity-prices";
 import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-shop-price";
 import {
   belowMarginMessage,
@@ -82,6 +83,23 @@ describe("errorText (server errors in the chosen language)", () => {
 
   it.each([TOO_MANY_LEVELS, TOO_MANY_PARTS])("translates the answer to too much data: %s", (en) => {
     expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toMatch(/^তথ্যে/);
+  });
+
+  it("translates why bulk prices are refused, as the server words it (issue 2415)", () => {
+    const bn = (base: number | null, ...tiers: [number, number][]) => {
+      try {
+        assertSaneTiers(
+          tiers.map(([min_quantity, amount]) => ({ min_quantity, amount })),
+          base,
+        );
+      } catch (err) {
+        return errorText(new FetchError((err as Error).message, "Bad Request", 400)).bn;
+      }
+      return undefined;
+    };
+    expect(bn(null, [5, 2800])).toMatch(/^পাইকারি দাম দিতে সাধারণ দাম লাগে/);
+    expect(bn(3000, [5, 2800], [5, 2700])).toMatch(/^প্রতিটি পাইকারি দাম .*পরিমাণ/);
+    expect(bn(2400.5, [5, 2800])).toMatch(/^প্রতিটি পাইকারি দাম .*৳2400\.5, .*৳2800।$/);
   });
 
   it("translates the sentence for a conflict (issue 2031)", () => {

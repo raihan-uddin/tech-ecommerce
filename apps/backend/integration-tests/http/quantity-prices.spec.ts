@@ -679,6 +679,15 @@ medusaIntegrationTestRunner({
           expect(await rows()).toEqual(before);
         });
 
+        it("a save waits for another save of the variant's prices too", async () => {
+          const { headers } = await staffUser(getContainer(), "manager");
+          const lock = await holdPriceLock(getContainer(), variantId);
+          const busy = await post({ tiers: TIERS }, headers);
+          expect([busy.status, busy.data.message]).toEqual([409, PRICES_BUSY_MESSAGE]);
+          await lock.release();
+          expect(await rows()).toEqual([]);
+        });
+
         it("a failed save puts old rows back exactly: the same quantity twice, limits", async () => {
           await bulkList([
             tier(variantId, 5, 9, 2800),
