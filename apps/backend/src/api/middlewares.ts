@@ -1490,6 +1490,13 @@ export default defineMiddlewares({
       methods: ["POST" as const],
       middlewares: [normalisePhoneSearch],
     })),
+    // A product at an address of the shop itself or of a main category (issue 391), before the
+    // checks further down that claim something.
+    ...["/admin/products", "/admin/products/batch", "/admin/products/:id"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [productHandleGuard],
+    })),
     {
       matcher: "/admin/customers",
       methods: ["POST"],
@@ -1518,7 +1525,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products",
       methods: ["POST"],
-      middlewares: [productHandleGuard, guardSuccessorMetadata, guardProductText],
+      middlewares: [guardSuccessorMetadata, guardProductText],
     },
     {
       matcher: "/admin/products/batch",
@@ -1531,7 +1538,6 @@ export default defineMiddlewares({
       // checkProductStaleWrite last: it claims the product's updated_at (issue 2325); an unknown
       // brand is refused before the claim (issue 2336).
       middlewares: [
-        productHandleGuard,
         staffOwnsNoindex,
         guardSuccessorMetadata,
         guardProductText,
