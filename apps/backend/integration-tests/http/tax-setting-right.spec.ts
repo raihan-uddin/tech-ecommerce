@@ -5,7 +5,9 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { withLocks } from "../../src/lib/stock-lock";
 import { TAX_LOCK } from "../../src/lib/tax-setting-guard";
-import { TAX_OWNER_ONLY } from "../../src/lib/tax-setting-text";
+import { TAX_BUSY, TAX_OWNER_ONLY } from "../../src/lib/tax-setting-text";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { loadAllClients } from "../helpers/clients";
@@ -67,6 +69,19 @@ medusaIntegrationTestRunner({
           .automatic_taxes,
         region: (await pref("region_id", regionId))?.is_tax_inclusive,
         currency: (await pref("currency_code", "bdt"))?.is_tax_inclusive,
+      });
+      /** Everything a save of these values can write. */
+      const stored = async () => ({
+        setting: await container
+          .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+          .getSetting("tax"),
+        region: await container
+          .resolve(Modules.REGION)
+          .retrieveRegion(regionId, { relations: ["countries"] }),
+        store: await container
+          .resolve(Modules.STORE)
+          .retrieveStore(storeId, { relations: ["supported_currencies"] }),
+        preferences: await pricing().listPricePreferences({}, { order: { id: "ASC" } }),
       });
       const SEEDED = { automatic: true, region: true, currency: true };
       const refused = async (path: string, body: object) => {
@@ -235,8 +250,41 @@ medusaIntegrationTestRunner({
           container,
           [TAX_LOCK],
           async () => {
-            const waiting = await save(); // Gives up after 3 seconds.
-            expect(waiting.status).toBe(409);
+            const before = await stored();
+            // Every route that says it is busy gives up after 3 seconds, and has saved nothing.
+            const waiting = await Promise.all([
+              save(),
+              post(`/admin/regions/${regionId}`, { name: "New", is_tax_inclusive: false }, owner),
+              post(
+                `/admin/stores/${storeId}`,
+                {
+                  name: "New",
+                  supported_currencies: [
+                    { currency_code: "bdt", is_default: true, is_tax_inclusive: false },
+                  ],
+                },
+                owner,
+              ),
+              post(
+                "/admin/price-preferences",
+                { attribute: "currency_code", value: "usd", is_tax_inclusive: true },
+                owner,
+              ),
+              post(
+                `/admin/price-preferences/${before.preferences[0]!.id}`,
+                { is_tax_inclusive: false },
+                owner,
+              ),
+              api
+                .delete(`/admin/price-preferences/${before.preferences[1]!.id}`, {
+                  headers: owner,
+                })
+                .catch((e: { response: unknown }) => e.response),
+            ]);
+            for (const res of waiting) {
+              expect([res.status, res.data.message]).toEqual([409, TAX_BUSY]);
+            }
+            expect(await stored()).toEqual(before);
           },
           () => new Error("busy"),
         );
