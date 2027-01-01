@@ -12,6 +12,7 @@ import {
   isDoorAttribute,
   ROLE_ATTRIBUTES,
 } from "../../../../../lib/builder/attribute-rules";
+import { builderFlags } from "../../../../../lib/builder";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { ATTRIBUTE_MODULE } from "../../../../../modules/attribute";
 import type AttributeModuleService from "../../../../../modules/attribute/service";
@@ -26,7 +27,10 @@ export const ATTRIBUTE_FIELDS = ["id", "key", "label", "type", "unit", "options"
  * never drops a value the editor did not show) and its current values. Door products (issue 606)
  * have no category of their own to say so: once a product has one door value it lists all door
  * attributes; until then they are in `door_attributes`, for staff to open. Without `builder.edit`
- * the door attributes are in `read_only` and not offered.
+ * the door attributes are in `read_only` and not offered. `door_product` (issue 2400): it has a door
+ * value, or it is in one of the client's door categories (client.json `builder.doorCategories`,
+ * with their subcategories), so the new admin points to the door fields only there; the old
+ * admin keeps offering them on any product (a bracket in another category).
  */
 async function productAttributes(
   container: MedusaContainer,
@@ -35,10 +39,10 @@ async function productAttributes(
 ) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product",
-    fields: ["id", "categories.id"],
+    fields: ["id", "categories.id", "categories.mpath"],
     filters: { id: productId },
   });
-  const product = data[0] as { categories?: { id: string }[] } | undefined;
+  const product = data[0] as { categories?: Category[] } | undefined;
   if (!product) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Product not found");
 
   const service = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
@@ -74,6 +78,7 @@ async function productAttributes(
   return {
     attributes,
     door_attributes: isDoorProduct || !mayEditDoorFacts ? [] : door,
+    door_product: isDoorProduct || (await inDoorCategory(container, product.categories ?? [])),
     read_only: mayEditDoorFacts
       ? []
       : attributes.filter((a) => isDoorAttribute(a.key)).map((a) => a.id),
@@ -86,6 +91,21 @@ async function productAttributes(
     })),
     version: attributeValuesVersion(values),
   };
+}
+
+type Category = { id: string; mpath?: string | null };
+
+/** In one of the client's door categories, or below one (issue 2400). */
+async function inDoorCategory(container: MedusaContainer, categories: Category[]) {
+  const handles = (await builderFlags()).doorCategories;
+  if (!handles.length || !categories.length) return false;
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product_category",
+    fields: ["id"],
+    filters: { handle: handles },
+  });
+  const door = new Set((data as { id: string }[]).map((c) => c.id));
+  return categories.some((c) => (c.mpath || c.id).split(".").some((id) => door.has(id)));
 }
 
 const doorRank = (key: string) => (DOOR_ATTRIBUTES as readonly string[]).indexOf(key);

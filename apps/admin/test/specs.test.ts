@@ -133,8 +133,21 @@ describe("attribute values", () => {
 
   it("offers the door fields link only to a role the API lets fill them in", () => {
     const door = def("door_part", "enum");
-    const plain = { attributes: [defs[0]!], door_attributes: [], read_only: [], values: [] };
+    const plain = {
+      attributes: [defs[0]!],
+      door_attributes: [],
+      door_product: true,
+      read_only: [],
+      values: [],
+    };
     expect(mayEditDoorFields(plain)).toBe(false);
+    // Not a door product (issue 2400): nothing about door fields, though the API offers them.
+    expect(mayEditDoorFields({ ...plain, door_product: false, door_attributes: [door] })).toBe(
+      false,
+    );
+    expect(mayEditDoorFields({ ...plain, door_product: undefined, attributes: [door] })).toBe(
+      false,
+    );
     expect(mayEditDoorFields({ ...plain, door_attributes: [door] })).toBe(true);
     expect(mayEditDoorFields({ ...plain, attributes: [door] })).toBe(true);
     expect(mayEditDoorFields({ ...plain, attributes: [door], read_only: [door.id] })).toBe(false);
