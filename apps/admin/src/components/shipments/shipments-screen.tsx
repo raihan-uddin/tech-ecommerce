@@ -19,6 +19,7 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  useTransition,
   type MouseEvent,
   type ReactNode,
 } from "react";
@@ -96,11 +97,13 @@ export function ShipmentsScreen({
   const limited = !permissions.includes("customers.export");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const list = useRef<HTMLDivElement>(null);
+  // From the click on a tab, filter or page until the address says so too.
+  const [moving, move] = useTransition();
 
   const hrefFor = (next: Partial<ListParams>) => shipmentsHref({ ...params, ...next });
   const go = (next: Partial<ListParams>, how: "push" | "replace" = "push") => {
     const now = parseParams(new URLSearchParams(window.location.search));
-    router[how](shipmentsHref({ ...now, page: 1, ...next }), { scroll: false });
+    move(() => router[how](shipmentsHref({ ...now, page: 1, ...next }), { scroll: false }));
   };
 
   // A page the server refuses this role (past the first 200 rows) is not asked for.
@@ -124,7 +127,7 @@ export function ShipmentsScreen({
   const data = beyondCap ? undefined : query.data;
   const rows = data?.shipments ?? [];
   // While the next list loads the old rows are still shown: nothing of them can be chosen.
-  const stale = query.isPlaceholderData || query.isError;
+  const stale = moving || query.isPlaceholderData || query.isError;
   const choosable = stale ? [] : rows.filter(printable);
   const picked = choosable.filter((r) => selected.has(r.id));
   const choose = (ids: string[], on: boolean) => {
@@ -142,7 +145,11 @@ export function ShipmentsScreen({
     if (!href?.startsWith(`${BASE}?`) && href !== BASE) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
-    router.push(href, { scroll: false });
+    const open = () => router.push(href, { scroll: false });
+    // An order opens over the same list: what is chosen there stays.
+    const next = parseParams(new URL(href, window.location.origin).searchParams);
+    if (shipmentsPath(next) === path) open();
+    else move(open);
   };
 
   const body = () => {

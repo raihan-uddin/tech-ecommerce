@@ -220,6 +220,32 @@ test("labels: the chosen parcels' orders in one PDF, a double-click opens it onc
   await expect(tab(page, /^All/)).toBeFocused();
 });
 
+test("until the next list is there, nothing of the old one can be chosen", async ({ page }) => {
+  await as(page, MANAGER);
+  await page.goto("/orders/shipments?tab=failed");
+  const all = page.getByRole("checkbox", { name: /^Select all parcels/ });
+  await expect(all).toBeEnabled();
+  await expect(rows(page)).toHaveCount(1);
+  // The server is slow with the page of the other tab.
+  let go = () => {};
+  const wait = new Promise<void>((done) => (go = done));
+  await page.route(
+    (url) => url.pathname === "/orders/shipments",
+    async (route) => {
+      await wait;
+      await route.continue();
+    },
+  );
+  await tab(page, /^All/).click();
+  await expect(all).toBeDisabled();
+  await expect(rows(page)).toHaveCount(1);
+  go();
+  await all.check();
+  await expect(page.getByRole("region", { name: "Print labels" })).toContainText(
+    "10 parcels selected",
+  );
+});
+
 test("the labels' tab says in one sentence why there is no PDF", async ({ page }) => {
   await as(page, MANAGER);
   await page.goto("/orders/shipments");
