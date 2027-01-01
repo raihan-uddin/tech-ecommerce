@@ -137,6 +137,7 @@ import {
   stepOfOpenChange,
 } from "../lib/order-route-guards";
 import { checkProductStaleWrite } from "../lib/product-stale-write";
+import { countAgainWithOwnItems } from "../lib/count-again";
 import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { packFromReservedLocation } from "../lib/packing-location";
@@ -1196,6 +1197,12 @@ export default defineMiddlewares({
         checkStockEdit,
         auditCoreWrites,
       ],
+    },
+    // Counting switched on again: the variant's own stock items come back (issue 2317).
+    {
+      matcher: "/admin/products/:id/variants/:variant_id",
+      methods: ["POST"],
+      middlewares: [countAgainWithOwnItems],
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).

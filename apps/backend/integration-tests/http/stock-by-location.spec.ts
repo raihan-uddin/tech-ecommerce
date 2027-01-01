@@ -310,6 +310,94 @@ medusaIntegrationTestRunner({
         }
       });
 
+      describe("counting switched off and on again (issue 2317)", () => {
+        const variant = async (sku: string) => {
+          const { data } = await getContainer()
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({
+              entity: "variant",
+              fields: [
+                "id",
+                "product_id",
+                "inventory_items.inventory_item_id",
+                "inventory_items.required_quantity",
+              ],
+              filters: { sku },
+            });
+          return data[0] as unknown as {
+            id: string;
+            product_id: string;
+            inventory_items?: { inventory_item_id: string; required_quantity: number }[];
+          };
+        };
+        const parts = async (sku: string) =>
+          ((await variant(sku)).inventory_items ?? [])
+            .map((i) => [i.inventory_item_id, i.required_quantity])
+            .sort();
+        const count = async (sku: string, manage_inventory: boolean, headers = owner) => {
+          const v = await variant(sku);
+          return api.post(
+            `/admin/products/${v.product_id}/variants/${v.id}`,
+            { manage_inventory },
+            { headers, ...ok },
+          );
+        };
+
+        it("never counted: a new stock item, at no location yet", async () => {
+          expect(await parts("SBL-D")).toEqual([]);
+          expect((await count("SBL-D", true)).status).toBe(200);
+          expect(await parts("SBL-D")).toHaveLength(1);
+          expect((await get("?q=SBL-D")).data.rows[0]).toMatchObject({ levels: {}, status: "out" });
+        });
+
+        it("counted before: the same stock item comes back with its numbers, every time", async () => {
+          for (let i = 0; i < 2; i++) {
+            expect((await count("SBL-A", false)).status).toBe(200);
+            expect(await parts("SBL-A")).toEqual([]);
+            expect((await count("SBL-A", true)).status).toBe(200);
+            expect(await parts("SBL-A")).toEqual([[items["SBL-A"], 1]]);
+          }
+          expect((await get("?q=SBL-A")).data.rows[0]).toMatchObject({
+            inventory_item_id: items["SBL-A"],
+            levels: { [own]: { stocked: 10 }, [other]: { stocked: 5 } },
+          });
+        });
+
+        it("a kit keeps the parts it had last, not one that was taken out before", async () => {
+          const kit = await variant("SBL-E");
+          const link = getContainer().resolve(ContainerRegistrationKeys.LINK);
+          const part = (inventory_item_id: string) => ({
+            [Modules.PRODUCT]: { variant_id: kit.id },
+            [Modules.INVENTORY]: { inventory_item_id },
+          });
+          const first = kit.inventory_items![0]!.inventory_item_id;
+          await link.create([
+            { ...part(items["SBL-A"]!), data: { required_quantity: 1 } },
+            { ...part(items["SBL-C"]!), data: { required_quantity: 2 } },
+          ]);
+          await link.dismiss([part(first)]);
+          const before = await parts("SBL-E");
+          expect(before).toHaveLength(2);
+
+          expect((await count("SBL-E", false)).status).toBe(200);
+          expect((await count("SBL-E", true)).status).toBe(200);
+          expect(await parts("SBL-E")).toEqual(before);
+        });
+
+        it("a save that is refused links nothing", async () => {
+          expect((await count("SBL-A", false)).status).toBe(200);
+          expect((await count("SBL-A", true, viewer)).status).toBe(403);
+          const v = await variant("SBL-A");
+          const bad = await api.post(
+            `/admin/products/${v.product_id}/variants/${v.id}`,
+            { manage_inventory: true, no_such_field: 1 },
+            { headers: owner, ...ok },
+          );
+          expect(bad.status).toBe(400);
+          expect(await parts("SBL-A")).toEqual([]);
+        });
+      });
+
       describe("a quantity changed in place (issue 1813)", () => {
         const save = (body: object, headers = owner) =>
           api.post(`/admin/inventory-items/${items["SBL-A"]}/location-levels/${own}`, body, {
