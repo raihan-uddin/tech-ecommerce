@@ -1066,6 +1066,7 @@
     "termsAgree": "I agree to the <list></list> policies",
     "placeOrder": "Place Order",
     "required": "This field is required.",
+    "tooLong": "Please use at most {max} characters.",
     "phoneInvalid": "Please enter a valid 11-digit mobile number",
     "phoneHelp": "11 digits, e.g. 017XXXXXXXX",
     "emailInvalid": "Please enter a valid email address.",
