@@ -4,6 +4,8 @@ import {
   oldAdminPage,
   paletteEntries,
   siteEditorHref,
+  cmsOn,
+  withContent,
   visibleRail,
   withFallbacks,
 } from "../src/lib/nav.ts";
@@ -90,6 +92,34 @@ describe("siteEditorHref", () => {
   });
 });
 
+describe("Content (CMS) in the rail (issue 590)", () => {
+  it("reads the CMS as on only when COMPOSE_PROFILES names cms", () => {
+    expect(cmsOn("storefront,cms,admin")).toBe(true);
+    expect(cmsOn(" cms ")).toBe(true);
+    for (const off of [undefined, "", "storefront,admin", "cmsx", "storefront,xcms", "cms-old"]) {
+      expect(cmsOn(off), String(off)).toBe(false);
+    }
+  });
+
+  it("adds the link after Site editor, only with the CMS on, a valid host and content.view", () => {
+    const rail = visibleRail([], ["content.view"]);
+    const ids = (items: { id: string }[]) => items.map((i) => i.id);
+    const on = withContent(rail, "shop.example", true, ["content.view"]);
+    const at = ids(on).indexOf("site-editor");
+    expect(on[at + 1]).toEqual({
+      id: "content",
+      label: "Content (CMS)",
+      href: "https://admin.shop.example/cms",
+      external: true,
+    });
+    // Site editor keeps its own page.
+    expect(on[at]!.href).toBe("/site-editor");
+    expect(ids(withContent(rail, "shop.example", false, ["content.view"]))).toEqual(ids(rail));
+    expect(ids(withContent(rail, "shop.example", true, ["orders.view"]))).toEqual(ids(rail));
+    expect(ids(withContent(rail, "shop.example/x", true, ["content.view"]))).toEqual(ids(rail));
+  });
+});
+
 describe("paletteEntries", () => {
   const ids = (perms: string[], hidden: string[] = []) =>
     paletteEntries(visibleRail(hidden), perms).map((e) => e.id);
@@ -135,7 +165,8 @@ describe("fallback links to the old admin (issue 384)", () => {
       seo: "https://admin.shop.example/app/seo",
       customers: null,
       insights: null,
-      apps: "https://admin.shop.example/app/settings/business",
+      // Its own screen now (issue 576).
+      apps: null,
       settings: "https://admin.shop.example/app/settings",
     });
     expect(items.filter((i) => i.oldAdmin).every((i) => i.external)).toBe(true);

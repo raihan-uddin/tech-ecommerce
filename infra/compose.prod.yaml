@@ -341,6 +341,9 @@ services:
       HOSTNAME: 0.0.0.0
       MEDUSA_BACKEND_URL: http://medusa-server:9000
       NODE_OPTIONS: --max-old-space-size=${ADMIN_HEAP_MB:-256}
+      # Read only, at each request: the rail links to Payload (admin.<domain>/cms) while it names
+      # `cms` (issue 590). The app never sets it; switching the CMS is the owner's.
+      COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
     depends_on:
       medusa-server: { condition: service_healthy }
     # Measured in docs/runbooks/new-admin.md ("Memory").

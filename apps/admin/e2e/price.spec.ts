@@ -507,6 +507,35 @@ test("card price: empty is none, the server's limits are shown next to the field
   expect(await posted(pricing)).toEqual({ card_amount: null, call_for_price: false });
 });
 
+test("no minimum margin: below cost a manager is refused at once, the Owner gives a reason", async ({
+  page,
+}) => {
+  await fakePost("/fake/pricing", { pct: 0 });
+  const lower = async (amount: string) => {
+    await prices(page).getByRole("button", { name: "Change cash price" }).click();
+    await page.getByLabel("New cash price (whole taka)").fill(amount);
+    await page.keyboard.press("Enter");
+  };
+  await open(page, manager);
+  await lower("15999");
+  const refused = page
+    .getByRole("status")
+    .filter({ hasText: "Not saved: below the minimum margin" });
+  await expect(refused).toContainText("The lowest price that keeps the margin is ৳16,000.");
+  await expect(page.getByLabel(/^Reason/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save anyway" })).toHaveCount(0);
+
+  await open(page, owner);
+  await lower("15999");
+  await page.getByLabel(/^Reason/).fill("Clearing old stock");
+  await page.getByRole("button", { name: "Save with this reason" }).click();
+  await expect(tile(page, "Cash price")).toContainText("৳15,999");
+
+  await open(page, manager);
+  await lower("16000");
+  await expect(tile(page, "Cash price")).toContainText("৳16,000");
+});
+
 test("margin: below it a manager is refused, with the lowest price; the Owner gives a reason", async ({
   page,
 }) => {

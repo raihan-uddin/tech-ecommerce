@@ -31,6 +31,7 @@ export function useMarginRefusal() {
       if (event.type !== "updated" || event.action.type !== "error") return;
       const { error } = event.action;
       const photos = photosNotSaved(error);
+      // The patched photo screens use the id of photos too: this takes the place of their English text.
       if (photos) noticeOf(client, photos, "photos-refusal");
       else if (isMarginRefusal(error)) noticeOf(client, errorText(error), "margin-refusal");
     });

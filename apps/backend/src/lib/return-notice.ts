@@ -20,6 +20,15 @@ const NOT_FOR_THIS =
 const NOT_RECEIVED = "Only a return with received products can be marked as finished.";
 const NO_REASON = "Choose why the rest will never arrive.";
 
+/** Control and text-direction characters (not line breaks or tabs): a notice shows as typed. */
+// eslint-disable-next-line no-control-regex -- removing these characters is the point
+const HIDDEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
+
+/** The message as saved: hidden characters removed, then trimmed; empty is null. */
+export function cleanNotice(message: string | null | undefined): string | null {
+  return message?.replace(HIDDEN, "").trim() || null;
+}
+
 type Pg = {
   raw: (sql: string, bindings: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
   transaction: <T>(fn: (trx: Pg) => Promise<T>) => Promise<T>;
@@ -60,7 +69,7 @@ export async function saveReturnNotice(
   change: ReturnNoticeChange,
   actor: AuditActor,
 ): Promise<{ return_id: string; message: string | null; finished: boolean }> {
-  const text = change.message?.replaceAll("\0", "").trim() || null;
+  const text = cleanNotice(change.message);
   if (text && [...text].length > RETURN_MESSAGE_MAX) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, TOO_LONG);
   }

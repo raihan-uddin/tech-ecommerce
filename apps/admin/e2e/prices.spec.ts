@@ -409,13 +409,18 @@ test("the card price can be removed instead, in the same save", async ({ page })
 test("filters live in the URL; changing page with unsaved changes asks first; Discard", async ({
   page,
 }) => {
+  // More brands than one page (issue 2339): the Brand filter searches them on the server.
+  await fakePost("/fake/brands", { fillers: 60 });
   await open(page);
-  await page.getByLabel("Brand").selectOption({ label: "Bolt Networks" });
+  const brand = page.getByRole("combobox", { name: "Brand" });
+  await brand.fill("bolt");
+  await page.getByRole("option", { name: /^Bolt Networks/ }).click();
   await expect(page).toHaveURL(/brand=brand_01JG3Z8Q4W5E6R7T8Y9W0V1B02/);
   await expect(price(page, "Bolt Bullet range · 2 MP")).toBeVisible();
   await expect(price(page, "Acme Dome 4MP")).toHaveCount(0);
+  // A shared link names its brand, though it is not on the first page of brands.
   await page.reload();
-  await expect(page.getByLabel("Brand")).toHaveValue("brand_01JG3Z8Q4W5E6R7T8Y9W0V1B02");
+  await expect(brand).toHaveValue("Bolt Networks");
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page).toHaveURL(/\/catalogue\/prices$/);
 

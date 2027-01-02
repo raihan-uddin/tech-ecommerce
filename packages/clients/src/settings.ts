@@ -165,7 +165,7 @@ export const stockSettingsSchema = z.strictObject({
 });
 
 export const pricingSettingsSchema = z.strictObject({
-  /** A price below cost plus this percent warns staff before saving (#753). 0 = warn below cost. */
+  /** Only the Owner saves a price below cost plus this percent (#2435). 0 = the cost is the limit. */
   min_margin_pct: z.number().int().min(0).max(99),
 });
 

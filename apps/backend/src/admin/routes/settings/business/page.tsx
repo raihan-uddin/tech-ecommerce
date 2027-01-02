@@ -1013,8 +1013,9 @@ function DeliverySection({ canEdit }: { canEdit: boolean }) {
 }
 
 /**
- * Margin guard (#753): the lowest margin a cash or card price may have before the price widget
- * warns. 0 = warn only below cost. A warning, not a block.
+ * Margin guard (#753): the lowest margin a cash price may have; 0 = the cost price itself. Below
+ * it the server takes a price only from the Owner, with a reason (#2435). For the card price, which
+ * is only shown, it is a warning.
  */
 function PricingSection({ canEdit }: { canEdit: boolean }) {
   const { t } = useLang();
@@ -1099,8 +1100,8 @@ function PricingSection({ canEdit }: { canEdit: boolean }) {
             </Text>
           ) : (
             <Help
-              en="Margin = (price − cost) / price. With 0, only a price below cost counts as too low. A normal price then only gives a warning; a sale, campaign or promotion still needs the Owner."
-              bn="মার্জিন = (দাম − কেনা দাম) / দাম। 0 লিখলে শুধু কেনা দামের চেয়ে কম দামকেই খুব কম ধরা হয়। তখন সাধারণ দামে শুধু সতর্কবার্তা আসে, কিন্তু সেল, ক্যাম্পেইন বা প্রমোশনে মালিকের কারণ লাগে।"
+              en="Margin = (price − cost) / price. With 0, the lowest price is the cost price itself: only the Owner can go below it, with a reason."
+              bn="মার্জিন = (দাম − কেনা দাম) / দাম। 0 লিখলে সর্বনিম্ন দাম হলো কেনা দামই: এর চেয়ে কম দাম শুধু মালিক দিতে পারেন, কারণ লিখে।"
             />
           )}
         </div>
