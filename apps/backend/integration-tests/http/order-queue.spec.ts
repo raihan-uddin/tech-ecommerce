@@ -9,6 +9,8 @@ import {
   SHOWROOM_PROVIDER,
   STORE_PICKUP,
 } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { waitForAuditEntries } from "../helpers/audit";
 import { placeOrder } from "../helpers/checkout";
 import { staffUser } from "../helpers/staff";
@@ -141,6 +143,14 @@ medusaIntegrationTestRunner({
         const lines = String(csv.data).replace("﻿", "").trimEnd().split("\r\n");
         expect(lines[0]).toBe(CSV_HEADER.join(","));
         expect(lines).toHaveLength(3);
+
+        // The activity log says who took how many orders, and nothing about the customers.
+        const log = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "orders.export" });
+        expect(log).toHaveLength(1);
+        expect(log[0]).toMatchObject({ actor_user_id: accounts.user.id, entity_type: "orders" });
+        expect(log[0]!.after).toEqual({ file: "order_queue", filters: { tab: "packed" }, rows: 2 });
       });
 
       it("a cancelled parcel does not cancel the order: it can be packed again (issue 2086)", async () => {
