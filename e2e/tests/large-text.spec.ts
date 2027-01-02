@@ -1,9 +1,9 @@
 import { expect, test, type APIRequestContext, type CDPSession, type Page } from "@playwright/test";
 import { addFromProductPage, newCustomer, publishTheme, signIn } from "./helpers.ts";
 
-// The browser's text size at 125, 150 and 200 % on a phone, 360 and 390 px wide (issue 2514): no
-// page scrolls sideways, every word and control is on the screen, no text is squeezed into a few
-// letters a line, and the bars at the bottom keep their room.
+// The browser's text size at 125, 150 and 200 % on a phone, 320 to 390 px wide (issues 2514 and
+// 2530): no page scrolls sideways, every word and control is on the screen, no text is squeezed
+// into a few letters a line, and the bars at the bottom keep their room.
 // Walks over the customer pages with the package builder switched on, so it runs alone.
 test.skip(
   !process.env.E2E_BASE_URL || !process.env.E2E_MOCK || !process.env.REVALIDATE_SECRET,
@@ -11,7 +11,7 @@ test.skip(
 );
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
-const WIDTHS = [360, 390];
+const WIDTHS = [320, 360, 390];
 const SIZES = [200, 150, 125];
 const PRODUCT = "/hikvision-ipc2102-4mp";
 const OUT_OF_STOCK = "/dahua-ipc2100-2mp";

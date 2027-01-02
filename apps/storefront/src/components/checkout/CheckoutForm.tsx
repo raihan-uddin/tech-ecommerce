@@ -938,7 +938,7 @@ function Form(
             }
             const i = entry.line;
             return (
-              <div key={i.id} className="flex items-center gap-3">
+              <div key={i.id} className="flex items-center gap-3 large-text:flex-wrap">
                 <div className="relative shrink-0">
                   <CartThumb src={i.thumbnail} size={52} />
                   <span
@@ -948,8 +948,10 @@ function Form(
                     {i.perMetre ? `${i.quantity} ${tCart("metreUnit")}` : `×${i.quantity}`}
                   </span>
                 </div>
-                <span className="min-w-0 flex-1 text-caption text-fg-primary">{i.title}</span>
-                <span className="text-body font-semibold tabular-nums text-fg-primary">
+                <span className="min-w-0 flex-1 text-caption text-fg-primary large-text:basis-2/3">
+                  {i.title}
+                </span>
+                <span className="text-body font-semibold text-fg-primary tabular-nums large-text:ms-auto">
                   {formatPrice(i.total)}
                 </span>
               </div>

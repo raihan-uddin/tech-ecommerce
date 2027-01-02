@@ -605,7 +605,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
           <div className="flex flex-col gap-1">
             {/* Phones (TM-02 198:10816): the name alone, with the count beside it. The h1's text
                 is the same title at every width; only the words around the name are hidden. */}
-            <div className="flex items-baseline gap-1.5">
+            <div className="flex items-baseline gap-1.5 large-text:flex-wrap">
               <h1 className="text-h2 text-fg-primary lg:text-h1">
                 {nameAt < 0 ? (
                   title

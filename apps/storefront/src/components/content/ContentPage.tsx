@@ -50,6 +50,7 @@ export const prose = cx(
   "[&_table]:w-full [&_table]:border-collapse [&_table]:text-body",
   "[&_td]:border [&_td]:border-line-default [&_td]:px-3 [&_td]:py-2 [&_td]:align-top",
   "[&_th]:border [&_th]:border-line-default [&_th]:bg-surface-page [&_th]:px-3 [&_th]:py-2 [&_th]:text-start [&_th]:font-semibold [&_th]:text-fg-primary",
+  "large-text:[&_td]:px-1.5 large-text:[&_th]:px-1.5",
 );
 
 /**
