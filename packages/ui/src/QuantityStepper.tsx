@@ -89,7 +89,7 @@ export function QuantityStepper({
     <div
       className={cx(
         "inline-flex w-fit items-center rounded-input border border-line-strong bg-surface-card",
-        compact && "h-9.5",
+        compact && "h-9.5 large-text:h-auto",
         disabled && "opacity-50",
         className,
       )}

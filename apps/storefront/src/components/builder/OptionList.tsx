@@ -298,7 +298,7 @@ export function OptionList({
                     card
                     className={cx("border border-line-default", card.disabled && "opacity-60")}
                   />
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="flex min-w-0 flex-1 flex-col gap-1 large-text:basis-full">
                     <span
                       lang="en"
                       className={cx(
@@ -389,7 +389,7 @@ export function OptionList({
                   {o.price === null ? null : (
                     // Phones (PM-01): the price drops under the text, lined up with it, so the
                     // name keeps the card's width; from md up it sits on the right.
-                    <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums max-md:basis-full max-md:flex-row max-md:items-baseline max-md:gap-2 max-md:pl-24">
+                    <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums max-md:basis-full max-md:flex-row max-md:items-baseline max-md:gap-2 max-md:pl-24 large-text:flex-wrap large-text:pl-0!">
                       <span className="font-semibold text-fg-primary">
                         {/* Several PoE switches (issue 1353): "2 × ৳9,300". */}
                         {o.quantity ? `${formatNumber(o.quantity)} × ` : null}

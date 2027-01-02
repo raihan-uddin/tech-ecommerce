@@ -42,7 +42,7 @@ export function SummaryPackageRow({
           </span>
           <span
             data-testid="summary-quantity"
-            className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-micro text-brand-on-primary tabular-nums"
+            className="absolute -top-1.5 -right-1.5 flex h-5 large-text:h-auto min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-micro text-brand-on-primary tabular-nums"
           >
             ×{group.count}
           </span>

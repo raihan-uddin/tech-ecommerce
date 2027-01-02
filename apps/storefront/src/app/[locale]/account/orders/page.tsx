@@ -267,7 +267,7 @@ function OrderCard({
         <div className="flex min-w-0 items-center gap-3">
           <CartThumb src={o.thumbnail} card />
           <p className="flex min-w-0 flex-col gap-1">
-            <span className="flex min-w-0 gap-1 text-body text-fg-primary">
+            <span className="flex min-w-0 gap-1 text-body text-fg-primary large-text:flex-wrap">
               <span className="truncate">{o.titles[0]}</span>
               {o.titles.length > 1 ? (
                 <span className="shrink-0 text-fg-secondary">

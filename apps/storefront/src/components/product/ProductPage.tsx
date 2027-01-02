@@ -1026,7 +1026,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                           key={s.id}
                           // The whole row opens the product (issue 761): the title alone can be
                           // truncated to a few characters next to the price and the button.
-                          className="relative flex items-center gap-3 rounded-xl bg-surface-card p-2.5 md:max-lg:flex-col md:max-lg:items-stretch md:max-lg:gap-1.5 md:max-lg:border md:max-lg:border-line-default md:max-lg:p-3"
+                          className="relative flex items-center gap-3 rounded-xl bg-surface-card p-2.5 large-text:flex-wrap md:max-lg:flex-col md:max-lg:items-stretch md:max-lg:gap-1.5 md:max-lg:border md:max-lg:border-line-default md:max-lg:p-3"
                         >
                           <span className="size-13 shrink-0 overflow-hidden rounded-lg border border-line-default bg-surface-card md:max-lg:h-30 md:max-lg:w-full">
                             {s.image ? (
@@ -1043,7 +1043,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                               <NoPhoto iconSize={20} />
                             )}
                           </span>
-                          <span className="flex min-w-0 flex-1 flex-col gap-0.5 md:max-lg:flex-none md:max-lg:gap-1.5">
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5 large-text:basis-2/3 md:max-lg:flex-none md:max-lg:gap-1.5">
                             <a
                               lang="en"
                               href={href(s.path, locale)}

@@ -266,7 +266,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
   const filtered = hasFilters(filters);
   const chipClass = (active: boolean) =>
     cx(
-      "tap-target inline-flex h-7 items-center rounded-full border px-3 text-caption font-semibold whitespace-nowrap",
+      "tap-target inline-flex h-7 large-text:h-auto items-center rounded-full border px-3 text-caption font-semibold whitespace-nowrap",
       focusRing,
       active
         ? "border-brand-primary bg-brand-primary text-brand-on-primary"

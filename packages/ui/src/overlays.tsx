@@ -78,7 +78,7 @@ function Header({
   return (
     <div
       className={cx(
-        "flex justify-between gap-4",
+        "flex justify-between gap-4 large-text:flex-nowrap!",
         large || drawer ? "items-center" : "items-start",
         className,
       )}
@@ -240,7 +240,7 @@ export function Drawer({
           className,
         )}
       >
-        <div className="flex h-18 shrink-0 flex-col justify-center border-b border-line-default px-6">
+        <div className="flex h-18 shrink-0 flex-col justify-center border-b border-line-default px-6 large-text:h-auto large-text:min-h-18">
           <Header
             titleId={titleId}
             title={title}

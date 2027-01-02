@@ -1122,8 +1122,11 @@ export function ReviewStep({
               </thead>
               <tbody>
                 {lines.map((l) => (
-                  <tr key={`${l.role}-${l.variant_id}`} className="border-t border-line-default">
-                    <td className="py-2 pe-3" lang="en">
+                  <tr
+                    key={`${l.role}-${l.variant_id}`}
+                    className="border-t border-line-default large-text:flex large-text:flex-wrap large-text:justify-between"
+                  >
+                    <td className="py-2 pe-3 large-text:basis-full large-text:pb-0" lang="en">
                       {l.title}
                       {l.auto ? <span className="text-fg-muted"> · {t("auto")}</span> : null}
                     </td>

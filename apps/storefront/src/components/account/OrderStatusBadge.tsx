@@ -17,7 +17,7 @@ export function OrderStatusBadge({ status, label }: { status: OrderStatus; label
     <span
       data-testid="order-status"
       className={cx(
-        "inline-flex h-5.5 shrink-0 items-center rounded-badge px-2 text-caption font-semibold",
+        "inline-flex h-5.5 large-text:h-auto shrink-0 items-center rounded-badge px-2 text-caption font-semibold",
         SOLID[status],
       )}
     >

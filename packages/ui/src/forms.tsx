@@ -256,7 +256,7 @@ export function Select({
         className={cx(
           boxClasses(Boolean(error), disabled, false),
           "relative",
-          inline && "rounded-sm font-medium max-md:h-9.5",
+          inline && "rounded-sm font-medium max-md:h-9.5 large-text:h-11!",
         )}
       >
         <select

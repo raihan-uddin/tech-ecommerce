@@ -635,7 +635,7 @@ export function BuilderShell({
           aria-haspopup="dialog"
           onClick={() => setSheet(true)}
           className={cx(
-            "flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center rounded-button text-start",
+            "flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center rounded-button text-start large-text:min-w-min",
             focus,
           )}
         >
@@ -663,7 +663,7 @@ export function BuilderShell({
             <span aria-hidden>→</span>
           </Button>
         ) : (
-          <div className="flex shrink-0 flex-col items-end">
+          <div className="flex shrink-0 flex-col items-end large-text:shrink">
             <AddPackage
               source={packageSource}
               totals={addTotals}

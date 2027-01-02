@@ -60,7 +60,7 @@ export function CompareSearch({
 
   return (
     <div className={cx("relative print:hidden", className)}>
-      <label className="flex h-9 items-center gap-2 rounded-md border border-line-strong bg-surface-card px-2.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus-ring">
+      <label className="flex h-9 large-text:h-auto items-center gap-2 rounded-md border border-line-strong bg-surface-card px-2.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus-ring">
         <IconSearch size={14} className="text-fg-muted" />
         <span className="sr-only">{labels.label}</span>
         <input

@@ -62,7 +62,10 @@ export default async function ForgotPasswordPage({ params }: Props) {
         </>
       }
     >
-      <ol aria-label={t("stepsLabel")} className="grid grid-cols-3 gap-2 text-body-sm">
+      <ol
+        aria-label={t("stepsLabel")}
+        className="grid grid-cols-3 large-text:grid-cols-1 gap-2 text-body-sm"
+      >
         {steps.map(([n, label], i) => (
           <li
             key={n}
