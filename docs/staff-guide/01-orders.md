@@ -367,4 +367,9 @@ The customer gets an email when the order is placed, shipped, out for delivery, 
 
 ## Export
 
-Press **Export CSV** to download the list (only some roles can). The file holds customer names and addresses: keep it private and delete it when you finish.
+Owner, Manager and Accounts can download orders as a file. There are two:
+
+- **Orders → Order queue → Export CSV**: for the daily work. It has the phone numbers, products, courier and tracking numbers, and whether the order is paid. It holds the orders of the filters you chose, at most the newest 1,000.
+- **Orders → Export**: for the accounts. It has the subtotal, delivery, discount, tax and total of each order, and no limit. The file is ready after a moment: open the bell at the top and download it there. In **Payment Status**, `captured` means paid and `partially_captured` means that a part is paid. **Paid too much** is how much more than the order's total the customer paid, in taka: if it is not 0, tell the Owner.
+
+Both files hold customer names and addresses: keep them private and delete them when you finish.
