@@ -31,3 +31,18 @@ const repeated = repeats();
 export const oneClick = (act: () => void) => (click: Click) => {
   if (!repeated(click)) act();
 };
+
+let lastKey: { at: EventTarget; timeStamp: number } | null = null;
+
+/**
+ * For a button or switch that turns something on and off at once: whether this press is the rest
+ * of a double one, which would undo the first when the answer was quick. The keyboard counts too:
+ * Enter pressed twice, or held down. `at` is the button or switch.
+ */
+export function pressedTwice(press: Click, at: EventTarget): boolean {
+  if (press.detail !== 0) return repeated(press);
+  const { timeStamp } = press;
+  const again = lastKey !== null && lastKey.at === at && timeStamp - lastKey.timeStamp < 400;
+  lastKey = { at, timeStamp };
+  return again;
+}

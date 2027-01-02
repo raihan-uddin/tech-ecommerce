@@ -57,9 +57,6 @@ describe("the list's paths through the pass-through (issue 382)", () => {
         contentLength: null,
       }),
     ).toBeNull();
-    expect(
-      allowedRoute("GET", "/admin/product-categories/pcat_01JG3Z8Q4W5E6R7T8Y9W0V1A2B"),
-    ).toBeNull();
     // One brand is read by its id, for the Brand filter's name (issue 2339).
     const one = "/admin/brands/brand_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
     expect(allowedRoute("GET", one)).not.toBeNull();

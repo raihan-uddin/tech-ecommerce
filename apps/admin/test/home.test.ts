@@ -147,6 +147,8 @@ describe("a failed review or question read", () => {
     expect(row!.label).toBe("3 reviews waiting");
     const [q] = attentionRows({ reviews: null, questions: { count: 1 } }, old);
     expect(q!.label).toBe("1 question waiting");
+    // The screen's tab where it waits (issue 427).
+    expect([row!.link?.href, q!.link?.href]).toEqual(["/reviews", "/reviews?tab=unanswered"]);
   });
 });
 
@@ -246,7 +248,7 @@ describe("without an old admin to open (no valid shop host)", () => {
   it("still lists what waits, without an Open link", () => {
     const rows = attentionRows({ reviews: { count: 2 }, checks: 1 }, none);
     expect(rows.map((r) => [r.id, r.count, r.link])).toEqual([
-      ["reviews", 2, null],
+      ["reviews", 2, { href: "/reviews" }],
       ["checks", 1, null],
     ]);
   });

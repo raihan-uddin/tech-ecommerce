@@ -67,6 +67,8 @@ export type CourierBooking = {
   sandbox?: true;
   /** A cancel got no clear answer: the parcel may be cancelled, until its status moves on. */
   cancel_unclear?: true;
+  /** With status "cancelled": the status before it, so it is known if the parcel was picked up. */
+  cancelled_from?: CourierStatus;
   /** A parcel that staff closed and the courier lost: when the courier was last asked about it. */
   asked_at?: string;
 };
@@ -1404,6 +1406,7 @@ export async function refreshStatus(
           ...(f.metadata ?? {}),
           courier_booking: {
             ...booking,
+            ...(next === "cancelled" && { cancelled_from: booking.status }),
             status: next,
             raw_status,
             status_at: new Date().toISOString(),
@@ -1449,6 +1452,7 @@ export async function refreshStatus(
           ...booking,
           // The parcel moved on, so an unclear cancel is settled one way or the other.
           cancel_unclear: next === booking.status ? booking.cancel_unclear : undefined,
+          ...(next === "cancelled" && { cancelled_from: booking.status }),
           status: next,
           raw_status,
           status_at: new Date().toISOString(),
@@ -1565,6 +1569,7 @@ export async function cancelBooking(
       const cancelled: CourierBooking = {
         ...booking,
         cancel_unclear: undefined,
+        cancelled_from: booking.status,
         status: "cancelled",
         status_at: new Date().toISOString(),
       };

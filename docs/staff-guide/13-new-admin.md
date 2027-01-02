@@ -29,14 +29,18 @@ The new admin is in English only for now.
 | Stock of one product | New admin |
 | Sale of one product, campaigns, flash deals, coupons | New admin: the card **Sale**, or **Promotions** |
 | Look at orders and customers | New admin |
+| See where the parcels are, print parcel labels, compare the couriers | New admin: **Orders**, then **Shipments** |
 | **Stock of many products at once**, the stock count sheet, moving stock to another location | Old admin ([chapter 2](02-stock.md)) |
 | Goods on the way, reorder points, low stock level, discontinued products | Old admin ([chapter 2](02-stock.md)) |
-| Work on an order: call, pack, courier, invoice, cash, returns | Old admin ([chapter 1](01-orders.md)) |
+| Work on an order: call, pack, book a courier, tracking number, what happened to a parcel, invoice, cash, returns | Old admin ([chapter 1](01-orders.md)) |
 | Import or change products with a CSV file | Old admin ([chapter 3](03-products.md)) |
 | Add a variant, **Sold by** metre or piece, **Our notes on this product**, PDF documents, door fields | Old admin ([chapter 3](03-products.md)) |
 | Remove a special price, for example of a customer group | Old admin ([chapter 3](03-products.md#change-a-price)) |
 | The Media library itself: upload, tags, delete | Old admin ([chapter 3](03-products.md#the-media-library)) |
-| Reviews, questions and customer requests | Old admin ([chapter 7](07-reviews-demand.md)) |
+| Reviews and questions | New admin: **Reviews & Q&A** |
+| Customer requests (**Demand**) | Old admin ([chapter 7](07-reviews-demand.md)) |
+| Brands, categories and their filters | New admin: **Catalogue** |
+| Delete a category, add a filter page or edit its text | Old admin ([chapter 4](04-categories-redirects.md)) |
 | Change a customer, settings, staff, SEO Center | Old admin |
 
 Your role is the same in both. A menu, card or button that is missing is not for your role ([chapter 11](11-menu-by-role.md)).
@@ -193,6 +197,37 @@ Owner, Manager and Warehouse / Stock can change it. This is for one product.
 - **"The stock changed meanwhile"**: somebody packed or changed it just now. Check your number and save again. **"Someone else counted here first"** means the same. **"Not saved: the stock is being changed"**: try again in a moment.
 - **A kit or bundle** has no number of its own. Change the stock of its parts.
 
+## Shipments and couriers
+
+Open **Orders** and press **Shipments**. The list shows every packed parcel, last packed first. Store pickups are not in it.
+
+- **The tabs** say where the parcels are, for example **Waiting for a courier**, **On the way** or **Failed attempt**. Choose a **Courier** or the days the parcels were packed to see fewer.
+- **The cash** at the top is what customers still have to pay for parcels that are out: once for the couriers, once for your own team. A parcel whose amount is not certain is not in it.
+- Press an order number to see the order. Press a tracking number to open the courier's page.
+- **Print labels:** tick the parcels and choose the paper. The PDF opens in a new tab. It has every packed parcel of these orders that is not delivered yet.
+- **"Booking not certain"**: the courier may have the parcel already. Look on the courier's website before you book it again.
+- To book a courier or to enter what happened to a parcel, press **Book and update parcels**. It opens the old admin.
+
+**Courier performance** (top right) shows, for each courier and your own team, what happened to the parcels packed in the last 30 days: how many were delivered, how long it took, and how many had a failed attempt, came back or got lost. Press a number to see these parcels. Below the table you read what each number counts.
+
+- The list that opens has only the parcels that are counted. Take the tick away at **Only parcels counted in Courier performance** to see all of them again.
+- A booking that is cancelled before the courier picks the parcel up counts for no courier. Its number is above the table. If the shop does not know whether the parcel was picked up, it is a cancelled booking too.
+- Not shown yet: how many parcels came on time, and how long a courier takes to pay out the cash on delivery.
+- The numbers are only as good as what staff enter. A parcel that you mark as delivered two days late makes the courier look two days slower.
+- With few parcels, look at "3 of 4", not at which courier is better.
+
+## Reviews and questions
+
+Open **Reviews & Q&A** in the menu. Needs the reviews permission. What to approve and what not: see [chapter 7](07-reviews-demand.md).
+
+- **Pending reviews**: **Approve** puts the review on the shop. **Hide** keeps it off the shop. **Reply publicly** opens a box for your reply; **Approve with this reply** then does both together. To approve up to 10 at once, tick them and press **Bulk approve**.
+- **Unanswered questions**: type the answer, choose the name under **Answer as** and press **Publish answer**.
+- **Published**: choose **Reviews** or **Questions**. Press **Edit reply** to change or remove a reply, or **Edit answer** to change an answer. **Hide** takes it off the shop.
+- **Hidden**: everything that was hidden, and what was rejected in the old admin. **Approve** (a review) or **Publish answer** (a question) puts it on the shop.
+- **Blocked customers**: press **Unblock** to let a customer write again. To block somebody, press **Block customer** on one of their reviews or questions. Do that **before** you delete them: afterwards there is nothing left to block from.
+
+If it says "This changed while you were writing", your text is not saved yet. Read the card again, then press **Go on with my text** and save, or press **Drop my text**. If it says "This left the list while you were writing", copy your text if you still need it, then press **Drop my text**.
+
 ## Brands
 
 Open **Catalogue** and press **Brands**. The list shows each brand's logo, web address, number of products, order, and if the shop shows it. Press a name to open the brand. Each card has its own **Save**.
@@ -206,6 +241,25 @@ Open **Catalogue** and press **Brands**. The list shows each brand's logo, web a
 If it says "Someone else changed this brand meanwhile", nothing was saved. Copy what you typed, press **Load again**, and make your change again.
 
 Content & SEO staff can change the texts, not the brand itself.
+
+## Categories and filters
+
+Open **Catalogue** and press **Categories & filters**. The tree is on the left; press a name to open that category. Each text card has its own **Save**. Filters and the order are saved at once.
+
+- **Add category**: type the name and choose what it goes under. It starts hidden. Write its texts first, then switch on **Shown in the shop**.
+- **Change the order**: press **Reorder**, then drag a category or use its arrows. **Move** puts it under another main category, or makes it one. Press **Done** at the end.
+- **Change the page address**: the page first shows the old and the new address. Press **Change address**. Within a minute the old address leads to the new one, so old links keep working.
+- **Shown in the shop** off: the category and everything under it leave the shop. The products stay on sale.
+- **Filter attributes**: which filters customers see beside the products, how they look and in which order.
+- **Filter pages that Google may index**: **Hide from Google** or let Google index one again. To add one or edit its text, use the old admin.
+
+When something is not saved:
+
+- **"This address was not accepted"**: a page of the shop itself, a product or another category has it. Type another one.
+- **"Someone else changed this category meanwhile"**: copy your text, press **Load again** and make your change again.
+- **"Another save of the categories is still running"**: what you typed is still there. Try again in a moment.
+
+Content & SEO staff can change only the texts and the filter pages.
 
 ## Activity: who changed what
 
@@ -226,6 +280,7 @@ You find these links here:
 - **Menu:** the names with **↗**.
 - **Product page:** **Open in the old admin** at the top.
 - **Order:** the buttons with "old admin", for example **Pack** or **Book the courier**.
+- **Shipments:** **Book and update parcels** and **Record courier cash**.
 - **Site editor** opens the editor for pages, banners and blog posts, also in a new tab.
 
 **The other way round:** in the old admin, a product and the page **Products overview** have the link **Open in the new admin ↗**. You do not see it if your sign-in asks for a code from an app: the new admin cannot do that yet.

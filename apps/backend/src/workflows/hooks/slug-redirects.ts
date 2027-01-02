@@ -67,6 +67,8 @@ type StepHandler = {
 type StepArgs = {
   container: MedusaContainer;
   payload?: unknown;
+  /** What the steps before this one returned, by step id. */
+  invoke?: Record<string, unknown>;
   context?: { transactionId?: string };
   transaction?: { getFlow?: () => { runId?: string } };
 };
@@ -79,7 +81,6 @@ const WRAPPED = Symbol.for("technova.slugRedirects.wrapped");
 const pendingProductDiffs = new Map<string, PendingProductDiff>();
 const pendingContentMarks = new Map<string, ContentMark[]>();
 const pendingProfileChanges = new Map<string, string[]>();
-const pendingPhotoChanges = new Map<string, string[]>();
 const pendingCategoryTrees = new Map<string, CategoryHandleRow[]>();
 
 function runKey(args: {
@@ -246,7 +247,8 @@ if (!(updateProductsHandler as Record<symbol, boolean>)[WRAPPED]) {
     const profiles = productsSetting("shipping_profile_id", args.payload, next);
     if (key && profiles.length) pendingProfileChanges.set(key, profiles);
     const photos = productsSetting("images", args.payload, next);
-    if (key && photos.length) pendingPhotoChanges.set(key, photos);
+    // Right after the write, not in the hook: a batch that fails in between keeps its photos.
+    if (photos.length) await photosChange(args.container, photos);
     return res;
   };
   if (updateProductsHandler.compensate) {
@@ -255,7 +257,6 @@ if (!(updateProductsHandler as Record<symbol, boolean>)[WRAPPED]) {
       pendingProductDiffs.delete(runKey(args));
       pendingContentMarks.delete(runKey(args));
       pendingProfileChanges.delete(runKey(args));
-      pendingPhotoChanges.delete(runKey(args));
       return origCompensate(args);
     };
   }
@@ -294,20 +295,6 @@ export async function pendingShippingProfiles(
     products.filter((p) => ids.includes(p.id)),
     !!ctx.parentStepIdempotencyKey,
   );
-}
-
-/**
- * Called first from the same hook: moves `updated_at` of the products whose photos this update
- * wrote on once more (`photosChange`, issue 2480).
- */
-export async function photosWritten(
-  container: MedusaContainer,
-  ctx: { runId?: string; transactionId?: string },
-): Promise<void> {
-  const key = runKey(ctx);
-  const ids = pendingPhotoChanges.get(key);
-  pendingPhotoChanges.delete(key);
-  if (ids) await photosChange(container, ids);
 }
 
 /** Sent with the activity log entry as its data; `subscribers/content-marks-cleared.ts` writes it. */

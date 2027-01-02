@@ -27,7 +27,8 @@ const OrderDeletedCustomerWidget = ({ data: order }: DetailWidgetProps<AdminOrde
   const { me } = usePermissions();
   const id = order.customer_id;
   const q = useQuery({
-    queryKey: orderCardKey(order.id, "open-points"),
+    // Not the key of the card below: that one may ask for the order instead (issue 2516).
+    queryKey: orderCardKey(order.id, "deleted-customer"),
     queryFn: () => apiGet<{ open_points: OpenPoints }>(`/admin/customers/${id}/open-points`),
     // The order comes without the customer when the record is deleted.
     enabled: me?.role === OWNER_ROLE && !!id && !order.customer,

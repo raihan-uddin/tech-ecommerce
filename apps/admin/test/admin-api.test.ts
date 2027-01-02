@@ -107,6 +107,26 @@ describe("allowedRoute", () => {
     ).toBeNull();
   });
 
+  it("lets Reviews & Q&A moderate, answer and block, by Medusa's ids only (issue 427)", () => {
+    const ulid = "01JG3Z8Q4W5E6R7T8Y9W0V1000";
+    for (const [methods, path] of [
+      [["GET"], "/admin/reviews"],
+      [["POST", "DELETE"], `/admin/reviews/prev_${ulid}`],
+      [["POST"], "/admin/reviews/bulk/approve"],
+      [["GET"], "/admin/questions"],
+      [["POST", "DELETE"], `/admin/questions/pques_${ulid}`],
+      [["GET", "POST"], "/admin/review-blocks"],
+      [["DELETE"], `/admin/review-blocks/rblk_${ulid}`],
+    ] as const) {
+      for (const method of ["GET", "POST", "DELETE"]) {
+        const open = (methods as readonly string[]).includes(method);
+        expect(allowedRoute(method, path) !== null, `${method} ${path}`).toBe(open);
+      }
+    }
+    expect(allowedRoute("POST", `/admin/reviews/pques_${ulid}`)).toBeNull();
+    expect(allowedRoute("POST", "/admin/reviews/prev_1")).toBeNull();
+  });
+
   it("lets the drawer open the order's invoice, GET only, and no other file (issue 2406)", () => {
     const order = "order_01JG3Z8Q4W5E6R7T8Y9W0V1000";
     const route = allowedRoute("GET", `/admin/orders/${order}/invoice.pdf`);
@@ -128,7 +148,23 @@ describe("allowedRoute", () => {
     // The other routes still answer JSON.
     expect(ALLOWED.filter((r) => r.file).map((r) => r.path)).toEqual([
       "/admin/orders/:order/invoice.pdf",
+      "/admin/parcel-labels",
     ]);
+  });
+
+  it("lets Shipments read the parcels, the figures and the labels, and write nothing (issue 581)", () => {
+    for (const path of [
+      "/admin/shipments",
+      "/admin/shipments/performance",
+      "/admin/parcel-labels",
+    ]) {
+      expect(allowedRoute("GET", path), path).not.toBeNull();
+      expect(allowedRoute("POST", path), path).toBeNull();
+    }
+    for (const path of ["/admin/courier-bookings", "/admin/couriers", "/admin/cod-cash"]) {
+      expect(allowedRoute("GET", path), path).toBeNull();
+      expect(allowedRoute("POST", path), path).toBeNull();
+    }
   });
 
   it("matches a path only in its plain spelling", () => {
@@ -220,9 +256,6 @@ describe("allowedRoute", () => {
       allowedRoute("POST", "/admin/products/variant_01JG3Z8Q4W5E6R7T8Y9W0V1A2C/content"),
     ).toBeNull();
     expect(allowedRoute("POST", `/admin/products/${p}/content/x`)).toBeNull();
-    expect(
-      allowedRoute("POST", "/admin/categories/pcat_01JG3Z8Q4W5E6R7T8Y9W0V1C01/content"),
-    ).toBeNull();
   });
 
   it("forwards the data check routes (issue 2365) with their own methods only", () => {
@@ -340,14 +373,31 @@ describe("allowedRoute", () => {
   it("lets a New product picker add a brand or a category, and nothing more (issue 2360)", () => {
     expect(allowedRoute("POST", "/admin/brands")).not.toBeNull();
     expect(allowedRoute("POST", "/admin/product-categories")).not.toBeNull();
-    // Editing or deleting a category stays in the old admin.
-    expect(
-      allowedRoute("POST", "/admin/product-categories/pcat_01JG3Z8Q4W5E6R7T8Y9W0V1A2B"),
-    ).toBeNull();
     expect(allowedRoute("DELETE", "/admin/brands")).toBeNull();
     expect(
       allowedRoute("POST", "/admin/product-categories/pcat_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/products"),
     ).toBeNull();
+  });
+
+  it("lets Categories & filters read and change a category, never delete one (issue 391)", () => {
+    const category = "pcat_01JG3Z8Q4W5E6R7T8Y9W0V1A2B";
+    for (const [method, path] of [
+      ["GET", `/admin/product-categories/${category}`],
+      ["POST", `/admin/product-categories/${category}`],
+      ["GET", "/admin/categories/product-counts"],
+      ["POST", `/admin/categories/${category}/content`],
+      ["POST", `/admin/categories/${category}/move`],
+      ["POST", `/admin/categories/${category}/attributes`],
+      ["GET", "/admin/attributes"],
+      ["GET", "/admin/filter-pages"],
+      ["POST", "/admin/filter-pages/fpage_01JG3Z8Q4W5E6R7T8Y9W0V1A2B"],
+    ] as const) {
+      expect(allowedRoute(method, path), `${method} ${path}`).not.toBeNull();
+    }
+    expect(allowedRoute("DELETE", `/admin/product-categories/${category}`)).toBeNull();
+    expect(allowedRoute("POST", "/admin/attributes")).toBeNull();
+    expect(allowedRoute("POST", "/admin/filter-pages")).toBeNull();
+    expect(allowedRoute("POST", "/admin/categories/other/move")).toBeNull();
   });
 
   it("refuses Medusa's own routes that share a prefix with an allowed one", () => {
@@ -370,6 +420,8 @@ describe("allowedRoute", () => {
       for (const seg of route.path.split("/").filter((s) => s.startsWith(":"))) {
         expect(
           [
+            "category",
+            "filter_page",
             "product",
             "variant",
             "item",
@@ -380,8 +432,12 @@ describe("allowedRoute", () => {
             "promotion",
             "campaign",
             "brand",
+            "media",
             "user",
             "invite",
+            "review",
+            "question",
+            "review_block",
           ],
           route.path,
         ).toContain(seg.slice(1));

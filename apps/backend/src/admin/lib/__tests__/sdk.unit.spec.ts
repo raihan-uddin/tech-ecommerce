@@ -8,7 +8,16 @@ import { assertSaneTiers } from "../../../lib/quantity-prices";
 import { assertCardFitsNewPrice } from "../../../workflows/pricing/set-variant-shop-price";
 import {
   belowMarginMessage,
+  BELOW_ZERO,
+  FEWER_PIECES,
+  MORE_PIECES,
   NEEDS_COST_VIEW,
+  NOT_CONVERTED,
+  ORDER_NEEDS_COST_VIEW,
+  OTHER_CURRENCY,
+  orderBelowMarginMessage,
+  PHOTO_DELETED_MESSAGE,
+  PHOTO_FILE_BUSY_MESSAGE,
   PHOTOS_BUSY_MESSAGE,
   PRICE_LIST_CHANGED_MESSAGE,
   PRICE_TWICE,
@@ -18,7 +27,7 @@ import {
   RULED_PRICE,
 } from "../../../lib/price-margin-text";
 import { specialPriceMessage } from "../../../lib/special-prices";
-import { errorText, isBelowMargin, isMarginRefusal, photosNotSaved } from "../sdk";
+import { errorText, isBelowMargin, isMarginRefusal, isRoleRefusal, photosNotSaved } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
 const booking = readFileSync(join(__dirname, "../../../lib/courier-api/booking.ts"), "utf8");
@@ -40,15 +49,46 @@ describe("prices below the minimum margin (issue 2435)", () => {
     expect(errorText(err).bn).toContain("Dome camera (CAM-A), Bullet এবং আরও 4টি।");
   });
 
-  it.each([NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE])(
-    "knows a refusal that the Owner's reason does not help: %s",
-    (message) => {
-      const err = sent(message);
-      expect(isBelowMargin(err)).toBe(false);
-      expect(isMarginRefusal(err)).toBe(true);
-      expect(errorText(err).bn).toMatch(/^[\u0980-\u09ff]/);
-    },
-  );
+  it("knows the sentence for a price typed on an order, in both languages", () => {
+    const err = sent(orderBelowMarginMessage("Dome camera (CAM-A), Bullet and 4 more"));
+    expect(isBelowMargin(err)).toBe(false);
+    expect(isMarginRefusal(err)).toBe(true);
+    expect(errorText(err).bn).toContain("Dome camera (CAM-A), Bullet এবং আরও 4টি।");
+  });
+
+  it("adds what to do for more and for fewer pieces, in both languages", () => {
+    const more = "আরও পিস দিতে চাইলে";
+    const fewer = "কম পিস দিতে চাইলে";
+    for (const message of [orderBelowMarginMessage("Dome"), ORDER_NEEDS_COST_VIEW]) {
+      for (const [help, added] of [
+        ["", []],
+        [` ${MORE_PIECES}`, [more]],
+        [` ${FEWER_PIECES}`, [fewer]],
+        [` ${MORE_PIECES} ${FEWER_PIECES}`, [more, fewer]],
+      ] as const) {
+        const err = sent(message + help);
+        expect(isMarginRefusal(err)).toBe(true);
+        const { bn } = errorText(err);
+        expect([more, fewer].filter((text) => bn.includes(text))).toEqual(added);
+        expect(bn).toMatch(/^[\u0980-\u09ff][^A-Z]*(Dome[^A-Z]*)?$/);
+      }
+    }
+  });
+
+  it.each([
+    BELOW_ZERO,
+    NOT_CONVERTED,
+    OTHER_CURRENCY,
+    NEEDS_COST_VIEW,
+    ORDER_NEEDS_COST_VIEW,
+    RULED_PRICE,
+    PRICE_TWICE,
+  ])("knows a refusal that the Owner's reason does not help: %s", (message) => {
+    const err = sent(message);
+    expect(isBelowMargin(err)).toBe(false);
+    expect(isMarginRefusal(err)).toBe(true);
+    expect(errorText(err).bn).toMatch(/^[\u0980-\u09ff]/);
+  });
 
   it("names the products whose special price would go, in both languages", () => {
     const err = sent(specialPriceMessage("Dome camera (CAM-A), No. 5. Cable and 2 more"));
@@ -79,7 +119,15 @@ describe("prices below the minimum margin (issue 2435)", () => {
 
   it("says in both languages that the product's photos are being changed (issue 2480)", () => {
     expect(isMarginRefusal(sent(PHOTOS_BUSY_MESSAGE))).toBe(true);
-    expect(photosNotSaved(sent(PHOTOS_BUSY_MESSAGE))).toEqual(errorText(sent(PHOTOS_BUSY_MESSAGE)));
+    expect(isMarginRefusal(sent(PHOTO_DELETED_MESSAGE))).toBe(true);
+    expect(isMarginRefusal(sent(PHOTO_FILE_BUSY_MESSAGE))).toBe(true);
+    expect(errorText(sent(PHOTO_FILE_BUSY_MESSAGE)).bn).toMatch(
+      /আরেকটি সেভে বা ইমপোর্টে.*পেজটি খোলা রাখুন/,
+    );
+    expect(errorText(sent(PHOTO_DELETED_MESSAGE)).bn).toMatch(/^কিছু সেভ হয়নি: .*মুছে ফেলা হয়েছে/);
+    for (const text of [PHOTOS_BUSY_MESSAGE, PHOTO_FILE_BUSY_MESSAGE, PHOTO_DELETED_MESSAGE]) {
+      expect(photosNotSaved(sent(text))).toEqual(errorText(sent(text)));
+    }
     expect(errorText(sent(PHOTOS_BUSY_MESSAGE)).bn).toMatch(/^কিছু সেভ হয়নি: .*আবার লোড করুন/);
   });
 
@@ -247,6 +295,8 @@ describe("errorText (server errors in the chosen language)", () => {
       en: "Your role (writer) does not allow this.",
       bn: "আপনার রোলে এটি করা যায় না।",
     });
+    expect(isRoleRefusal(err)).toBe(true);
+    expect(isRoleRefusal(new FetchError("Boom", "Forbidden", 403))).toBe(false);
     expect(errorText(new FetchError("Boom", "Server Error", 502)).bn).toMatch(/সার্ভারে/);
   });
 

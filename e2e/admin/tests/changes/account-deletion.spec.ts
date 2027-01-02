@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { ok, staffApi, storeApi, throwawaySecret } from "../../api.ts";
-import { staffState } from "../../staff.ts";
+import { loaded, staffState } from "../../staff.ts";
 
 // Requests to delete an account (issue 223): the list on the Demand page, the card on the
 // customer's page, closing a request, and an erase that says before and after that no email goes
@@ -116,6 +116,21 @@ test("a customer deleted from the list: the Owner has the card on the page of th
   await expect(card).toContainText("No open orders, returns, warranties or amounts.");
   await expect(card.getByRole("button", { name: "Erase customer" })).toBeEnabled();
 
+  // After an erase both load again: the card, and the widget that says whether there is a card
+  // (issue 2516). The answer comes from here, so the customer stays for the next run.
+  await page.route("**/admin/customers/*/erase", (route) =>
+    route.fulfill({ json: { done_email: null } }),
+  );
+  await loaded(page, "the order page");
+  let asked = 0;
+  page.on("request", (r) => {
+    if (/\/admin\/customers\/cus_\w+\/open-points$/.test(r.url())) asked += 1;
+  });
+  await card.getByRole("button", { name: "Erase customer" }).click();
+  await page.getByRole("alertdialog").getByRole("textbox").fill("ERASE");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Erase", exact: true }).click();
+  await expect.poll(() => asked).toBe(2);
+
   const manager = await browser.newPage({
     storageState: staffState("manager"),
     extraHTTPHeaders: { "x-forwarded-proto": "https" },
@@ -150,6 +165,11 @@ test("an order without a customer record: the Owner erases it on its page", asyn
   await expect(manager.getByTestId("personal-data")).toHaveCount(0);
   await manager.close();
 
+  const askedCustomers: string[] = [];
+  page.on("request", (r) => {
+    const asked = new URL(r.url()).pathname;
+    if (asked.startsWith("/admin/customers/")) askedCustomers.push(asked);
+  });
   await page.goto(path, { waitUntil: "domcontentloaded" });
   const card = page.getByTestId("personal-data");
   await expect(card).toContainText("without an account and without an email");
@@ -157,11 +177,26 @@ test("an order without a customer record: the Owner erases it on its page", asyn
     `#${other.display_id} NoRecordTwo, Sylhet`,
   );
   await expect(card.getByRole("button", { name: "Export customer data" })).toHaveCount(0);
-  await card.getByRole("button", { name: "Erase this order's personal data" }).click();
+
+  // A save in one of Medusa's own forms loads the card again: still for this order, never for a
+  // customer it does not have (issue 2516). Medusa refuses it for a cancelled order, so the answer
+  // comes from here.
+  await page.route(`**/admin/orders/${order.id}`, (route) =>
+    route.request().method() === "POST" ? route.fulfill({ json: { order } }) : route.fallback(),
+  );
+  const again = page.waitForResponse((r) => r.url().endsWith("/open-points"));
+  await page.locator('a[href$="/metadata/edit"]').click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  expect(new URL((await again).url()).pathname).toBe(`/admin/orders/${order.id}/open-points`);
+  const erase = card.getByRole("button", { name: "Erase this order's personal data" });
+  await expect(erase).toBeEnabled();
+
+  await erase.click();
   await page.getByRole("alertdialog").getByRole("textbox").fill("ERASE");
   await page.getByRole("alertdialog").getByRole("button", { name: "Erase", exact: true }).click();
   await expect(page.getByText("NoRecordOne")).toHaveCount(0, { timeout: 20_000 });
   await expect(card).toHaveCount(0);
+  expect(askedCustomers).toEqual([]);
   const { order: kept } = await ok<{ order: { shipping_address: { first_name: string } } }>(
     await owner.get(`/admin/orders/${other.id}?fields=*shipping_address`),
   );

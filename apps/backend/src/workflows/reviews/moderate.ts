@@ -1,4 +1,5 @@
-import { MedusaError } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
 import {
   createStep,
   createWorkflow,
@@ -10,44 +11,74 @@ import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { REVIEWS_MODULE } from "../../modules/reviews";
 import type { QuestionStatus, ReviewStatus } from "../../modules/reviews/models/review";
 import type ReviewsModuleService from "../../modules/reviews/service";
+import { REVIEW_CHANGED_MESSAGE, versionOf } from "../../modules/reviews/version";
 
 // Staff moderation of reviews and questions (`reviews.moderate`, issue 903). Audited fail-closed:
 // if the audit entry cannot be written, the change is undone.
+//
+// `expected_version` (issue 427): the row's `updated_at` as the staff member read it. When a
+// colleague, or the author, changed the row since, the write is refused (CONFLICT) and nothing
+// changes. Left out (Medusa's admin): not compared.
+
+/** True for the refusal of a stale `expected_version`. */
+export const isReviewChanged = (err: unknown) =>
+  (err as MedusaError | null)?.type === MedusaError.Types.CONFLICT &&
+  (err as MedusaError).message === REVIEW_CHANGED_MESSAGE;
+
+/** Runs the undo of a failed save; a row saved again since keeps that newer change. */
+async function undoUnlessChanged(
+  container: MedusaContainer,
+  id: string,
+  undo: () => Promise<unknown>,
+) {
+  try {
+    await undo();
+  } catch (err) {
+    if (!isReviewChanged(err)) throw err;
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(`[reviews] a failed save of ${id} was not undone: it was saved again since`);
+  }
+}
 
 type ReviewInput = {
   id: string;
   status?: ReviewStatus;
   reply?: string | null;
+  expected_version?: string;
   actor: AuditActor;
 };
 
 const moderateReviewStep = createStep(
   "moderate-product-review",
-  async ({ id, status, reply }: ReviewInput, { container }) => {
+  async ({ id, status, reply, expected_version }: ReviewInput, { container }) => {
     const service = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
-    const current = await service.retrieveProductReview(id); // 404 when unknown
-    const before = {
-      status: current.status,
-      reply: current.reply,
-      replied_at: current.replied_at,
-    };
-    const change = {
-      ...(status !== undefined ? { status } : {}),
-      ...(reply !== undefined && reply !== current.reply
-        ? { reply, replied_at: reply ? new Date() : null }
-        : {}),
-    };
-    const updated = await service.updateProductReviews({ id, ...change });
+    const { row, before, after } = await service.changeReview(id, expected_version, (current) => {
+      const before = {
+        status: current.status,
+        reply: current.reply,
+        replied_at: current.replied_at,
+      };
+      const change = {
+        ...(status !== undefined ? { status } : {}),
+        ...(reply !== undefined && reply !== current.reply
+          ? { reply, replied_at: reply ? new Date() : null }
+          : {}),
+      };
+      return { before, change };
+    });
     return new StepResponse(
-      { review: updated, before, after: { ...before, ...change } },
-      { id, before },
+      { review: row, before, after },
+      { id, before, version: versionOf(row) },
     );
   },
   async (undo, { container }) => {
     if (!undo) return;
-    await container
-      .resolve<ReviewsModuleService>(REVIEWS_MODULE)
-      .updateProductReviews({ id: undo.id, ...undo.before });
+    const service = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
+    const { id, before, version } = undo;
+    await undoUnlessChanged(container, id, () =>
+      service.changeReview(id, version, () => ({ before, change: before })),
+    );
   },
 );
 
@@ -76,61 +107,70 @@ type QuestionInput = {
   /** Issue 327: the name shown with the answer; null = the shop. */
   answered_by?: string | null;
   show_in_faq?: boolean;
+  expected_version?: string;
   actor: AuditActor;
 };
 
 const answerQuestionStep = createStep(
   "answer-product-question",
-  async ({ id, status, answer, answered_by, show_in_faq }: QuestionInput, { container }) => {
+  async (
+    { id, status, answer, answered_by, show_in_faq, expected_version }: QuestionInput,
+    { container },
+  ) => {
     const service = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
-    const current = await service.retrieveProductQuestion(id);
-    const before = {
-      status: current.status,
-      answer: current.answer,
-      answered_at: current.answered_at,
-      answered_by: current.answered_by,
-      show_in_faq: current.show_in_faq,
-    };
-    const change = {
-      ...(status !== undefined ? { status } : {}),
-      ...(answer !== undefined && answer !== current.answer
-        ? { answer, answered_at: answer ? new Date() : null }
-        : {}),
-      // A new answer text without a name goes out as the shop: the earlier name was for other text.
-      ...(answered_by !== undefined
-        ? { answered_by }
-        : answer !== undefined && answer !== current.answer
-          ? { answered_by: null }
+    const { row, before, after } = await service.changeQuestion(id, expected_version, (current) => {
+      const before = {
+        status: current.status,
+        answer: current.answer,
+        answered_at: current.answered_at,
+        answered_by: current.answered_by,
+        show_in_faq: current.show_in_faq,
+      };
+      const change = {
+        ...(status !== undefined ? { status } : {}),
+        ...(answer !== undefined && answer !== current.answer
+          ? { answer, answered_at: answer ? new Date() : null }
           : {}),
-      ...(show_in_faq !== undefined ? { show_in_faq } : {}),
-    };
-    const after = { ...before, ...change };
-    if (after.status === "published" && !after.answer) {
-      throw new MedusaError(
-        MedusaError.Types.INVALID_DATA,
-        "A question is published with its answer: write the answer first.",
-      );
-    }
-    // The product FAQ holds answered, published questions only (issue 327). One that leaves the
-    // page leaves the FAQ with it; asking for the FAQ on any other question is refused.
-    if (after.status !== "published" && after.show_in_faq) {
-      if (show_in_faq) {
+        // A new answer text without a name goes out as the shop: the earlier name was for other text.
+        ...(answered_by !== undefined
+          ? { answered_by }
+          : answer !== undefined && answer !== current.answer
+            ? { answered_by: null }
+            : {}),
+        ...(show_in_faq !== undefined ? { show_in_faq } : {}),
+      };
+      const after = { ...before, ...change };
+      if (after.status === "published" && !after.answer) {
         throw new MedusaError(
           MedusaError.Types.INVALID_DATA,
-          "Only an answered, published question can show in the product FAQ.",
+          "A question is published with its answer: write the answer first.",
         );
       }
-      change.show_in_faq = false;
-      after.show_in_faq = false;
-    }
-    const updated = await service.updateProductQuestions({ id, ...change });
-    return new StepResponse({ question: updated, before, after }, { id, before });
+      // The product FAQ holds answered, published questions only (issue 327). One that leaves the
+      // page leaves the FAQ with it; asking for the FAQ on any other question is refused.
+      if (after.status !== "published" && after.show_in_faq) {
+        if (show_in_faq) {
+          throw new MedusaError(
+            MedusaError.Types.INVALID_DATA,
+            "Only an answered, published question can show in the product FAQ.",
+          );
+        }
+        change.show_in_faq = false;
+      }
+      return { before, change };
+    });
+    return new StepResponse(
+      { question: row, before, after },
+      { id, before, version: versionOf(row) },
+    );
   },
   async (undo, { container }) => {
     if (!undo) return;
-    await container
-      .resolve<ReviewsModuleService>(REVIEWS_MODULE)
-      .updateProductQuestions({ id: undo.id, ...undo.before });
+    const service = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
+    const { id, before, version } = undo;
+    await undoUnlessChanged(container, id, () =>
+      service.changeQuestion(id, version, () => ({ before, change: before })),
+    );
   },
 );
 
@@ -154,7 +194,7 @@ export const answerQuestionWorkflow = createWorkflow(
 
 // Issue 326: Delete, and the block list. Hide is the `hidden` status of the workflows above.
 
-type DeleteInput = { id: string; actor: AuditActor };
+type DeleteInput = { id: string; expected_version?: string; actor: AuditActor };
 
 /**
  * Staff delete a review or question for good (a soft delete: no screen brings it back, and the
@@ -163,14 +203,9 @@ type DeleteInput = { id: string; actor: AuditActor };
 function deleteWorkflow(kind: "review" | "question") {
   const step = createStep(
     `delete-product-${kind}`,
-    async ({ id }: DeleteInput, { container }) => {
+    async ({ id, expected_version }: DeleteInput, { container }) => {
       const service = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
-      const current =
-        kind === "review"
-          ? await service.retrieveProductReview(id) // 404 when unknown
-          : await service.retrieveProductQuestion(id);
-      if (kind === "review") await service.softDeleteProductReviews([id]);
-      else await service.softDeleteProductQuestions([id]);
+      const current = await service.deleteUnchanged(kind, id, expected_version);
       return new StepResponse({ product_id: current.product_id, status: current.status }, id);
     },
     async (id, { container }) => {

@@ -100,11 +100,37 @@ export const ORDER_PRICE_FIELDS = [
   "amount", // shipping method amount on a draft order (security re-test G1)
 ];
 
-/** Draft-order and order-edit writes: `base`, plus `prices.edit` when the body sets a price. */
-const orderWrite = (base: string): Need => ({
-  check: ({ body }) =>
-    hasKeyDeep(body, ORDER_PRICE_FIELDS) ? all(base, "prices.edit") : key(base),
-});
+/**
+ * Draft-order and order-edit writes: `base`, plus `prices.edit` when the body sets a price. With the
+ * reason for a price that is too low (lib/order-price-guard.ts): Owner only.
+ */
+const orderNeed = (base: string, body: unknown): Need =>
+  hasKeyDeep(body, ["below_margin_reason"])
+    ? OWNER
+    : hasKeyDeep(body, ORDER_PRICE_FIELDS)
+      ? all(base, "prices.edit")
+      : key(base);
+const orderWrite = (base: string): Need => ({ check: ({ body }) => orderNeed(base, body) });
+
+/** The steps of an open edit that change an item it has, after the path of the edit. */
+export const CHANGED_ITEM_STEPS = ["items/item/:item_id", "items/:action_id"];
+/**
+ * Medusa's form on a draft sends the item's price along with every new number of pieces. Whether
+ * that is a price change only shows under the order's lock: `orderPriceTyped` (lib/order-price-guard.ts) asks for
+ * `prices.edit` when it is (issue 2511). Any other price field is asked for here.
+ */
+const changedItemWrite = (edit: string, base: string) =>
+  CHANGED_ITEM_STEPS.map((step): Rule => ({
+    methods: ["POST"],
+    path: `${edit}/${step}`,
+    need: {
+      check: ({ body }) => {
+        const rest: Record<string, unknown> = { ...(body as object | null) };
+        delete rest.unit_price;
+        return orderNeed(base, rest);
+      },
+    },
+  }));
 
 /**
  * Product and variant writes: `catalogue.edit`, plus the rights of the prices and stock settings
@@ -862,6 +888,8 @@ export const ROUTE_TABLE: Rule[] = [
   // Shipments (#492). The route leaves the phone out without customers.view and keeps
   // location-limited staff to the parcels packed at their own location.
   { methods: ["GET"], path: "/admin/shipments", need: key("orders.view") },
+  // Figures per courier over the same parcels (issue 581): no money, no customer.
+  { methods: ["GET"], path: "/admin/shipments/performance", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
   // Online money that no order counts (issue 518): seen by whoever sees orders; staff count it
@@ -1426,6 +1454,7 @@ export const ROUTE_TABLE: Rule[] = [
       orderStockLocations(ctx, ctx.params.id ?? ""),
     ),
   },
+  ...changedItemWrite("/admin/order-edits/:id", "orders.edit"),
   ...resource("/admin/order-edits", key("orders.view"), orderWrite("orders.edit")),
   // convert-to-order: no location limit (issue 1590, decision b; see the order cancel).
   {
@@ -1439,6 +1468,7 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/draft-orders/:id/payment-method",
     need: orderWrite("orders.create"),
   },
+  ...changedItemWrite("/admin/draft-orders/:id/edit", "orders.create"),
   ...resource("/admin/draft-orders", key("orders.view"), orderWrite("orders.create")),
   {
     methods: ["POST"],

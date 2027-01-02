@@ -80,6 +80,7 @@ describe("diffRows", () => {
       "-৳50",
     ]);
     expect(show("in_hand", "not counted")).toBe("not counted");
+    expect(show("typed_items_left_out", 10)).toBe("10"); // a count, not taka
   });
   it("shows times in Dhaka time", () => {
     expect(show("starts_at", "2026-12-31T18:05:09.000Z")).toBe("1 Jan 2027, 00:05");

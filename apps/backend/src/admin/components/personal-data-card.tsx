@@ -194,10 +194,11 @@ export function PersonalDataCard({
       await queryClient.invalidateQueries();
     } catch (err) {
       toast.error(t(errorText(err)));
-      // The request or an open point may have changed: show what is true now.
+      // The request or an open point may have changed: show what is true now, also in the widget
+      // around this card on an order's page.
       setTicked(null);
       setTold(null);
-      await q.refetch();
+      await queryClient.invalidateQueries();
     } finally {
       setBusy(false);
     }

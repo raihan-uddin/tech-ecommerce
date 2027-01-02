@@ -94,6 +94,7 @@ medusaIntegrationTestRunner({
         await products.updateProducts(ids["erp-2"]!, { images: [], thumbnail: null });
         const [{ counts }] = await afterPhotoRead(
           getContainer(),
+          ids["erp-2"]!,
           () => attachManifestImages(getContainer(), manifest(), BASE),
           () => products.updateProducts(ids["erp-2"]!, { images: [{ url: mine }] }),
         );

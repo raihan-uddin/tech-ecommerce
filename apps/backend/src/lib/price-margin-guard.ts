@@ -42,7 +42,11 @@ export type SellingPrice = {
 export type PriceChange = { variant_id: string; before: SellingPrice[]; after: SellingPrice[] };
 
 /** The body field for the Owner's reason (rbac/route-table.ts: with it, Owner only). */
-export const MarginReason = z.string().trim().min(3).max(500);
+export const MarginReason = z
+  .string()
+  // A control character takes up to six places in the activity log, whose entries have a limit.
+  .transform((text) => text.replace(/\p{Cc}/gu, " "))
+  .pipe(z.string().trim().min(3).max(500));
 
 const inForce = (p: SellingPrice, quantity: number) =>
   (p.min_quantity ?? 1) <= quantity && (p.max_quantity ?? Infinity) >= quantity;

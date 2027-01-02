@@ -57,17 +57,29 @@ export function maxBytesOf(answer: string): number | null {
 }
 
 /** Why an upload or a save failed, in the card's words. `0` is no answer at all. */
-export type UploadFailure = "type" | "size" | ReturnType<typeof stateOf>;
+export type UploadFailure = "type" | "size" | PhotoRefusal | ReturnType<typeof stateOf>;
+
+/**
+ * Which refusal of a photo's file this is (issue 2489), by the API's `code`: another save, an
+ * import or a delete has it, or it was deleted from the library. Null for anything else.
+ */
+export type PhotoRefusal = "busy" | "deleted";
+export const photoRefusal = (code: string | null): PhotoRefusal | null =>
+  code === "photo_file_busy" ? "busy" : code === "photo_deleted" ? "deleted" : null;
 
 /**
  * `uploading`: the upload itself failed. Only then do 400/415/413 speak of the file (the API read
  * its bytes); a failed product save after a stored upload is one of the shared states.
  */
-export function uploadFailure(status: number, uploading: boolean): UploadFailure {
+export function uploadFailure(
+  status: number,
+  uploading: boolean,
+  code: string | null = null,
+): UploadFailure {
   if (status === 0) return "unavailable";
   if (uploading && status === 413) return "size";
   if (uploading && (status === 400 || status === 415)) return "type";
-  return stateOf(status);
+  return photoRefusal(code) ?? stateOf(status);
 }
 
 /** `list` with the item at `from` moved to `to`. */

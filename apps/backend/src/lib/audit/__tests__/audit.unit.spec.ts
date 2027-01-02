@@ -222,6 +222,23 @@ describe("audit action names and snapshots", () => {
     });
   });
 
+  it("keeps the field names short enough for one entry, and counts the rest", () => {
+    const metadata = Object.fromEntries(Array.from({ length: 3000 }, (_, n) => [`key ${n}`, 1]));
+    for (const [body, names] of [
+      [{ email: "a@b.c", metadata: { ["x".repeat(20_000)]: 1 } }, 3],
+      [{ email: "a@b.c", metadata }, 3002],
+      [{ email: "a@b.c", metadata: { ['"'.repeat(20_000)]: 1, ["\u0001".repeat(20_000)]: 1 } }, 4],
+    ] as const) {
+      const after = auditBody("/admin/draft-orders", body) as {
+        fields: string[];
+        fields_left_out?: number;
+      };
+      expect(JSON.stringify(after).length).toBeLessThan(3_100);
+      expect(after.fields.slice(0, 2)).toEqual(["email", "metadata"]);
+      expect(after.fields.length + (after.fields_left_out ?? 0)).toBe(names);
+    }
+  });
+
   it("stock batch snapshots read every level with one query (A3)", async () => {
     const graph = jest.fn().mockResolvedValue({
       data: [
