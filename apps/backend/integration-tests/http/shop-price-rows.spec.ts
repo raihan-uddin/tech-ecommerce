@@ -13,6 +13,7 @@ import type PricingExtrasModuleService from "../../src/modules/pricing-extras/se
 import { loadAllClients } from "../helpers/clients";
 import { configureEmail } from "../helpers/email";
 import { staffUser } from "../helpers/staff";
+import { workDone } from "../helpers/subscribers-done";
 
 jest.setTimeout(180 * 1000);
 
@@ -68,7 +69,8 @@ medusaIntegrationTestRunner({
         });
       });
 
-      afterEach(() => {
+      afterEach(async () => {
+        await workDone(); // while the search server is still the mocked one
         if (meiliBefore === undefined) delete process.env.MEILISEARCH_HOST;
         else process.env.MEILISEARCH_HOST = meiliBefore;
         jest.restoreAllMocks();
