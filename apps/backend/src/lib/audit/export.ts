@@ -10,7 +10,7 @@ export const AUDIT_EXPORT_BATCH_SIZE = 1_000;
 export const AuditFilterSchema = z
   .object({
     actor_user_id: z.string().optional(),
-    action: z.string().optional(), // exact, or a prefix ending in "." (e.g. "price.")
+    action: z.string().optional(), // exact, a prefix ("price.") or an ending (".export")
     entity_type: z.string().optional(),
     entity_id: z.string().optional(),
     /** Matches `entity_id === prefix` or `entity_id LIKE '<prefix>:%'` (e.g. inventory levels). */
@@ -52,7 +52,12 @@ export function buildAuditFilters(q: AuditFilterInput): Record<string, unknown> 
     ];
   }
   if (q.action) {
-    filters.action = q.action.endsWith(".") ? { $like: `${likeEscape(q.action)}%` } : q.action;
+    const text = likeEscape(q.action);
+    filters.action = q.action.endsWith(".")
+      ? { $like: `${text}%` }
+      : q.action.startsWith(".")
+        ? { $like: `%${text}` }
+        : q.action;
   }
   if (q.from || q.to) {
     filters.created_at = { ...(q.from && { $gte: q.from }), ...(q.to && { $lte: q.to }) };

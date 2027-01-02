@@ -18,7 +18,7 @@ import {
 import { realOrderNumber } from "../../lib/order-number";
 import { addPaid, type PaidOrder } from "../../lib/order-paid";
 import { csvCell, dhakaTime } from "../../lib/order-queue";
-import { deletePrivateFiles, listPrivateFiles } from "../../lib/private-files";
+import { deleteListedFileNow, listPrivateFiles } from "../../lib/private-files";
 
 // The file of the order list's Export button (issue 2524). Medusa's own export works the payment
 // status out inside its step, from the payment collections (see lib/order-paid.ts). Same columns as
@@ -150,13 +150,13 @@ const exportOrdersCsvStep = createStep(
       await Promise.all([pipeline(Readable.from(csv(container, filter)), writeStream), promise]);
     } catch (error) {
       // No half file with customers' addresses stays behind.
-      await deletePrivateFiles(container, [fileKey]);
+      await deleteListedFileNow(container, fileKey);
       throw error;
     }
     return new StepResponse({ id: fileKey, filename }, fileKey);
   },
   async (fileKey, { container }) => {
-    if (fileKey) await deletePrivateFiles(container, [fileKey]);
+    if (fileKey) await deleteListedFileNow(container, fileKey);
   },
 );
 

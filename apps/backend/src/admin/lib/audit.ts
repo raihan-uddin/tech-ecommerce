@@ -5,7 +5,10 @@ import { formatTaka } from "./money";
 // Activity log viewer (#295 launch part) over GET /admin/audit (#663). The server filters; this
 // file only builds the query and shows an entry's before → after as readable rows.
 
-/** Action filters: a value ending in "." matches every action with that prefix (server rule). */
+/**
+ * Action filters: a value ending in "." matches every action with that prefix, one
+ * starting with "." every action with that ending (server rule).
+ */
 export const ACTION_GROUPS: { value: string; label: Text }[] = [
   { value: "price.", label: { en: "Prices", bn: "দাম" } },
   { value: "price_list.", label: { en: "Price lists", bn: "প্রাইস লিস্ট" } },
@@ -20,7 +23,8 @@ export const ACTION_GROUPS: { value: string; label: Text }[] = [
   { value: "breakglass.", label: { en: "Support access given", bn: "সাপোর্ট অ্যাক্সেস দেওয়া" } },
   { value: "settings.", label: { en: "Settings", bn: "সেটিংস" } },
   { value: "tax_rate.", label: { en: "VAT", bn: "ভ্যাট" } },
-  { value: "audit.", label: { en: "Exports", bn: "এক্সপোর্ট" } },
+  // Orders, customers, products, stock and this log.
+  { value: ".export", label: { en: "Exports", bn: "এক্সপোর্ট" } },
 ];
 
 /** Server-enforced row cap for CSV exports (#732). */

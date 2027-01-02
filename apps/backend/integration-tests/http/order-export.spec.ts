@@ -219,10 +219,11 @@ medusaIntegrationTestRunner({
         expect((await read(accounts)).status).toBe(200);
       });
 
-      it("something goes wrong half way: a notice, and no half file stays", async () => {
+      it("something goes wrong half way: a notice, and the half file goes, at the latest with the next run of the job", async () => {
         await many(Array.from({ length: 60 }, () => ({ status: "pending" })));
         const files = getContainer().resolve(Modules.FILE);
         const gone = jest.spyOn(files, "deleteFiles");
+        gone.mockRejectedValueOnce(new Error("test: the storage is down"));
         const orders = getContainer().resolve(Modules.ORDER);
         const read = orders.listAndCountOrders.bind(orders);
         let asked = 0;
@@ -244,6 +245,8 @@ medusaIntegrationTestRunner({
         expect(asked).toBeGreaterThan(1);
         const [key] = gone.mock.calls[0] as unknown as [string];
         expect(key).toContain("order-exports");
+        expect((await files.getAsBuffer(key)).length).toBeGreaterThan(0);
+        expect(await retryPrivateFiles(getContainer())).toEqual({ deleted: 1, failed: 0 });
         await expect(files.getAsBuffer(key)).rejects.toThrow();
       });
     });

@@ -100,6 +100,15 @@ export async function dropPrivateFile(container: MedusaContainer, key: string): 
   await deletePrivateFiles(container, [key]);
 }
 
+/** For a listed file that is to go before its `delete_after`. Never throws. */
+export async function deleteListedFileNow(container: MedusaContainer, key: string): Promise<void> {
+  // First, so that the job tries again soon when it cannot be deleted now.
+  await pgOf(container)
+    .raw(`update private_file_deletion set delete_after = null where file_key = ?`, [key])
+    .catch(() => undefined);
+  await deletePrivateFiles(container, [key]);
+}
+
 /** One run of the job. */
 export async function retryPrivateFiles(container: MedusaContainer) {
   const { rows } = await pgOf(container).raw(

@@ -1,7 +1,9 @@
 import { Migration } from "@medusajs/framework/mikro-orm/migrations";
 
 // A private file can be listed when it is made, to be deleted later (issue 2524: order exports).
-// Additive: one empty column. After `down` the job deletes listed exports at its next run.
+// Additive: one empty column. Run `down` only after going back to the older release. That release
+// cannot delete order exports: delete the files of the rows with `delete_after` first, and then the
+// rows.
 export class Migration20270102040000 extends Migration {
   override async up(): Promise<void> {
     this.addSql(

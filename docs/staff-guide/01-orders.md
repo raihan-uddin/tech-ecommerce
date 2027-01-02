@@ -372,7 +372,7 @@ Owner, Manager and Accounts can download orders as a file. There are two:
 - **Orders → Order queue → Export CSV**: for the daily work. It has the phone numbers, products, courier and tracking numbers, and whether the order is paid. It holds the orders of the filters you chose, at most the newest 1,000.
 - **Orders → Export**: for the accounts. It has the subtotal, delivery, discount, tax and total of each order. The filters of the list apply here too: remove them if you need all orders. There is no limit to the number of orders.
   1. Press **Export**, check the filters in the window and press **Export** again.
-  2. The file is ready after a moment. Open the bell at the top and download it there. Only you get this notice. You can download the file for 7 days, then the shop deletes it.
+  2. The file is ready after a moment. Open the bell at the top and download it there. Only you get this notice. You can download the file for 7 days. Then the shop deletes it from the server, but not the copy on your computer or phone.
   3. Does the notice say that the file could not be made? Wait a few minutes and try again. Does it fail again? Tell the Owner.
   - **Date** is when the order was placed, in Bangladesh time.
   - In **Payment Status**, `captured` means paid in full and `partially_captured` means that a part is paid.
