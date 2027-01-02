@@ -49,8 +49,9 @@ own_failures() {
     s/.*\[email change\] prune failed.*/prune-email-change-tokens/p
     s/.*\[private files\] the run failed.*/delete-private-files/p
     s/.*\[404 log\] prune failed.*/prune-not-found-log/p
-    s/.*\[settings\] email before the change not sent.*/settings-notice: the email before a change/p
+    s/.*\[settings\] email before the change not sent.*/settings-notice: the email before a change to the email service/p
     s/.*\[settings\] email about changed settings failed.*/settings-notice: the email about changed settings/p
+    s/.*\[email\] staff-(settings-changed|order-alerts-stopped|owner-access-ended) .*not sent yet.*/settings-notice: an email was not sent yet, it is tried again/p
     s/.*\[shared packages\] prune failed.*/prune-shared-packages/p
     s/.*\[staff login\] prune of [^ ]+ failed.*/prune-staff-login-locks/p
     s/.*\[stock\] reorder point cleanup failed:.*/reorder-report: points of deleted variants/p

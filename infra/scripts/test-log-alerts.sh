@@ -190,6 +190,22 @@ sed -i 's/^[0-9]* search-reindex$/1 search-reindex/' "$T/env/log-alerts.own-sent
 run $((before + 2)) "after an hour it is emailed again, also when the first try could not be sent"
 grep -qx 'search-reindex' "$T/sent/mail.$((before + 1))" || fail "the job's name is not in the email"
 
+# The emails about settings and Owner access: a send that fails is logged by queueEmail
+# (apps/backend/src/lib/email/order-emails.ts), not by the job.
+SRC="$HERE/../../apps/backend/src/lib/email"
+grep -qF 'not sent yet, will retry: ' "$SRC/order-emails.ts" || fail "queueEmail logs a failed send in other words now"
+for template in staff-settings-changed staff-order-alerts-stopped staff-owner-access-ended; do
+  grep -rqF "\"$template\"" "$SRC" || fail "the template $template has another name now"
+  before=$(mails)
+  : > "$T/env/log-alerts.own-sent"
+  echo "{\"level\":\"warn\",\"message\":\"[email] $template noti_01TEST not sent yet, will retry: someone@example.test\"}" > "$FAKE_LOG"
+  run $((before + 1)) "$template not sent: one email"
+  ! grep -q 'someone@example.test' "$T/sent/mail.$before" || fail "a value of the log line reached the email"
+done
+before=$(mails)
+echo '{"level":"warn","message":"[email] order-placed noti_01TEST not sent yet, will retry: x"}' > "$FAKE_LOG"
+run "$before" "another email that is tried again: quiet"
+
 # A product the search index refuses for about an hour (apps/backend/src/lib/search/gather.ts):
 # one "[jobs] ALERT" line with its id, emailed like a failed event.
 before=$(mails)
