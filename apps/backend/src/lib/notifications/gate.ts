@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
+import { loadClient } from "../client";
 
 /**
  * Read and apply notification templates (issue 368). The rules live in `@technova/clients` so the
@@ -20,6 +21,11 @@ export const textChannelActive = templates.textChannelActive;
 export const reviewRequestDays = templates.reviewRequestDays;
 export const reviewRequestSince = templates.reviewRequestSince;
 export const nextReviewRequestSince = templates.nextReviewRequestSince;
+export const otherAddresses = templates.otherAddresses;
+export const eventLabels: Record<string, { en: string; bn: string } | undefined> =
+  templates.EVENT_LABELS;
+export const unlinked = templates.unlinked;
+export const otherAddressesIn = templates.otherAddressesIn;
 type Locale = import("@technova/clients/notifications", {
   with: { "resolution-mode": "import" },
 }).Locale;
@@ -59,6 +65,23 @@ export class ChannelOff extends Error {
     this.name = "ChannelOff";
   }
 }
+
+/** The shop's own website: the client's domains and the address this server links to. */
+export async function shopHosts(): Promise<string[]> {
+  const { domains } = (await loadClient()) as unknown as { domains?: string[] };
+  const site = process.env.STOREFRONT_URL;
+  return [...(domains ?? []), ...(site && URL.canParse(site) ? [new URL(site).hostname] : [])].map(
+    (h) => h.toLowerCase(),
+  );
+}
+
+/** Shown to staff (বাংলা in src/admin/lib/sdk.ts). */
+export const addressRefused = (address: string) =>
+  `Nothing was saved: “${address}” is not on the shop's own website. In a message to customers, use only the shop's own web addresses, or a link from the “Variables” line if it has one (its name ends in _url). If you did not mean to write a web address, put a space after the full stop. If a word is stuck to the shop's own address, put a space between them.`;
+
+/** The same for the shop's name and showroom address. */
+export const shopTextRefused = (address: string) =>
+  `Nothing was saved: “${address}” is not on the shop's own website. The shop's name and showroom address are in every email to customers, so a web address in them can only be the shop's own. If you did not mean to write a web address, put a space after the full stop. If a word is stuck to the shop's own address, put a space between them.`;
 
 function registered(container: MedusaContainer, key: string): boolean {
   const fn = (container as { hasRegistration?: (k: string) => boolean }).hasRegistration;

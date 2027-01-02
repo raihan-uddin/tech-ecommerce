@@ -6,6 +6,7 @@ import {
   transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
+import { connectorChanges } from "../../lib/connector-changes";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
@@ -54,13 +55,16 @@ export const removeConnectorKeyWorkflow = createWorkflow(
   (input: Input) => {
     const result = removeKeyStep(input);
     recordAuditStep(
-      transform({ input }, ({ input }) => ({
-        actor: input.actor,
-        action: "integration.key_removed",
-        entity_type: "integration_connector",
-        entity_id: input.slug,
-        after: { removed_field: input.field },
-      })),
+      transform({ input }, ({ input }) => {
+        const changed = connectorChanges(input.slug, null, {}, [input.field]);
+        return {
+          actor: input.actor,
+          action: "integration.key_removed",
+          entity_type: "integration_connector",
+          entity_id: input.slug,
+          after: { removed_field: input.field, ...(changed.length && { _changed: changed }) },
+        };
+      }),
     );
     return new WorkflowResponse(result);
   },

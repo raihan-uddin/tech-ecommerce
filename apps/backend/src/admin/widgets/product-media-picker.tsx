@@ -8,7 +8,7 @@ import { useLang } from "../lib/i18n";
 import { SOURCE_LABEL, type MediaItem } from "../lib/media";
 import { useReachablePage } from "../lib/paging";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorText } from "../lib/sdk";
+import { apiGet, apiPost, errorText, isMarginRefusal } from "../lib/sdk";
 
 const PAGE = 36;
 
@@ -43,6 +43,8 @@ const ProductMediaPicker = ({ data: product }: DetailWidgetProps<AdminProduct>) 
   // Its last row gone (deleted, moved): back to the last page that has rows (issue 2085).
   useReachablePage(offset, list.data?.count, PAGE, setOffset);
   const attach = useMutation({
+    // As Medusa's own saves of the product: its photo screens wait until it is read again (#2482).
+    mutationKey: ["save-product", product.id],
     mutationFn: () =>
       apiPost<{ added: string[] }>("/admin/media/attach", {
         product_id: product.id,
@@ -63,10 +65,13 @@ const ProductMediaPicker = ({ data: product }: DetailWidgetProps<AdminProduct>) 
       setPicked([]);
       setOpen(false);
       // Medusa's product screen and ours both read the product again.
-      qc.invalidateQueries({ queryKey: ["products"] });
       qc.invalidateQueries({ queryKey: ["media"] });
+      return qc.invalidateQueries({ queryKey: ["products"] });
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    // The photos are busy: the Price box on this page says it (lib/margin-refusal.ts).
+    onError: (e) => {
+      if (!isMarginRefusal(e)) toast.error(t(errorText(e)));
+    },
   });
 
   if (!allowed) return null;

@@ -60,6 +60,7 @@ import {
   nameError,
   parseCheckout,
   tidyName,
+  tooLong,
   type CheckoutErrors,
   type CheckoutField,
 } from "../../lib/checkout.ts";
@@ -296,7 +297,7 @@ function Form(
           : "";
   });
   /** Name checked when the field is left (issue 1283); the submit check is `parseCheckout`. */
-  const [nameBad, setNameBad] = useState(false);
+  const [nameBad, setNameBad] = useState<"invalid" | "long">();
   // The option card the shopper just chose stays where it was on screen while the address above
   // it closes or opens (issue 1283). The browser checks the radio, and the CSS hides the address,
   // before React hears of it, so the cards' places are read on pointer or key down.
@@ -434,6 +435,7 @@ function Form(
           ? t("methodRequired")
           : t("required");
     }
+    if (e === "long") return t("tooLong", tooLong(f));
     return {
       name: t("nameInvalid"),
       phone: t("phoneInvalid"),
@@ -728,7 +730,7 @@ function Form(
             data-testid="deliver-to-card"
             className="flex items-start justify-between gap-3 rounded-card border border-line-default bg-surface-card p-4 md:hidden"
           >
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere">
               <span className="text-caption font-semibold text-fg-secondary">{t("deliverTo")}</span>
               <span className="text-body font-semibold text-fg-primary">
                 {saved.name} · {saved.phone}
@@ -763,15 +765,23 @@ function Form(
                 required
                 tabletDense
                 defaultValue={defaults?.name}
-                error={message("name") ?? (nameBad ? t("nameInvalid") : undefined)}
+                error={
+                  message("name") ??
+                  (nameBad === "long"
+                    ? t("tooLong", tooLong("name"))
+                    : nameBad
+                      ? t("nameInvalid")
+                      : undefined)
+                }
                 onChange={(e) => {
-                  if (nameBad && !nameError(tidyName(e.currentTarget.value))) setNameBad(false);
+                  if (nameBad && !nameError(tidyName(e.currentTarget.value))) setNameBad(undefined);
                 }}
                 onBlur={(e) => {
                   const el = e.currentTarget;
                   const name = tidyName(el.value);
                   if (name !== el.value) el.value = name;
-                  setNameBad(nameError(name) === "invalid");
+                  const bad = nameError(name);
+                  setNameBad(bad === "required" ? undefined : bad);
                 }}
               />
               <PhoneInput
@@ -985,7 +995,7 @@ function Form(
             <p className="text-caption text-status-danger-text">{message("terms")}</p>
           ) : null}
           {failure ? (
-            <div ref={failureRef} className="scroll-mb-24 md:scroll-mb-4">
+            <div ref={failureRef} className="scroll-mb-4">
               <Alert variant="error" live>
                 {failure}
                 {(state.status === "unsure" || state.status === "unfinished") && p.help?.phone ? (

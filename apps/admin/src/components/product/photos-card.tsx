@@ -4,6 +4,7 @@ import { Alert, Button, Checkbox, cx, Input, Modal } from "@technova/ui";
 import { IconCamera, IconChevronLeft, IconChevronRight, IconTrash } from "@technova/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  useContext,
   useDeferredValue,
   useEffect,
   useId,
@@ -23,6 +24,7 @@ import {
   photoProblem,
   photosOf,
   PHOTO_FIELDS,
+  PHOTO_MAX_BYTES,
   PHOTO_TYPES,
   sameOrder,
   uploadFailure,
@@ -35,7 +37,7 @@ import { uploadPhoto } from "../../lib/upload.ts";
 import { QueryView } from "../screen-state.tsx";
 import { pillClass } from "../ui/index.ts";
 import { SaveProblem } from "./card.tsx";
-import { useProduct } from "./context.ts";
+import { CardScope, useProduct } from "./context.ts";
 import { useLeaveWarning } from "./use-leave-warning.ts";
 
 const T = PHOTOS;
@@ -52,6 +54,8 @@ type Upload = {
   /** Set once the file is stored, so a retry only adds it to the product. */
   url?: string;
   failure?: UploadFailure;
+  /** The size the API allows, when it refused the file for its size and said so. */
+  maxBytes?: number | null;
 };
 
 /** B06's photo strip (149:2618): 4:3 tiles on the soft tile colour. */
@@ -64,7 +68,8 @@ const TILE =
  * and save the new order once. Without a product photo right the row is read-only.
  */
 export function PhotoStrip() {
-  const { product, rights, save } = useProduct();
+  const { product, rights, save, refresh } = useProduct();
+  const scope = useContext(CardScope) ?? "";
   const qc = useQueryClient();
   const key = ["product", product.id, "photos"];
   const query = useQuery({
@@ -82,6 +87,8 @@ export function PhotoStrip() {
   const canPick = rights.text && has.has("media.view") && has.has("media.edit");
 
   const [draft, setDraft] = useState<Photo[] | null>(null);
+  // The photos as they were when the draft was begun: the list itself can be read again meanwhile.
+  const madeFrom = useRef<Photo[]>([]);
   const [removing, setRemoving] = useState<number | null>(null);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [picking, setPicking] = useState(false);
@@ -117,13 +124,31 @@ export function PhotoStrip() {
   const busy = uploads.some((u) => u.state !== "failed");
   useLeaveWarning(dirty);
 
+  /** The photos there are now, inside a save: only the version that save goes out with. */
+  async function photosNow(now: string): Promise<PhotoProduct> {
+    const { product: current } = await adminFetch<Answer>(productPath(product.id, PHOTO_FIELDS));
+    if (current.updated_at !== now) throw new ApiError(409);
+    return current;
+  }
+
   const order = useMutation({
     mutationFn: async () => {
-      await save(orderBody(shown, saved));
+      await save(async (now) => {
+        // The list replaces every photo: one the order was made without would be removed.
+        if (!sameOrder(photosOf(await photosNow(now)), madeFrom.current)) throw new ApiError(409);
+        return orderBody(shown, saved);
+      });
       await qc.refetchQueries({ queryKey: key, exact: true });
       setDraft(null);
     },
   });
+
+  /** "Load again" here: the product and its photos, without closing or emptying this card. */
+  async function loadAgain() {
+    const photos = await adminFetch<Answer>(productPath(product.id, PHOTO_FIELDS));
+    await refresh(scope);
+    qc.setQueryData(key, photos);
+  }
 
   /** A write that is not the core product save: the same "changed meanwhile" check first. */
   async function guarded(write: () => Promise<void>) {
@@ -137,6 +162,7 @@ export function PhotoStrip() {
   function change(next: Photo[]) {
     // Back to the saved order (Undo) is no draft: a kept copy would go stale after an upload,
     // and "Save photos" would then send it and remove the new photo.
+    if (!dirty) madeFrom.current = saved;
     setDraft(sameOrder(next, saved) ? null : next);
     setNotice("");
     if (order.isSuccess || order.isError) order.reset();
@@ -162,7 +188,7 @@ export function PhotoStrip() {
     let uploading = false;
     try {
       // A retry after "changed meanwhile" starts from the product as it is now.
-      if (fresh) await qc.refetchQueries({ queryKey: ["product", product.id] });
+      if (fresh) await loadAgain();
       if (!url) {
         uploading = true;
         update(item.key, { state: "uploading", progress: 0, failure: undefined });
@@ -171,17 +197,23 @@ export function PhotoStrip() {
         update(item.key, { url });
       }
       update(item.key, { state: "adding", failure: undefined });
-      const current = qc.getQueryData<Answer>(key)?.product;
-      if (!current) throw new ApiError(503);
-      await save(appendBody(current, url));
+      // After the photos there are when the save's turn has come.
+      const stored = url;
+      let first = false;
+      await save(async (now) => {
+        const current = await photosNow(now);
+        first = photosOf(current).length === 0;
+        return appendBody(current, stored);
+      }, true);
       await qc.refetchQueries({ queryKey: key, exact: true });
-      if (photosOf(current).length === 0) setFirstAdded(true);
+      if (first) setFirstAdded(true);
       setNotice(T.added);
       drop(item.key);
     } catch (e) {
       update(item.key, {
         state: "failed",
         failure: uploadFailure(e instanceof ApiError ? e.status : 0, uploading),
+        maxBytes: e instanceof ApiError ? e.maxBytes : null,
       });
     }
   }
@@ -366,6 +398,8 @@ export function PhotoStrip() {
                   <UploadRow
                     key={u.key}
                     item={u}
+                    // A new order not saved yet would remove the photo it adds.
+                    retryLocked={addLocked}
                     onRetry={() => retry(u)}
                     onDismiss={() => drop(u.key)}
                   />
@@ -437,6 +471,7 @@ export function PhotoStrip() {
         <LibraryPicker
           onProduct={new Set(shown.map((p) => p.url))}
           onClose={() => setPicking(false)}
+          onReload={loadAgain}
           onAdd={async (ids) => {
             const before = photosOf(query.data.product).length;
             let added: string[] = [];
@@ -576,10 +611,12 @@ function DropTile({
 
 function UploadRow({
   item,
+  retryLocked,
   onRetry,
   onDismiss,
 }: {
   item: Upload;
+  retryLocked: boolean;
   onRetry: () => void;
   onDismiss: () => void;
 }) {
@@ -606,7 +643,9 @@ function UploadRow({
         <p className="truncate text-body-sm text-fg-primary">{item.file.name}</p>
         {item.state === "failed" ? (
           <p role="alert" className="text-caption text-status-danger-text">
-            {T.upload.failed[item.failure ?? "error"]}
+            {item.failure === "size"
+              ? T.upload.failed.size(item.maxBytes ?? PHOTO_MAX_BYTES)
+              : T.upload.failed[item.failure ?? "error"]}
           </p>
         ) : item.state === "uploading" ? (
           <>
@@ -631,7 +670,7 @@ function UploadRow({
       {item.state === "failed" ? (
         <div className="flex gap-2">
           {refusedHere ? null : (
-            <Button variant="secondary" onClick={onRetry}>
+            <Button variant="secondary" disabled={retryLocked} onClick={onRetry}>
               {T.upload.retry}
             </Button>
           )}
@@ -651,10 +690,13 @@ type MediaItem = { id: string; url: string; filename: string };
 function LibraryPicker({
   onProduct,
   onClose,
+  onReload,
   onAdd,
 }: {
   onProduct: Set<string>;
   onClose: () => void;
+  /** Reads the product and its photos again; this window and what is ticked stay. */
+  onReload: () => Promise<void>;
   onAdd: (ids: string[]) => Promise<void>;
 }) {
   const [search, setSearch] = useState("");
@@ -669,6 +711,16 @@ function LibraryPicker({
       ),
   });
   const add = useMutation({ mutationFn: () => onAdd(picked) });
+  const conflict = add.error instanceof ApiError && add.error.state === "conflict";
+  const buttons = useRef<HTMLDivElement>(null);
+  const reload = useMutation({
+    mutationFn: onReload,
+    onSuccess: () => {
+      add.reset();
+      // "Load again" goes away with the message: on to the next step.
+      buttons.current?.querySelector<HTMLElement>("button:last-of-type")?.focus();
+    },
+  });
   const countId = useId();
   const L = T.library;
 
@@ -682,13 +734,29 @@ function LibraryPicker({
       footer={
         <div className="flex flex-col gap-3">
           {add.error ? (
-            <Alert variant="error" live title={stateText(add.error)}>
-              {add.error instanceof ApiError && add.error.state === "conflict"
-                ? SCREEN_STATES.conflict.body
-                : SCREEN_STATES.unavailable.body}
+            <Alert
+              variant={conflict && !reload.error ? "warning" : "error"}
+              live
+              title={stateText(reload.error ?? add.error)}
+              action={
+                conflict ? (
+                  <Button
+                    variant="secondary"
+                    loading={reload.isPending}
+                    onClick={() => reload.mutate()}
+                  >
+                    {SCREEN_STATES.conflict.action}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {conflict && !reload.error ? L.conflict : SCREEN_STATES.unavailable.body}
             </Alert>
           ) : null}
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <p role="status" className="text-body-sm text-fg-secondary empty:hidden">
+            {reload.isSuccess && !add.error && !add.isPending ? L.reloaded : null}
+          </p>
+          <div ref={buttons} className="flex flex-wrap items-center justify-end gap-2">
             <p id={countId} className="mr-auto text-body-sm text-fg-secondary">
               {L.chosen(picked.length)}
             </p>

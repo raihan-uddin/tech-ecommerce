@@ -2,6 +2,9 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { CURRENCY } from "./seed-store";
 
+/** The highest shop price staff can save (a typo guard: ৳10 crore). */
+export const MAX_SHOP_PRICE = 100_000_000;
+
 /**
  * The shop's cash price of a variant (issue 2312; the shared rule of #2311): the variant's own
  * plain BDT price, "Price BDT" in the Medusa admin. Not a price list's price (flash deals, bulk
@@ -122,6 +125,19 @@ export function readShopPrice(prices: readonly VariantPrice[] | null | undefined
   const region = regionPrice ? Number(regionPrice.amount) : null;
   return { shop, region, paid: region ?? shop };
 }
+
+/**
+ * How many special prices the variant has of its own, besides "Price BDT" and "Price Bangladesh":
+ * for a customer group, from a quantity, from an order total. Call for price deletes them too
+ * (issue 2450). A price list's prices stay, and a plain price in another currency is not special.
+ */
+export const countSpecialPrices = (prices: readonly VariantPrice[] | null | undefined): number =>
+  (prices ?? []).filter(
+    (p) =>
+      !p.price_list_id &&
+      !isRegionPrice(p) &&
+      (!!p.rules_count || p.min_quantity != null || p.max_quantity != null),
+  ).length;
 
 /**
  * A price as it is, as Medusa's variant update takes it. Without its rules: Medusa keeps those of a

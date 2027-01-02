@@ -21,6 +21,13 @@ export const RULED_PRICE =
 export const RESTRICTED_PRICES =
   "Nothing was saved. At least one bulk price of this variant is for one customer group or one region only. Load the page again: the card then tells you what to do.";
 
+/**
+ * Two changes of one product's photos at the same moment (lib/product-photo-lock.ts). "Load the page
+ * again": a save from the same page would write the photo list from before the other change.
+ */
+export const PHOTOS_BUSY_MESSAGE =
+  "Nothing was saved: another change of this product's photos is still running. Load the page again in a moment, then make your change again.";
+
 /** Two saves of one promotion at the same moment (lib/record-version.ts). */
 export const PROMOTION_BUSY_MESSAGE =
   "Another save of this promotion is still running. Try again in a moment.";
@@ -29,3 +36,7 @@ export const PROMOTION_CHANGED_MESSAGE =
   "This promotion changed while you were editing. Load it again, check and save again.";
 export const PRICE_LIST_CHANGED_MESSAGE =
   "This price list changed while you were editing. Load it again, check and save again.";
+
+/** Somebody else changed the product since it was read (lib/product-stale-write.ts). */
+export const PRODUCT_CHANGED_MESSAGE =
+  "This product changed while you were editing. Load it again, check and save again.";

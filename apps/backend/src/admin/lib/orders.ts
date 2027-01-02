@@ -357,12 +357,8 @@ const FULL_LINK: Text = {
 };
 
 export function trackingUrlError(url: string): Text | null {
-  if (!url.trim()) return null;
-  try {
-    return ["http:", "https:"].includes(new URL(url.trim()).protocol) ? null : FULL_LINK;
-  } catch {
-    return FULL_LINK;
-  }
+  const link = url.trim();
+  return !link || (/^https:\/\//i.test(link) && URL.canParse(link)) ? null : FULL_LINK;
 }
 
 /**
@@ -395,7 +391,8 @@ export function trackingNumberError(tracking: string): Text | null {
  * labels written before the server check, or through another route, are never made a link.
  */
 export function safeTrackingHref(url: string | null | undefined): string | null {
-  return url && url.trim() && !trackingUrlError(url) ? url.trim() : null;
+  const link = url?.trim() ?? "";
+  return /^https?:\/\//i.test(link) && URL.canParse(link) ? link : null;
 }
 
 /** Body for core POST /admin/orders/:id/fulfillments/:fid/shipments (as Medusa's own form). */

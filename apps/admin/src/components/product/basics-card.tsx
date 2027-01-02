@@ -53,6 +53,18 @@ export function BasicsCard() {
   });
   const dirty = Object.keys(basicsChanges(saved, form)).length > 0;
 
+  // The photo library's "Load again" reads the product without filling this card anew (issue
+  // 2450): without unsaved changes the fields follow it.
+  const [seen, setSeen] = useState(product);
+  if (product !== seen && !mutation.isPending) {
+    setSeen(product);
+    if (!dirty) {
+      const now = basicsOf(product);
+      setSaved(now);
+      setForm(now);
+    }
+  }
+
   function change(field: keyof Basics, value: string) {
     setForm((f) => ({ ...f, [field]: value }));
     if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));

@@ -22,6 +22,7 @@ import {
   restoreLocks,
   type LockRow,
 } from "../../lib/staff/login-lockout";
+import { OWNER_ENDED } from "../../lib/rbac/owner-ended";
 import { DEVELOPER_ROLE, OWNER_ROLE } from "../../lib/rbac/matrix";
 import { assertNotLastActiveOwner, withOwnerLock } from "../../lib/rbac/owners";
 import { markSaved, stillAsSaved, type SavedMark } from "../../lib/undo-if-unchanged";
@@ -209,6 +210,9 @@ export const assignStaffRoleWorkflow = createWorkflow("assign-staff-role", (inpu
         role: result.role,
         ...(result.location_id ? { location_id: result.location_id } : {}),
         ...(result.disabled ? { disabled: true } : {}),
+        ...(result.previous_role === OWNER_ROLE && result.role !== OWNER_ROLE
+          ? { _changed: [OWNER_ENDED] }
+          : {}),
       },
     })),
   );
@@ -234,28 +238,32 @@ const setDisabledStep = createStep(
   async ({ user_id, disabled, actor }: DisableInput, { container }) => {
     await container.resolve(Modules.USER).retrieveUser(user_id);
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
-    const { previous, wasOff, support, left } = await withOwnerLock(container, async () => {
-      if (disabled) await assertNotLastActiveOwner(container, user_id);
-      else if ((await rbac.getAccess(user_id)).role === DEVELOPER_ROLE) {
-        throw new MedusaError(
-          MedusaError.Types.NOT_ALLOWED,
-          "A Developer account is switched on by giving support access, with a reason and an end time.",
-        );
-      }
-      const [security] = await rbac.listStaffSecurities({ user_id });
-      const { disabled: wasOff } = await rbac.getAccess(user_id);
-      const previous = await rbac.setUserDisabled(user_id, disabled);
-      try {
-        const left = await markSaved(container, "staff_security", "user_id", user_id);
-        return { support: !!storedSupport(security), wasOff, previous, left };
-      } catch (err) {
-        await rbac.setUserDisabled(user_id, previous); // the mark could not be written
-        throw err;
-      }
-    });
+    const { previous, wasOff, wasOwner, support, left } = await withOwnerLock(
+      container,
+      async () => {
+        if (disabled) await assertNotLastActiveOwner(container, user_id);
+        else if ((await rbac.getAccess(user_id)).role === DEVELOPER_ROLE) {
+          throw new MedusaError(
+            MedusaError.Types.NOT_ALLOWED,
+            "A Developer account is switched on by giving support access, with a reason and an end time.",
+          );
+        }
+        const [security] = await rbac.listStaffSecurities({ user_id });
+        const { disabled: wasOff, role } = await rbac.getAccess(user_id);
+        const previous = await rbac.setUserDisabled(user_id, disabled);
+        try {
+          const left = await markSaved(container, "staff_security", "user_id", user_id);
+          const wasOwner = role === OWNER_ROLE && !wasOff;
+          return { support: !!storedSupport(security), wasOff, wasOwner, previous, left };
+        } catch (err) {
+          await rbac.setUserDisabled(user_id, previous); // the mark could not be written
+          throw err;
+        }
+      },
+    );
     // Undoing a switch-off never gives support access back: a Developer without one stays off.
     return new StepResponse(
-      { user_id, disabled, wasOff, support, left },
+      { user_id, disabled, wasOff, wasOwner, support, left },
       { user_id, disabled, previous, left, actor: actor.user_id },
     );
   },
@@ -441,7 +449,10 @@ export const setStaffDisabledWorkflow = createWorkflow(
             entity_type: "user",
             entity_id: result.user_id,
             before: { disabled: result.wasOff },
-            after: { disabled: result.disabled },
+            after: {
+              disabled: result.disabled,
+              ...(result.disabled && result.wasOwner && { _changed: [OWNER_ENDED] }),
+            },
           },
           ...(result.support
             ? [

@@ -8,10 +8,13 @@ import { prepareValues } from "../../src/modules/integrations/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 
 /** Saves the `email` connector the way the admin route does: validate + encrypt, then the workflow. */
-export async function configureEmail(container: MedusaContainer) {
+export async function configureEmail(
+  container: MedusaContainer,
+  mode: "sandbox" | "live" = "sandbox",
+) {
   const { settings, secrets } = prepareValues("email", CONNECTORS.email!, {
     provider: "brevo",
-    mode: "sandbox",
+    mode,
     api_key: ["test", "api", "key", "0".repeat(16), "ABCD"].join("-"),
     from_email: "orders@example.test",
     from_name: "Test Shop",
@@ -38,6 +41,8 @@ export type SentEmail = {
   subject: string;
   text: string;
   html: string;
+  /** The sender's name. */
+  from: string;
   /** Brevo's `attachment` (issue 603): name + base64 content. */
   attachment?: { name: string; content: string }[];
   /** The email's own headers (issue 1738): the one-click unsubscribe. */
@@ -61,6 +66,7 @@ export function mockBrevo() {
       subject: body.subject,
       text: body.textContent,
       html: body.htmlContent,
+      from: body.sender.name,
       ...(body.headers && { headers: body.headers }),
       ...(body.attachment && { attachment: body.attachment }),
     });

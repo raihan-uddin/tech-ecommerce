@@ -123,6 +123,7 @@ describe("manual courier", () => {
     expect(trackingUrlError("")).toBeNull();
     expect(trackingUrlError("https://steadfast.com.bd/t/123")).toBeNull();
     expect(trackingUrlError("steadfast.com.bd/t/123")?.en).toMatch(/https/);
+    expect(trackingUrlError("http://steadfast.com.bd/t/123")?.en).toMatch(/https/);
   });
   it("tracking number: at least 6 characters once typed (issue 1619)", () => {
     expect(trackingNumberError("")).toBeNull();

@@ -88,7 +88,7 @@ The page has several cards. **Save** appears in a card when you change something
 - **Status**: choose **Published** or **Draft** and press **Save**. Is something missing, such as the photo or the price? Then the page names it and asks first.
 - **Something wrong with this product?** Press **Flag for check**, say what is wrong, and a colleague can look at it. Only staff see it.
 - **"Someone else changed this meanwhile"**: a colleague saved first. Copy what you typed, press **Load again** and do it again.
-- **The same with photos:** did an upload say "This product was changed meanwhile"? Press **Retry** beside that photo. In the window **Pick from library**, close the window, reload the page and choose the photo again.
+- **The same with photos:** did an upload say "This product was changed meanwhile"? Press **Retry** beside that photo. Is **Retry** grey? You also moved or removed photos and did not save that. Press **Undo changes**, then **Retry**, and move or remove them again. In the window **Pick from library**, press **Load again** and then **Add to this product**. The photos you chose stay chosen.
 
 ## Add a product
 
@@ -120,7 +120,7 @@ Owner and Manager. The prices are in the card **Basics**, in small boxes (tiles)
 
 **Card price**: press **Change**. Only needed if paying by card costs more. Empty = no card price. It must lie between the cash price and 1.5 × the cash price.
 
-**Call for price**: this switch hides the price, and customers call you. **Switching it on deletes the cash price, the card price and every special price**, for example of a customer group. To sell normally again, switch it off, type the cash price and press **Save price**. Then enter the card price again.
+**Call for price**: this switch hides the price, and customers call you. **Switching it on deletes the cash price, the card price and every special price**, for example of a customer group. The page names the prices first and asks. To sell normally again, switch it off, type the cash price and press **Save price**. Then enter the card price again.
 
 **Cost · margin**: only roles that may see cost prices have this tile. Only the Owner can change the cost.
 
