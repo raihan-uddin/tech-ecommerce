@@ -6,6 +6,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { STAFF_ROLES as T } from "../../lib/messages.ts";
 import { oldAdminPage } from "../../lib/nav.ts";
+import { oneClick } from "../../lib/one-click.ts";
 import {
   canManage,
   displayName,
@@ -603,6 +604,8 @@ function WaitingInvites({
         e instanceof Error && e.message === "copy" ? T.errors.copy : T.errors[staffError(e)],
       ),
   });
+  // The invite the question is about; it cannot be undone.
+  const [asking, setAsking] = useState<Invite | null>(null);
   const waiting = waitingInvites(invites.data?.invites ?? []);
   if (!waiting.length) return null;
   const roleName = (id: string) => {
@@ -654,7 +657,7 @@ function WaitingInvites({
               className={pillClass("secondary")}
               aria-label={`${T.resend}: ${i.email}`}
               disabled={act.isPending}
-              onClick={() => act.mutate({ id: i.id, kind: "resend" })}
+              onClick={oneClick(() => act.mutate({ id: i.id, kind: "resend" }))}
             >
               {T.resend}
             </button>
@@ -663,7 +666,7 @@ function WaitingInvites({
               className={pillClass("ghost")}
               aria-label={`${T.cancelInvite}: ${i.email}`}
               disabled={act.isPending}
-              onClick={() => act.mutate({ id: i.id, kind: "cancel" })}
+              onClick={oneClick(() => setAsking(i))}
             >
               {T.cancelInvite}
             </button>
@@ -680,6 +683,31 @@ function WaitingInvites({
         </p>
       ) : null}
       <ResponsiveTable caption={T.waiting} columns={columns} rows={waiting} rowKey={(i) => i.id} />
+      <Modal
+        open={asking !== null}
+        onClose={() => setAsking(null)}
+        title={T.cancelInviteAsk.title(asking?.email ?? "")}
+        closeLabel={T.form.close}
+        // The second click of a double-click on "Cancel invite" lands here: it must not close.
+        dismissOnBackdrop={false}
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" onClick={() => setAsking(null)}>
+              {T.cancelInviteAsk.keep}
+            </Button>
+            <Button
+              onClick={oneClick(() => {
+                if (asking) act.mutate({ id: asking.id, kind: "cancel" });
+                setAsking(null);
+              })}
+            >
+              {T.cancelInviteAsk.confirm}
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-body text-fg-primary">{T.cancelInviteAsk.body}</p>
+      </Modal>
     </Card>
   );
 }

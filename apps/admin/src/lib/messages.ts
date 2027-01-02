@@ -2401,6 +2401,12 @@ export const STAFF_ROLES = {
     body: "They are signed out everywhere at once and cannot use the admin until switched on again. Invites they sent that are still pending are cancelled, and their two-factor setup is removed (they set it up again if switched back on).",
     confirm: "Switch off",
   },
+  cancelInviteAsk: {
+    title: (email: string) => `Cancel the invite for ${email}?`,
+    body: "Its link stops working at once. To let this person in later, send a new invite.",
+    confirm: "Cancel invite",
+    keep: "Keep it",
+  },
   done: {
     invited: (email: string) => `Invite sent to ${email}.`,
     noEmail:

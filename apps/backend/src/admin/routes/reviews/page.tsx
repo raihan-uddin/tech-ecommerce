@@ -22,6 +22,7 @@ import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { shortDate } from "../../lib/dates";
 import { productHref } from "../../lib/demand";
 import { useLang, type Text as Pair } from "../../lib/i18n";
+import { oneClick } from "../../lib/one-click";
 import { useReachablePage } from "../../lib/paging";
 import { usePermissions } from "../../lib/permissions";
 import { useUnansweredQuestions } from "../../lib/reviews";
@@ -230,9 +231,9 @@ function Row(props: {
           <Button
             size="small"
             disabled={props.saving || (accept.needsText && !text)}
-            onClick={() =>
-              props.save({ status: accept.status, ...(changed ? { [field]: text || null } : {}) })
-            }
+            onClick={oneClick(() =>
+              props.save({ status: accept.status, ...(changed ? { [field]: text || null } : {}) }),
+            )}
           >
             {t(row.status === "hidden" ? { en: "Show again", bn: "আবার দেখান" } : accept.label)}
           </Button>
@@ -252,7 +253,7 @@ function Row(props: {
             size="small"
             variant="secondary"
             disabled={props.saving}
-            onClick={() => props.save({ status: "hidden" })}
+            onClick={oneClick(() => props.save({ status: "hidden" }))}
           >
             {t({ en: "Hide", bn: "লুকান" })}
           </Button>
@@ -262,7 +263,7 @@ function Row(props: {
             size="small"
             variant="danger"
             disabled={props.saving}
-            onClick={() => props.save({ status: "rejected" })}
+            onClick={oneClick(() => props.save({ status: "rejected" }))}
           >
             {t({ en: "Reject", bn: "বাতিল করুন" })}
           </Button>
