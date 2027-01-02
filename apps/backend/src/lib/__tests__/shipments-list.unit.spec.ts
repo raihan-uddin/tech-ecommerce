@@ -3,6 +3,7 @@ import type { CurrentEvents } from "../parcel-status";
 import {
   codToCollect,
   groupCounts,
+  isCounted,
   matchesCourier,
   toShipment,
   type ShipmentOrder,
@@ -116,6 +117,38 @@ describe("shipment rows (#492)", () => {
       courier: "Pathao",
       updated_at: LATER,
     });
+  });
+
+  it("a cancelled booking is told apart from a parcel the courier had (issue 581)", () => {
+    const cancelled = (more = {}) => booked("cancelled", "created", more).booking_cancelled;
+    expect(cancelled({ cancelled_from: "packed" })).toBe(true);
+    expect(cancelled()).toBe(true); // the status before it is not known
+    expect(cancelled({ cancelled_from: "in_transit" })).toBe(false);
+    expect(booked("returned").booking_cancelled).toBe(false);
+    // Staff put it back in the stock after the cancel; "lost" says that it did leave.
+    const closed = (result: string) =>
+      parcel({
+        shipped_at: AT,
+        canceled_at: LATER,
+        metadata: {
+          courier_booking: {
+            courier: "pathao",
+            consignment_id: "DX1",
+            status: "cancelled",
+            cancelled_from: "packed",
+            status_at: LATER,
+          },
+          not_arrived: { result, at: LATER },
+        },
+      });
+    expect(closed("came_back")).toMatchObject({ group: "returning", booking_cancelled: true });
+    expect(closed("lost").booking_cancelled).toBe(false);
+    expect([booked("cancelled"), closed("lost"), parcel(), byHand()].map(isCounted)).toEqual([
+      false,
+      true,
+      false,
+      true,
+    ]);
   });
 
   it("own delivery is on the way, and its cash is not the couriers'", () => {

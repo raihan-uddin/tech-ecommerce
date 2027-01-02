@@ -103,8 +103,12 @@ export function Card({
             <button
               type="submit"
               aria-busy={save.pending || undefined}
-              disabled={save.pending}
-              className={pillClass("primary")}
+              // Not `disabled`: it keeps the focus while saving; `submit` stops a second save.
+              aria-disabled={save.pending || undefined}
+              className={pillClass(
+                "primary",
+                "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+              )}
             >
               {save.pending ? UI.saving : (save.label ?? UI.save)}
             </button>

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { oneClick, repeats } from "../src/lib/one-click.ts";
+import { oneClick, pressedTwice, repeats } from "../src/lib/one-click.ts";
 
 /** A click `at` ms, at `x`. */
 const click = (detail: number, at: number, x = 100) => ({
@@ -30,4 +30,16 @@ it("two taps that both say they are the first: one place within 400 ms is one", 
   expect(again(click(1, 1700, 108))).toBe(false); // later
   expect(again(click(1, 1800, 160))).toBe(false); // the button beside it
   expect(again(click(0, 1850, 160))).toBe(false); // the keyboard
+});
+
+it("on and off: a second Enter, or one held down, is not a press of its own", () => {
+  const [one, other] = [new EventTarget(), new EventTarget()];
+  const press = (at: number, target = one) => pressedTwice(click(0, at), target);
+  expect(press(10_000)).toBe(false);
+  expect(press(10_150)).toBe(true);
+  expect(press(10_500)).toBe(true); // held down: it goes on
+  expect(press(10_600, other)).toBe(false); // the next row's
+  expect(press(11_000, other)).toBe(false); // later
+  expect(pressedTwice(click(1, 12_000), one)).toBe(false);
+  expect(pressedTwice(click(2, 12_300), one)).toBe(true);
 });
