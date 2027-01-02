@@ -16,6 +16,7 @@ import { loaded, openScreen, ROLES, staffState } from "../../staff.ts";
 let screens: [screen: string, list: string][];
 let product: { id: string; variants: { id: string }[] };
 let order: { id: string; display_id: number };
+let customerPage: string;
 
 test.beforeAll(async () => {
   test.setTimeout(120_000);
@@ -28,6 +29,15 @@ test.beforeAll(async () => {
   const { customer } = await ok<{ customer: { id: string } }>(
     await owner.post("/admin/customers", {
       data: { email: `screens-${Date.now()}@example.invalid`, first_name: "Test" },
+    }),
+  );
+  customerPage = `/customers/${customer.id}`;
+  const group = await ok<{ customer_group: { id: string } }>(
+    await owner.post("/admin/customer-groups", { data: { name: `Dealers ${Date.now()}` } }),
+  );
+  await ok(
+    await owner.post(`/admin/customer-groups/${group.customer_group.id}/customers`, {
+      data: { add: [customer.id] },
     }),
   );
   const first = async (list: string, key: string) =>
@@ -43,7 +53,7 @@ test.beforeAll(async () => {
     ["/categories", "product-categories"],
     ["/collections", "collections"],
     ["/customers", "customers"],
-    [`/customers/${customer.id}`, "customers"],
+    [customerPage, "customers"],
     ["/customer-groups", "customer-groups"],
     ["/inventory", "inventory-items"],
     [`/inventory/${item}`, "inventory-items"],
@@ -136,5 +146,90 @@ test.describe("what a role may not view", () => {
     await page.goto(`/app/products/${product.id}/prices`, { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("dialog")).toBeVisible();
     await expect(page).toHaveURL(/\/prices$/);
+  });
+
+  for (const [role, may] of [
+    ["manager", false],
+    ["owner", true],
+  ] as const) {
+    test(`${role}: a customer's groups ${may ? "can" : "can't"} be changed there`, async ({
+      browser,
+    }) => {
+      const page = await (await browser.newContext({ storageState: staffState(role) })).newPage();
+      const add = `/app${customerPage}/add-customer-groups`;
+      await page.goto(add, { waitUntil: "domcontentloaded" });
+      await expect(page).toHaveURL(new RegExp(`${may ? add : `/app${customerPage}`}$`));
+      await page.goto(`/app${customerPage}`, { waitUntil: "domcontentloaded" });
+      const row = page.getByRole("row", { name: /Dealers \d+/ });
+      await expect(row).toBeVisible();
+      const shown = may ? 1 : 0;
+      await expect(page.locator(`a[href="${add}"]:visible`)).toHaveCount(shown);
+      await expect(row.getByRole("checkbox")).toHaveCount(shown);
+      await expect(row.getByRole("button")).toHaveCount(shown);
+      // The rest of the page keeps its buttons.
+      await expect(page.locator("main").getByRole("button").first()).toBeVisible();
+    });
+  }
+
+  // The server's answer is played in the browser: no default role but the Owner saves settings.
+  test("a region refused for its VAT values says so in বাংলা", async ({ browser }) => {
+    const page = await (await browser.newContext({ storageState: staffState("owner") })).newPage();
+    // TAX_OWNER_ONLY in apps/backend/src/lib/tax-setting-text.ts.
+    const refusal =
+      "Nothing was saved. Only the Owner can change the VAT settings (whether prices include VAT, and whether VAT is added automatically), the shop's currencies, and a region's currency and countries. Leave them as they are, or ask the Owner.";
+    const region = screens.find(([s]) => s.startsWith("/settings/regions/"))![0];
+    await page.route("**/admin/regions/reg_*", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 403, json: { type: "not_allowed", message: refusal } })
+        : route.continue(),
+    );
+    await page.goto(`/app${region}/edit`, { waitUntil: "domcontentloaded" });
+    const me = await ok<{ user: { id: string } }>(
+      await (await staffApi("owner")).get("/admin/users/me"),
+    );
+    await page.evaluate(
+      (id) => localStorage.setItem(`technova.admin.lang.${id}`, "bn"),
+      me.user.id,
+    );
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(/^কিছুই সেভ হয়নি। ভ্যাটের সেটিংস \(/)).toBeVisible();
+  });
+});
+
+test.describe("on a phone", () => {
+  test.use({ storageState: staffState("owner"), viewport: { width: 390, height: 844 } });
+
+  test("Medusa's own confirm box still answers to a click and to the keyboard (issue 2499)", async ({
+    page,
+  }) => {
+    const sent: string[] = [];
+    await page.route(/\/admin\/products\/prod_[^/?]+(\?|$)/, (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      sent.push("DELETE");
+      return route.fulfill({ status: 400, json: { type: "not_allowed", message: "Played" } });
+    });
+    await page.goto(`/app/products/${product.id}`, { waitUntil: "domcontentloaded" });
+    const ask = page.getByRole("alertdialog");
+    const open = async () => {
+      await page.locator("main").getByRole("button", { expanded: false }).first().click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await expect(ask).toBeVisible();
+    };
+    await open();
+    await page.keyboard.press("Escape");
+    await expect(ask).toHaveCount(0);
+    await open();
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await expect(ask).toHaveCount(0);
+    expect(sent).toEqual([]);
+    await open();
+    await ask.getByRole("button", { name: "Delete" }).click();
+    await expect(ask).toHaveCount(0);
+    await expect.poll(() => sent.length).toBe(1);
+    await open();
+    await ask.getByRole("button", { name: "Delete" }).press("Enter");
+    await expect(ask).toHaveCount(0);
+    await expect.poll(() => sent.length).toBe(2);
   });
 });

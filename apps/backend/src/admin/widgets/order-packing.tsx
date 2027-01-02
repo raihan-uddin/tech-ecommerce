@@ -4,6 +4,7 @@ import { Button, Container, Text, toast } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Help, PageHeader } from "../components/notices";
 import { useLang } from "../lib/i18n";
+import { oneClick } from "../lib/one-click";
 import {
   ASK_OWNER,
   DELETED_LOCATION,
@@ -117,7 +118,7 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
               size="small"
               className="h-auto max-w-full self-start whitespace-normal break-words text-left"
               disabled={pack.isPending || q.isFetching || g.lines.some((l) => l.short > 0)}
-              onClick={() => pack.mutate(g)}
+              onClick={oneClick(() => pack.mutate(g))}
             >
               {t({
                 en: `Pack from ${g.location.name}`,

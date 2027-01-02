@@ -44,7 +44,7 @@ You never need the menu of the box **Variants** or its **Edit prices** table for
 
 Customers who set a **price alert** at or above the new price get an email.
 
-Is the price too low? Then it is below the cost price plus the minimum margin of your shop, and it is not saved. Check the number. Only the Owner can save it all the same: write why under **Why this price?** and press **Save with this reason**. The reason goes to the activity log, so do not write cost prices there. Roles that cannot see cost prices can only raise the price of a product that has a cost price. Is the minimum margin of your shop 0%? Then a price below cost only gives a warning, and **Save anyway** saves it.
+Is the price too low? Then it is below the cost price plus the minimum margin of your shop, and it is not saved. Check the number. Only the Owner can save it all the same: write why under **Why this price?** and press **Save with this reason**. The reason goes to the activity log, so do not write cost prices there. Roles that cannot see cost prices can only raise the price of a product that has a cost price. Is the minimum margin of your shop 0%? Then the lowest price is the cost price itself.
 
 Roles that may see prices but not change them see the box without the field and the button.
 
@@ -136,7 +136,7 @@ Many new products at once? Use the stock count sheet ([chapter 2](02-stock.md)).
 
 ### Start counting a product that was not counted
 
-**Pack its open orders first.** For orders placed while a product was not counted, no units are held, and they cannot be packed once it is counted. Then open the variant, press **Edit**, switch on **Manage inventory** and press **Save**. Was it counted before? Its last numbers come back: count the shelf and correct them.
+**Pack its open orders first.** For orders placed while a product was not counted, no units are held, and they cannot be packed once it is counted. Until they are packed or cancelled, the shop refuses to switch counting on and names those orders. Then open the variant, press **Edit**, switch on **Manage inventory** and press **Save**. Was it counted before? Its last numbers come back: count the shelf and correct them.
 
 Is it counted already, and does packing such an order fail with "No stock reservation found"? Do this (Owner, Manager):
 
@@ -243,6 +243,7 @@ The shop refuses a file that:
 - would remove all photos, categories, tags or sales channels of a product
 - would take a product off the website
 - has a SKU, barcode or **Handle** twice, or one that another product already has
+- has a **Handle** that is the address of a category or of a page of the shop itself, such as `cart` or `offers`
 - names a sales channel, category, collection, type, tag or product that is not in the shop
 - gives a product a shipping profile that our checkout cannot use
 - lowers a price of a product to below the minimum margin: the Owner sets such a price in the box **Price** on the product's page

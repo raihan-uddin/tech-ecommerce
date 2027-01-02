@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { allowedRoute } from "../src/lib/admin-api.ts";
 import {
   appendBody,
+  maxBytesOf,
   move,
   needsPhoto,
   orderBody,
@@ -49,6 +50,16 @@ describe("photoProblem", () => {
     for (const type of ["image/svg+xml", "image/heic", "application/pdf", "text/html", ""]) {
       expect(photoProblem({ type, size: 10 })).toBe("type");
     }
+  });
+});
+
+describe("maxBytesOf", () => {
+  it("takes the size from the API's own refusal only", () => {
+    expect(maxBytesOf('{"code":"file_too_large","max_bytes":3145728}')).toBe(3145728);
+    for (const other of ['{"error":"size"}', '{"code":"other","max_bytes":1}', "<html>", "null"]) {
+      expect(maxBytesOf(other)).toBeNull();
+    }
+    expect(maxBytesOf('{"code":"file_too_large","max_bytes":"5"}')).toBeNull();
   });
 });
 

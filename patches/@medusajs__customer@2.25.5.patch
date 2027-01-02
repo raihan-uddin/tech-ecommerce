@@ -1,0 +1,13 @@
+diff --git a/dist/services/customer-module.js b/dist/services/customer-module.js
+index 4f0caa0a5bc039ff264e5244e04db35805155364..d5843c8fbae1f319d8cf576be1efc14c35b2c7a5 100644
+--- a/dist/services/customer-module.js
++++ b/dist/services/customer-module.js
+@@ -190,7 +190,7 @@ class CustomerModuleService extends (0, utils_1.MedusaService)({
+         const pairs = Array.isArray(data) ? data : [data];
+         const groupCustomers = await this.customerGroupCustomerService_.list({
+             $or: pairs,
+-        });
++        }, {}, sharedContext);
+         await this.customerGroupCustomerService_.delete(groupCustomers.map((gc) => gc.id), sharedContext);
+     }
+ }

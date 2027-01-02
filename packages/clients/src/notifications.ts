@@ -217,6 +217,190 @@ export const notificationsSettingsSchema = z.strictObject({
   review_request_since: z.string().max(40).optional(),
 });
 
+// A web address typed in a message: only the shop's own website, and only written the plain way,
+// so that every mail and SMS app and every browser reads the same address. An app makes a link of a
+// bare "name.com" too, so that counts. Links in `{..._url}` are made by the server.
+// Customers type names and addresses of any length: no pattern here may look at a text twice.
+
+/**
+ * What a name in an address is written with: letters and digits of every script, and every sign
+ * outside ASCII ("i❤.ws" is a website).
+ */
+const NAME_CHAR = "[^\\0-,./:-@[-`{-\\x7f\\s\\uE000\\uE001]";
+const LABEL = `(?:${NAME_CHAR}|\\uE000[a-z_]+\\uE001)`;
+/** A letter of another script than Bangla: "মো.রহিম" is a name, "shop.рф" an address. */
+const LETTER = "(?:(?!\\p{Script=Bengali})[\\p{L}\\p{M}])";
+/** A variable that can be a word; a number or a link cannot end a domain name. */
+const WORD_VARIABLE = "\\uE000(?!order_no|total|price|alert_price|[a-z_]*_url)[a-z_]+\\uE001";
+const ENDING =
+  `(?:xn--[a-z\\d-]+|${LETTER}{2,}(?![a-z\\d])|(?!\\p{Script=Latin})${LETTER}` +
+  `|(?:বাংলা|ভারত|ভাৰত)(?![\\p{L}\\p{M}])|${WORD_VARIABLE})`;
+/**
+ * What may be an address: with a scheme, an email address, a domain name (from its first word on,
+ * never again at its later full stops), or an IP address.
+ */
+const ADDRESS =
+  "(?<scheme>(?<![a-z])(?:[a-z][a-z\\d+-]{0,30}:[/\\\\]{2}|https?:(?=\\S)))" +
+  "|(?<email>(?<![\\p{L}\\p{M}\\p{N}._%+-])[a-z\\d._%+-]+@(?:[a-z\\d-]+\\.)+[a-z]{2,}(?![a-z\\d]))" +
+  `|(?<name>(?<!${NAME_CHAR}|\\uE001)(?<!(?:${NAME_CHAR}|\\uE001)\\.)(?:${LABEL}+\\.)+${ENDING})` +
+  `|(?<![\\p{L}\\p{M}\\p{N}\\uE001-])(?:\\d{1,3}\\.){3}\\d{1,3}(?!\\d)`;
+const FIRST_ADDRESS = new RegExp(ADDRESS, "iu");
+const ALL_ADDRESSES = new RegExp(ADDRESS, "giu");
+const BEFORE_ENDING = new RegExp(`\\.(?=${ENDING})`, "giu");
+/** Characters that show nothing; not a joiner inside a Bangla word, which is normal spelling. */
+const JOINER = /(?<=\p{Script=Bengali})[\u200C\u200D](?=\p{Script=Bengali})/u;
+const INVISIBLE = new RegExp(
+  `(?!${JOINER.source})[\\p{Cf}\\p{Cc}\\p{Default_Ignorable_Code_Point}]`,
+  "gu",
+);
+const JOINERS = new RegExp(JOINER.source, "gu");
+/** The rest of a web address. It ends at the first other character, and the check goes on there. */
+const PATH = /^[/?#][a-z\d\-._~$&+=:@%/?#\uE000\uE001]*/i;
+/** Right after a bare domain name these make it another address. */
+const GOES_ON =
+  /^(?:[@\\%_]|[.&+-]*(?:\uE000|(?!\p{Script=Bengali})[\p{L}\p{M}\p{N}])|[.&+-]*\.\p{S})/u;
+
+/** As an app or a browser reads it: "．" and "。" are a full stop. */
+const plain = (text: string) => text.normalize("NFKC").replace(/[。｡]/g, ".");
+
+/** Without the punctuation at its end. */
+function withoutEnd(text: string): string {
+  const chars = [...text];
+  while (chars.length && /[\p{P}\p{S}]/u.test(chars.at(-1)!)) chars.pop();
+  return chars.join("");
+}
+
+/** The first address in `word` that is not on `own`, or null. */
+function otherAddress(word: string, own: (host: string) => boolean): string | null {
+  for (let rest = word; ;) {
+    const match = FIRST_ADDRESS.exec(rest);
+    if (!match) return null;
+    const refused = () => withoutEnd(rest.slice(match.index)).replace(/\uE000(.*?)\uE001/g, "{$1}");
+    const { scheme, email } = match.groups!;
+    let after = rest.slice(match.index + match[0].length);
+    if (email) {
+      if (/^(?:[/@\\%_\uE000]|[:?#][^\p{P}\p{S}])/u.test(after)) return refused();
+    } else {
+      let host = match[0];
+      if (scheme) {
+        const all = /^[^/?#]*/.exec(after)![0];
+        // Everything up to the path: a browser may read another website than the eye.
+        const site = all.length < after.length ? all : withoutEnd(all);
+        if (!site && !after.slice(all.length)) return null; // "https://" and no more
+        if (!/^https?:\/\/$/i.test(scheme) || !/^[a-z\d.-]+(?::\d+)?$/i.test(site)) {
+          return refused();
+        }
+        host = site.replace(/:\d+$/, "");
+        after = after.slice(site.length);
+      } else {
+        after = after.replace(/^:\d+/, "");
+        // “shop.example”: a quotation mark or a dash before it.
+        host = host.replace(/^\p{P}+/u, "");
+      }
+      const url = `https://${host}`;
+      if (!/^[a-z\d.-]+$/i.test(host) || !URL.canParse(url) || !own(new URL(url).hostname)) {
+        return refused();
+      }
+      if (!scheme && GOES_ON.test(after)) return refused();
+      const path = PATH.exec(after)?.[0] ?? "";
+      // A second address in the path; one in the query is a value.
+      if (/:\/\//.test(path.replace(/\?[^#]*/, ""))) return refused();
+      after = after.slice(path.length);
+    }
+    rest = after;
+  }
+}
+
+/**
+ * The web addresses in a text that are not on `hosts` (domain names; their subdomains count too),
+ * as typed. Email addresses are none.
+ */
+export function otherAddresses(template: string, hosts: readonly string[]): string[] {
+  const own = (host: string) => hosts.some((h) => host === h || host.endsWith(`.${h}`));
+  const words = template
+    .replace(/[\uE000\uE001]/g, "")
+    .replace(JOINERS, "")
+    // A variable stands for some text: "{store_name}.com" is an address.
+    .replace(PLACEHOLDER, "\uE000$1\uE001")
+    .split(/[^\S\uFEFF]+/);
+  return words.flatMap((word) => {
+    const visible = word.replace(INVISIBLE, "");
+    // An address with a character that nobody sees is not read the same way everywhere.
+    const allowed = visible === word ? own : () => false;
+    // As typed too: "com²" ends an address, "com2" does not.
+    return otherAddress(plain(visible), allowed) ?? otherAddress(visible, allowed) ?? [];
+  });
+}
+
+/** In one word, as typed or as an app reads it. */
+const hasAddress = (word: string) => FIRST_ADDRESS.test(plain(word)) || FIRST_ADDRESS.test(word);
+
+/** `word` with a space in every address, and for every "@". */
+function withSpaces(word: string): string {
+  let out = word.replaceAll("@", " ");
+  for (let i = 0; i < 3 && FIRST_ADDRESS.test(out); i++) {
+    out = out.replace(ALL_ADDRESSES, (address: string, ...rest) => {
+      const { scheme, name } = rest.at(-1) as Record<string, string | undefined>;
+      if (scheme) return scheme.replace(":", ": ");
+      return name ? name.replace(BEFORE_ENDING, ". ") : address.replace(/\.(?=\d+$)/, ". ");
+    });
+  }
+  return out;
+}
+
+/**
+ * A text from somebody else, written so that no app makes a link of a part of it: a space after
+ * the full stop or colon that makes an address ("S.M.Karim" → "S.M. Karim"), and instead of an "@"
+ * beside one. All words stay, and a word without an address stays exactly as it is.
+ */
+export function unlinked(text: string): string {
+  return text.replace(/(?:\S|\uFEFF)+/g, (word) => {
+    const visible = word.replace(/[\uE000\uE001]/g, "").replace(INVISIBLE, "");
+    if (!hasAddress(visible)) return word;
+    // Only the signs of an address in their plain form: "½" stays "½".
+    const signs = visible.replace(/\P{ASCII}/gu, (c) => (/[.:/\\@]/.test(plain(c)) ? plain(c) : c));
+    const spaced = withSpaces(signs);
+    if (!hasAddress(spaced)) return spaced;
+    const out = withSpaces(plain(visible));
+    return hasAddress(out) ? out.replace(/[.:/\\@]+/g, " ") : out;
+  });
+}
+
+export type OtherAddress = {
+  event: NotificationEvent;
+  channel: NotificationChannel;
+  address: string;
+};
+
+/**
+ * The addresses in `next` that are not the shop's own. With `saved`, only those its same text does
+ * not have: one that is saved already stays usable, and the words around it can be changed.
+ */
+export function otherAddressesIn(
+  next: NotificationsSettings | null | undefined,
+  hosts: readonly string[],
+  saved?: NotificationsSettings | null,
+): OtherAddress[] {
+  const out: OtherAddress[] = [];
+  for (const event of NOTIFICATION_EVENTS) {
+    for (const channel of NOTIFICATION_CHANNELS) {
+      const texts = (from: NotificationsSettings | null | undefined) => {
+        const row = from?.templates?.[event]?.[channel] as Partial<EmailChannel> | undefined;
+        return [row?.subject?.en, row?.subject?.bn, row?.body?.en, row?.body?.bn];
+      };
+      const before = texts(saved);
+      texts(next).forEach((text, i) => {
+        if (!text || text === before[i]) return;
+        const known = otherAddresses(before[i] ?? "", hosts);
+        for (const address of otherAddresses(text, hosts)) {
+          if (!known.includes(address)) out.push({ event, channel, address });
+        }
+      });
+    }
+  }
+  return out;
+}
+
 export function emptyNotifications(): NotificationsSettings {
   return { templates: {} };
 }

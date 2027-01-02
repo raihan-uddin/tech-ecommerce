@@ -1,11 +1,10 @@
 import {
-  businessSettingsSchema,
   COURIER_SLUGS,
-  couriersSettingsSchema,
   deliverySettingsSchema,
   FEE_METHOD_CODES,
   orderAlertsSettingsSchema,
   paymentRules,
+  parseSetting,
   paymentsSettingsSchema,
   pricingSettingsSchema,
   quotationsSettingsSchema,
@@ -35,7 +34,7 @@ export type { DeliverySettings };
 
 /** What the server uses until the shop saves its own: in stock from 4, both forms on. */
 export const STOCK_DEFAULT: StockSettings = { in_stock_min: 4, out_of_stock_listing: "last" };
-/** What the server uses until the shop saves its own: warn only below cost (#753). */
+/** What the server uses until the shop saves its own: the cost price is the limit (#753). */
 export const PRICING_DEFAULT: PricingSettings = { min_margin_pct: 0 };
 export const DEMAND_DEFAULT: DemandSettings = {
   notify_me: true,
@@ -105,6 +104,10 @@ const SCHEMA_MESSAGES: Record<string, Text> = {
   "phone number": {
     en: "Enter a valid phone number (digits, spaces and dashes only)",
     bn: "সঠিক ফোন নম্বর দিন (শুধু সংখ্যা, স্পেস ও ড্যাশ)",
+  },
+  "link without a name before an @": {
+    en: "There is an @ before the website's name, so this link may open another website. Open the right page and copy its link again.",
+    bn: "ওয়েবসাইটের নামের আগে একটি @ আছে, তাই লিংকটি অন্য ওয়েবসাইট খুলতে পারে। সঠিক পেজটি খুলে তার লিংক আবার কপি করুন।",
   },
   "domain like example.com": {
     en: "Enter the domain only, like example.com",
@@ -222,9 +225,15 @@ export function businessToSave(b: BusinessSettings): BusinessSettings {
   return { ...b, opening_hours: b.opening_hours.filter((h) => !blankDay(h)) };
 }
 
-/** Field path → message, from the shared schema plus "closes after it opens". */
-export function businessErrors(b: BusinessSettings): Record<string, Text> {
-  const r = businessSettingsSchema.safeParse(b);
+/**
+ * Field path → message, from the shared schema plus "closes after it opens". A link that is as
+ * it was `saved` is no error, as on the server.
+ */
+export function businessErrors(
+  b: BusinessSettings,
+  saved?: BusinessSettings,
+): Record<string, Text> {
+  const r = parseSetting("business", b, saved);
   const e = r.success ? {} : issuesByPath(r.error.issues);
   // Untouched rows are dropped on save (businessToSave), so they are not errors.
   b.opening_hours?.forEach((h, i) => {
@@ -354,6 +363,12 @@ export function settingsAccess(me: MyPermissions | undefined) {
     highlightsOnly: !edit && has("content.publish"),
     // VAT is Owner-only (lead brief, 3 Dec); Developer has settings.edit but not tax.
     tax: me?.role === "owner",
+    // The minimum margin: read-only for everyone else.
+    pricing: me?.role === "owner",
+    // The addresses that get the order emails: the same.
+    orderAlerts: me?.role === "owner",
+    // The couriers' tracking links: the same.
+    couriers: me?.role === "owner",
     integrations: has("integrations.keys.view_status"),
     integrationsEdit: has("integrations.keys.edit"),
   };
@@ -384,6 +399,9 @@ const OPTION_NAMES: Record<string, { en: string; bn: string }> = {
   // A payment gateway's checkout switch (field `enabled`): a name for one field's value wins.
   "enabled.off": { en: "Off (hidden at checkout)", bn: "বন্ধ (চেকআউটে দেখাবে না)" },
   "enabled.on": { en: "On (shown at checkout)", bn: "চালু (চেকআউটে দেখাবে)" },
+  // Who sends a refund that staff approved (field `refund_api`).
+  "refund_api.off": { en: "Off (staff send it)", bn: "বন্ধ (স্টাফ নিজে পাঠান)" },
+  "refund_api.on": { en: "On (the shop sends it)", bn: "চালু (শপ পাঠায়)" },
 };
 /** The name of a field's value: this card's kind and field first, then the field, then the value. */
 export function optionName(category: string | undefined, field: string, value: string) {
@@ -542,10 +560,18 @@ export function couriersValue(edits: Record<string, string>): Couriers {
   return { tracking_url_templates } as Couriers;
 }
 
-/** Courier code → true when its link breaks the server's rule (https, has {tracking_number}). */
-export function courierErrors(value: Couriers): Record<string, true> {
-  const r = couriersSettingsSchema.safeParse(value);
-  const out: Record<string, true> = {};
-  if (!r.success) for (const i of r.error.issues) out[String(i.path[1] ?? i.path[0])] = true;
+const COURIER_LINK: Text = {
+  en: "Use an https link that contains {tracking_number}.",
+  bn: "https লিংক দিন, যার মধ্যে {tracking_number} আছে।",
+};
+
+/** Courier code → what is wrong with its link by the server's rule. */
+export function courierErrors(value: Couriers, saved?: Couriers): Record<string, Text> {
+  const r = parseSetting("couriers", value, saved);
+  const out: Record<string, Text> = {};
+  for (const i of r.success ? [] : r.error.issues) {
+    const own = SCHEMA_MESSAGES[i.message] ?? (i.code === "too_big" ? issueText(i) : undefined);
+    out[String(i.path[1] ?? i.path[0])] ??= own ?? COURIER_LINK;
+  }
   return out;
 }

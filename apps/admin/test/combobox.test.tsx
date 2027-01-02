@@ -13,7 +13,7 @@ const BRANDS: ComboOption[] = [
   { value: "ezv", label: "EZVIZ" },
 ];
 
-function Single(props: { disabled?: boolean; onCreate?: (q: string) => void }) {
+function Single(props: { disabled?: boolean; loading?: boolean; onCreate?: (q: string) => void }) {
   const [value, setValue] = useState<string | null>(null);
   return (
     <>
@@ -90,6 +90,16 @@ describe("Combobox", () => {
     await userEvent.clear(input());
     await userEvent.type(input(), "dahua");
     expect(screen.queryByRole("option", { name: /Create/ })).toBeNull();
+  });
+
+  it("loading: says Searching… and holds Create back until the answer is in", async () => {
+    const { rerender } = render(<Single onCreate={() => {}} loading />);
+    await userEvent.type(input(), "Uniview");
+    expect(screen.getAllByText("Searching…").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("option", { name: /Create/ })).toBeNull();
+    rerender(<Single onCreate={() => {}} />);
+    expect(screen.getByRole("option", { name: "Create “Uniview”" })).toBeTruthy();
+    expect(screen.queryByText("Searching…")).toBeNull();
   });
 
   it("disabled: never opens and picks nothing", async () => {

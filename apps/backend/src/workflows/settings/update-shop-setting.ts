@@ -8,6 +8,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { changedParts } from "../../lib/settings-notice";
 import { replaceSettingValue } from "../../lib/shop-setting-value";
 import { CURRENCY } from "../../lib/seed-store";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
@@ -126,14 +127,18 @@ export const updateShopSettingWorkflow = createWorkflow("update-shop-setting", (
   const result = saveSettingStep(input);
   syncTaxStep(input);
   recordAuditStep(
-    transform({ input, result }, ({ input, result }) => ({
-      actor: input.actor,
-      action: `settings.${input.key}.update`,
-      entity_type: "shop_setting",
-      entity_id: input.key,
-      before: result.previous,
-      after: result.value,
-    })),
+    transform({ input, result }, ({ input, result }) => {
+      // For the email to the Owners (jobs/settings-notice.ts).
+      const changed = changedParts(input.key, result.previous, result.value);
+      return {
+        actor: input.actor,
+        action: `settings.${input.key}.update`,
+        entity_type: "shop_setting",
+        entity_id: input.key,
+        before: result.previous,
+        after: { ...result.value, ...(changed.length && { _changed: changed }) },
+      };
+    }),
   );
   return new WorkflowResponse(result);
 });

@@ -26,7 +26,7 @@ import { CURRENCY } from "./seed-store";
  * so they never come here.
  *
  * - Only a price that is new or lower than before counts: Medusa's forms send every price back.
- * - No cost price, or a minimum margin of 0: no check.
+ * - No cost price: no check. With a minimum margin of 0, or none set, the limit is the cost price.
  * - Without `cost.view` the answer must not depend on the cost, or the cost could be found by
  *   trying prices: on a product with a cost price, such a role can raise a price, never set a new
  *   or lower one.
@@ -159,8 +159,6 @@ export async function checkMargin(
     throw new MedusaError(MedusaError.Types.INVALID_DATA, TOO_MANY_PRICES);
   }
   if (!changes.length) return fine;
-  const minimum = await minMarginPct(container);
-  if (!minimum) return fine;
   const costs = await container
     .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
     .listVariantCosts(
@@ -185,6 +183,7 @@ export async function checkMargin(
       refusal: { type: "not_allowed", code: "needs_cost_view", message: NEEDS_COST_VIEW },
     };
   }
+  const minimum = await minMarginPct(container);
   const below = [
     ...new Set(
       known

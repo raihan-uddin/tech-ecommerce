@@ -94,7 +94,7 @@ Owner, Manager or Accounts:
    **Look in the tab Parcel to send too.** It lists orders whose status does not show that products must still leave: the new product after a replacement, or the rest of an order that was packed in part. **... left to pack**: pack the products, tick the row and press **Mark packed**, or open the order. **Packed, not sent yet**: send the parcel as usual. A pickup order is not sent: it says **Products to pack**, then **Waiting for pickup**.
 6. Print the invoices: tick the orders and press **Print invoices**. One file opens with an invoice per order, in English or Bangla as each order was placed. At most 50 orders at once.
    Print the parcel labels too: tick packed orders and press **Print labels (100 × 150 mm)** for label paper, or **Print labels (A4)** for normal paper. At most 50 orders at once. If the buttons are grey, one of the ticked orders is not packed yet, or already delivered. Untick it.
-7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details.
+7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details. Leave **Tracking link** empty: if the courier's link is saved, the shop makes it itself. If you type one, it must start with https:// and be on the website of a courier saved under **Settings → Business & legal → Couriers**.
 
    ![The box Courier booking (manual) with courier and tracking number](img/01-courier-en.webp)
 
@@ -304,7 +304,12 @@ Not sure about the amount? Ask the Owner before the parcel leaves.
 
 1. Open **Settings → Activity log** and choose **Payments and refunds** under **What changed**, or ask the Owner if you cannot open that page.
 2. Look for a line with exactly `payment.refund` at that time, and press **Details** to compare the amount. Is it there? Then the refund is recorded: do not press again. Lines such as `payment.refund_failed` do not count. (Lines from before version 0.36.0 show the amount of the payment, not of the refund.)
-3. Is it not there? Reload the order and press **Refund** with the same amount. If one of these messages comes, no new refund was made:
+3. Is it not there? Reload the order. Then:
+   - **The customer paid in cash:** press **Refund** with the same amount. That only records the refund. Do not give the cash back a second time.
+   - **The customer paid online, and you have not given the money back another way:** press **Refund** with the same amount.
+   - **The customer paid online, and you already gave the money back another way** (from the merchant panel, or in cash): **do not press Refund yet, it can send the money a second time.** First make sure that “Send approved refunds through …” is Off for this gateway (Settings → Business & legal → Integrations) and saved. Then press **Refund** with the same amount: that only records it.
+
+   If one of these messages comes, no new refund was made:
    - **No new refund was made. An earlier refund … has been added now.** Your first try is on the order now. Make sure the customer really got this money, and only once.
    - **Another refund of this payment was just made.** Reload the order and check it.
    - **Nothing was refunded now. An earlier refund has not finished.** Wait 10 minutes and begin again with step 1.

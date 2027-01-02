@@ -44,7 +44,7 @@ export type SignInError = keyof typeof SIGN_IN_ERRORS;
 /** The sign-in page (issue 2369). */
 export const LOGIN = {
   title: "Sign in",
-  help: "Use the email your staff invite was sent to. Forgot your password? Ask the shop owner.",
+  help: "Use the email your staff invite was sent to. Forgot your password? Press Reset on the sign-in page of the old admin. The new password works here too.",
 } as const;
 
 const KNOWN = new Set<string>(Object.values(SIGN_IN_ERRORS));
@@ -498,20 +498,24 @@ export const PRICES = {
   costField: "Cost (whole taka)",
   costHelp: "What the shop paid for one. Only roles that may see costs see it.",
   costInvalid: "Enter a whole number of taka, 0 or more.",
-  tooLow: {
-    title: "Price is too low",
-    body: (pct: number, lowest: string) =>
-      `It is below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
-    confirm: "Save anyway",
-    back: "Go back",
-  },
   cfp: {
+    back: "Go back",
     help: "The shop shows “Call for price” instead of a price.",
     onTitle: "Switch on call for price?",
-    onBody: (cash: string | null) =>
-      cash
-        ? `The cash price ${cash} is deleted, and so is the card price. Customers see “Call for price” and cannot buy online.`
-        : "Customers see “Call for price” and cannot buy online. The card price is deleted.",
+    onBody: (cash: string | null, special = 0) =>
+      [
+        cash
+          ? `The cash price ${cash} is deleted, and so is the card price.`
+          : "The card price is deleted.",
+        special === 1
+          ? "Its special price, for example for a customer group or from a certain quantity, is deleted too."
+          : special > 1
+            ? `Its ${special} special prices, for example for a customer group or from a certain quantity, are deleted too.`
+            : "",
+        "Customers see “Call for price” and cannot buy online.",
+      ]
+        .filter(Boolean)
+        .join(" "),
     onConfirm: "Switch on",
     offTitle: "Switch off call for price",
     offBody: "Enter the new cash price to switch it off.",
@@ -601,7 +605,9 @@ export const SALE = {
     reason: "Write a reason of 3 to 500 characters.",
   } as Record<string, string>,
   belowMargin: (pct: number, lowest: string) =>
-    `Below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
+    pct === 0
+      ? `Below the cost price. The lowest price without a loss is ${lowest}.`
+      : `Below cost plus the minimum margin (${pct}%). The lowest price that keeps it is ${lowest}.`,
   belowMarginOwner: "Only you can save it, with a reason.",
   belowMarginOthers: "Only the Owner can save a sale this low.",
   reason: "Reason (the activity log keeps it)",
@@ -672,9 +678,12 @@ export const PHOTOS = {
     progress: (name: string) => `Upload of ${name}`,
     failed: {
       type: "Not a photo we take: use JPEG, PNG, WebP, AVIF or GIF.",
-      size: "Too big: at most 5 MB.",
+      // Rounded down: a file of the size named is never refused again.
+      size: (maxBytes: number) =>
+        `Too big: at most ${Math.floor((maxBytes / (1024 * 1024)) * 10) / 10} MB.`,
       forbidden: "Your role does not allow adding photos.",
-      conflict: "This product was changed meanwhile. Load it again, then add the photo.",
+      conflict:
+        "This product was changed meanwhile. Press Retry: it loads the product again and adds the photo.",
       unavailable: "The shop's server does not answer. Try again in a moment.",
       error: "It could not be added. Try again; if it keeps happening, tell our support.",
       session: "Your session has ended.",
@@ -691,6 +700,9 @@ export const PHOTOS = {
     next: "Next",
     cancel: "Cancel",
     add: "Add to this product",
+    conflict:
+      "Nothing was added. Load again reads the product as it is now; the photos you chose stay chosen.",
+    reloaded: "Loaded again. The photos you chose are still chosen.",
     added: (n: number) =>
       n === 0
         ? "These photos were already on the product."
@@ -811,6 +823,209 @@ export const PRODUCTS = {
     page: "Page",
     showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
     of: (page: string, total: string) => `Page ${page} of ${total}`,
+  },
+} as const;
+
+/** Catalogue → Brands: the list and one brand (issue 394, the look of A04 143:2). */
+export const BRANDS = {
+  title: "Brands",
+  intro: "Shown on product pages, in the brand filter and on each brand's own page.",
+  summary: (count: string) => (count === "1" ? "1 brand" : `${count} brands`),
+  add: "Add brand",
+  back: "Back to brands",
+  products: "Products",
+  search: "Search",
+  searchHelp: "Name or web address",
+  clear: "Clear search",
+  columns: {
+    brand: "Brand",
+    handle: "Web address",
+    products: "Products",
+    order: "Order",
+    status: "On the shop",
+  },
+  noLogo: "No logo",
+  shown: "Shown",
+  hidden: "Hidden",
+  empty: {
+    title: "No brands yet",
+    description: "Brands appear here once they are added or imported.",
+  },
+  noMatch: {
+    title: "No brands match",
+    description: "Try another name or web address.",
+  },
+  paging: {
+    label: "Pages",
+    previous: "Previous page",
+    next: "Next page",
+    page: "Page",
+    showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
+  },
+  notFound: {
+    title: "Brand not found",
+    description: "It may have been deleted, or the link is not right.",
+  },
+  readOnly: "Your role can see this brand but not change it.",
+  textOnly: "Your role can change the texts of this brand's page, not the brand itself.",
+  view: "View on the shop",
+  newTab: " (opens in a new tab)",
+  /** Load again fills every card: this page's cards are one record with one version. */
+  changed: {
+    title: "Someone else changed this brand meanwhile",
+    body: "Nothing was saved. Load again shows their change, but everything typed on this page and not saved yet is then lost: copy it first if you need it.",
+    action: "Load again",
+  },
+  busy: { title: "Another save is still running.", body: "Try again in a moment." },
+  fixFirst: "Fix the fields marked in red, then save.",
+  details: {
+    title: "Brand",
+    newTitle: "New brand",
+    newMeta: "The texts of its page come next, after you add it.",
+    name: "Name",
+    handle: "Web address",
+    handleHelp: (handle: string) => `The brand's page: /brand/${handle || "…"}`,
+    handleChanged: (from: string, to: string) =>
+      `When you save, /brand/${from} leads to /brand/${to}, and so do its filter pages (a category's address followed by /${from}). This works within a minute; old links and Google results then keep working.`,
+    logo: "Logo",
+    logoHelp:
+      "JPEG, PNG, WebP, AVIF or GIF, at most 5 MB. A wide logo on a white or transparent background looks best.",
+    logoAlt: "Brand logo",
+    upload: "Upload a logo",
+    replace: "Replace the logo",
+    removeLogo: "Remove",
+    uploading: (percent: number) => `Uploading ${percent}%`,
+    uploaded: "Uploaded. Save to use it.",
+    uploadFailed: {
+      type: "Not an image we take: use JPEG, PNG, WebP, AVIF or GIF.",
+      size: "Too big: at most 5 MB.",
+      forbidden: "Your role does not allow adding images.",
+      conflict: "It could not be uploaded. Try again.",
+      unavailable: "The shop's server does not answer. Try again in a moment.",
+      error: "It could not be uploaded. Try again; if it keeps happening, tell our support.",
+      session: "Your session has ended.",
+    },
+    website: "Maker's website (optional)",
+    rank: "Order",
+    rankHelp: "A lower number comes first. Brands with the same number go by name.",
+    active: "Show on the shop",
+    activeHelp: "Off: the brand's page and its filter pages are hidden. Its products stay on sale.",
+    create: "Add brand",
+    created: (name: string) => `${name} is added. Now write its page.`,
+    errors: {
+      name: "Enter a name.",
+      name_long: (max: number) => `Too long: at most ${max} characters.`,
+      handle:
+        "Use small letters a–z, numbers and single dashes, for example acme-vision (at most 100).",
+      website: "Start with https:// or http://, for example https://www.example.com.",
+      rank: "Write a whole number from 0 to 1,000,000.",
+      taken: "Another brand already has this name or web address. Choose another one.",
+      addressTaken: "Another brand already has this web address. Choose another one.",
+    },
+  },
+  text: {
+    help: (handle: string) =>
+      `What shoppers and Google read on /brand/${handle}. Plain text only. A language you leave empty shows nothing in that language, except in the intro, the series and the search texts (SEO): each of those says what is shown instead. Write only what you can back up: no “best price” or warranty promises the brand does not give.`,
+    english: "English",
+    bangla: "বাংলা",
+    in: (label: string, language: string) => `${label} (${language})`,
+  },
+  introCard: {
+    title: "Intro",
+    help: "A few lines under the brand's name. Without a Bangla intro the English one is shown.",
+    label: "Intro",
+  },
+  bottom: {
+    title: "Text under the products",
+    help: "A heading and a longer text, such as why shoppers pick this brand. Each language needs both, or neither.",
+    heading: "Heading",
+    text: "Text",
+  },
+  faqs: {
+    title: "Questions and answers",
+    help: (max: number) =>
+      `Up to ${max}, shown under the products. A question needs its answer in the same language.`,
+    row: (n: number) => `Question ${n}`,
+    question: "Question",
+    answer: "Answer",
+    add: "Add a question",
+    remove: (n: number) => `Remove question ${n}`,
+    none: "No questions yet.",
+  },
+  badges: {
+    title: "Badges",
+    help: "Shown at the top of the brand's page. Switch on only what is true for your shop.",
+    partner: "Official partner",
+    partnerHelp: (name: string) => `“Official ${name} partner”`,
+    genuine: "Genuine products",
+    genuineHelp: (name: string) => `“Genuine ${name} products in Bangladesh”`,
+  },
+  series: {
+    title: "Series",
+    help: (max: number) =>
+      `Up to ${max} buttons under the categories. Each opens a page of this shop: a filtered category (/cctv-camera?attr_series=pro) or a search (/search?q=pro). Without a Bangla name the English one is shown.`,
+    row: (n: number) => `Series ${n}`,
+    name: "Name",
+    link: "Link",
+    add: "Add a series",
+    remove: (n: number) => `Remove series ${n}`,
+    none: "No series yet.",
+  },
+  best: {
+    title: "Recommended products",
+    help: "The page shows this brand's best-sellers of the last 30 days. When too few were sold it shows these products instead, in this order (to move one, remove it and add it again). At most five are shown, and only those in stock. Empty: nothing is shown then.",
+    label: "Find a product of this brand",
+    placeholder: "Type a product's name",
+    noMatch: "No product of this brand that is on sale matches.",
+    loadError: "The products could not be read. Try again in a moment.",
+    more: "Only the first ones are shown: type to find the others.",
+    refused: "One of these is not a product of this brand any more. Remove it and save again.",
+  },
+  seo: {
+    title: "Search appearance (SEO)",
+    help: "Empty: the brand's name, its number of products and its categories are used. Google shows about 60 characters of a title and 155 of a description.",
+    titleLabel: "Search title",
+    descriptionLabel: "Search description",
+    image: "Sharing image link",
+    imageHelp: "Shown when the page is shared on Facebook or WhatsApp.",
+  },
+  problems: {
+    too_long: (max: number) => `Too long: at most ${max} characters.`,
+    too_many: (max: number) => `At most ${max}.`,
+    html: "Plain text only: remove the HTML tags.",
+    both: "Write both, or leave both empty: the shop shows them only together.",
+    og_image: "Use an https:// link, or a path on this shop such as /media/photo.jpg.",
+    series_link:
+      "Use a page of this shop, such as /cctv-camera?attr_series=pro or /search?q=pro, without /bn or #.",
+    series_label: "Write the English name: the button needs it.",
+    check: "Check this value.",
+  },
+  productsCard: {
+    title: "Products",
+    count: (n: number) =>
+      n === 0
+        ? "No product has this brand yet, so its page is not on the shop."
+        : n === 1
+          ? "1 product"
+          : `${n} products`,
+    see: "See its products",
+    help: "A product gets its brand on its own page, in the card Brand.",
+  },
+  remove: {
+    title: "Delete this brand",
+    inUse: (n: number) =>
+      `${n === 1 ? "1 product still has" : `${n} products still have`} this brand, so it cannot be deleted. Give ${n === 1 ? "it" : "them"} another brand first, or switch off “Show on the shop” to hide the brand.`,
+    free: "No product has this brand, so it can be deleted.",
+    button: "Delete brand",
+    confirmTitle: (name: string) => `Delete ${name}?`,
+    confirmBody: (handle: string) =>
+      `Its page /brand/${handle}, its filter pages and all its texts go away. Old links to them then show “page not found”: nothing leads them to another page. You cannot undo this here.`,
+    confirm: "Delete",
+    cancel: "Keep it",
+    done: (name: string) => `${name} is deleted.`,
+    refused: "Not deleted: a product has this brand now. Give it another brand first.",
+    failed: "Not deleted. Try again in a moment; if it keeps happening, tell our support.",
+    forbidden: "Your role does not allow deleting a brand.",
   },
 } as const;
 
@@ -1010,6 +1225,7 @@ export const SHELL = {
     actions: {
       catalogue: "Catalogue",
       products: "Products",
+      brands: "Brands",
       newProduct: "Add product",
       noPrice: "Find products with no price",
       drafts: "Show draft products",
@@ -1151,6 +1367,7 @@ export const UI = {
     suggested: "Suggested",
     all: "All",
     create: (query: string) => `Create “${query}”`,
+    searching: "Searching…",
     more: (shown: number) => `Showing the first ${shown}. Type to narrow.`,
     selected: (n: number) => (n === 1 ? "1 chosen" : `${n} chosen`),
   },
@@ -1249,18 +1466,12 @@ export const PRICE_TABLE = {
         .filter(Boolean)
         .join(" "),
   },
-  confirm: {
-    title: "Save below the minimum margin?",
-    body: "These prices are below cost plus your shop's minimum margin:",
-    line: (name: string, price: string, lowest: string) =>
-      `${name}: ${price} (lowest that keeps it: ${lowest})`,
-    save: "Save anyway",
-    back: "Go back",
-  },
   // After a save: the rows only the Owner can save (issue 2435).
   owner: {
     title: "Save below the minimum margin with a reason?",
     body: "These prices were not saved: they are below cost plus your shop's minimum margin. Only you can save them.",
+    line: (name: string, price: string, lowest: string) =>
+      `${name}: ${price} (lowest that keeps it: ${lowest})`,
     /** On the row once the question is closed. */
     again: "Not saved: below cost plus the minimum margin. Save again to give a reason.",
   },
@@ -2058,13 +2269,6 @@ export const QUANTITY_PRICES = {
     amountNotFalling: "Must be lower than the price above it.",
   },
   fixFirst: "Fix the marked rows, then save.",
-  tooLow: {
-    title: "A quantity price is below the minimum margin",
-    row: (pieces: string, lowest: string) =>
-      `From ${pieces} pieces: below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
-    confirm: "Save anyway",
-    back: "Go back",
-  },
   rowLow: (lowest: string) =>
     `Below cost plus the minimum margin. Lowest that keeps it: ${lowest}.`,
   refusedTitle: "The shop refused these prices",
@@ -2136,6 +2340,144 @@ export const EMAIL_RECOVERY = {
     invalid: "Check the email address and both checks.",
     unavailable: "The link was not sent. Try again later. If it happens again, tell the developer.",
   },
+} as const;
+
+/** Settings → Staff (moved from the old admin's Roles & staff, issue 286). */
+export const STAFF_ROLES = {
+  title: "Staff & roles",
+  meta: "Each person has one role. The role decides what they can see and change.",
+  back: "Settings",
+  invite: "Invite staff",
+  staff: "Staff",
+  name: "Name",
+  role: "Role",
+  place: "Showroom",
+  allPlaces: "All",
+  twoFactor: "2FA",
+  account: "Account",
+  activity: "Activity log",
+  on: "On",
+  off: "Off",
+  noRole: "No role yet",
+  locked: "Sign-in locked",
+  lockedSome: "Locked on some networks",
+  you: "You",
+  actions: "Actions",
+  changeRole: "Change role",
+  switchOff: "Switch off",
+  switchOn: "Switch on",
+  notes: {
+    lastOwner: "The only active Owner. Give someone else the Owner role first.",
+    developer: "Support access for this account is given in the old admin.",
+  },
+  more: "Unlock a sign-in, two-factor setups, support access and the roles' rights: old admin",
+  waiting: "Waiting invites",
+  waitingHelp:
+    "People who have not accepted yet. They get the chosen role when they accept; check it above afterwards.",
+  expires: "Expires",
+  expired: "Expired",
+  copyLink: "Copy link",
+  resend: "Resend",
+  cancelInvite: "Cancel invite",
+  form: {
+    email: "Email",
+    role: "Role",
+    chooseRole: "Choose a role",
+    location: "Showroom or warehouse",
+    chooseLocation: "Choose one",
+    allLocations: "All locations",
+    noLocations: "Add a showroom or warehouse under Settings → Locations before giving this role.",
+    invalidEmail: "Enter a full email address, like name@example.com.",
+    send: "Send invite",
+    sending: "Sending…",
+    save: "Change role",
+    saving: "Saving…",
+    cancel: "Cancel",
+    close: "Close",
+    roleFor: (name: string) => `Change the role of ${name}`,
+  },
+  switchOffAsk: {
+    title: (name: string) => `Switch off ${name}?`,
+    body: "They are signed out everywhere at once and cannot use the admin until switched on again. Invites they sent that are still pending are cancelled, and their two-factor setup is removed (they set it up again if switched back on).",
+    confirm: "Switch off",
+  },
+  cancelInviteAsk: {
+    title: (email: string) => `Cancel the invite for ${email}?`,
+    body: "Its link stops working at once. To let this person in later, send a new invite.",
+    confirm: "Cancel invite",
+    keep: "Keep it",
+  },
+  done: {
+    invited: (email: string) => `Invite sent to ${email}.`,
+    noEmail:
+      "No email was sent: email isn't set up or is switched off. Copy the link under “Waiting invites” and send it yourself.",
+    noEmailAsk:
+      "No email was sent: email isn't set up or is switched off. Only the Owner can copy the link of this invite.",
+    resent: "Invite sent again.",
+    cancelled: "Invite cancelled.",
+    copied: "Link copied. Send it only to this person: it works once.",
+    roleChanged: "Role changed.",
+    switchedOff: "Account switched off.",
+    switchedOn: "Account switched on.",
+  },
+  errors: {
+    forbidden: "Your role does not allow this.",
+    invalid: "This was not accepted. Check the email, the role and the location, then try again.",
+    gone: "This invite is no longer waiting. Reload the page.",
+    copy: "The link could not be copied. Try again, or use another browser.",
+    unavailable: "Nothing was changed: the shop's server did not answer. Try again.",
+  },
+} as const;
+
+/** Apps & integrations (issue 576, B07 149:2674): read only; set up in the old admin. */
+export const APPS = {
+  title: "Apps & integrations",
+  meta: (available: number, on: number) =>
+    `What the shop is connected to · ${available} listed · ${on} on`,
+  note: "Keys are added and changed in the old admin. This page shows only whether something is set up, never a key.",
+  all: "All",
+  filter: "Show",
+  categories: {
+    payments: "Payments",
+    couriers: "Couriers",
+    messaging: "Messaging",
+    marketing: "Marketing",
+    analytics: "Analytics & SEO",
+    security: "Security",
+  },
+  states: {
+    connected: "Connected",
+    untested: "Set up, not tested yet",
+    attention: "Needs a look",
+    off: "Not set up",
+  },
+  tested: (day: string) => `Last test ${day}`,
+  where: {
+    "/settings/business": "Set up in the old admin: Settings → Business & legal → Integrations",
+    "/seo": "Set up in the old admin: SEO",
+  },
+  open: (name: string) => `Open ${name} in the old admin`,
+  indexnow: "IndexNow",
+  feeds: "Product feeds (Google, Meta)",
+  lines: {
+    email: "Order and account emails",
+    search_console: "Search queries and indexing",
+    bing_webmaster: "Bing search data",
+    cloudflare_access: "Staff sign-in to the admin",
+    ga4: "Visits and sales, with Consent Mode",
+    meta: "Pixel and Conversions API",
+    pathao: "Book, track, COD settlement",
+    steadfast: "Book, track, COD settlement",
+    redx: "Book, track, COD settlement",
+    ecourier: "Book, track, COD settlement",
+    indexnow: "Tells search engines about new and changed pages",
+    feeds: "Product listings for Merchant Center and Meta",
+  } as Record<string, string>,
+  empty: {
+    title: "Nothing to show for your role",
+    description: "Your role cannot see the shop's integrations. Ask the Owner if you need them.",
+  },
+  noneHere: "No apps in this group.",
 } as const;
 
 /**
@@ -2262,55 +2604,4 @@ export const SEO_CENTER = {
   /** A button's answer that is not one of the above. */
   failed: "That did not work. Try again later; if it happens again, tell the developer.",
   busy: "It is already running. Wait a minute and look again.",
-} as const;
-
-/** Apps & integrations (issue 576, B07 149:2674): read only; set up in the old admin. */
-export const APPS = {
-  title: "Apps & integrations",
-  meta: (available: number, on: number) =>
-    `What the shop is connected to · ${available} listed · ${on} on`,
-  note: "Keys are added and changed in the old admin. This page shows only whether something is set up, never a key.",
-  all: "All",
-  filter: "Show",
-  categories: {
-    payments: "Payments",
-    couriers: "Couriers",
-    messaging: "Messaging",
-    marketing: "Marketing",
-    analytics: "Analytics & SEO",
-    security: "Security",
-  },
-  states: {
-    connected: "Connected",
-    untested: "Set up, not tested yet",
-    attention: "Needs a look",
-    off: "Not set up",
-  },
-  tested: (day: string) => `Last test ${day}`,
-  where: {
-    "/settings/business": "Set up in the old admin: Settings → Business & legal → Integrations",
-    "/seo": "Set up in the old admin: SEO",
-  },
-  open: (name: string) => `Open ${name} in the old admin`,
-  indexnow: "IndexNow",
-  feeds: "Product feeds (Google, Meta)",
-  lines: {
-    email: "Order and account emails",
-    search_console: "Search queries and indexing",
-    bing_webmaster: "Bing search data",
-    cloudflare_access: "Staff sign-in to the admin",
-    ga4: "Visits and sales, with Consent Mode",
-    meta: "Pixel and Conversions API",
-    pathao: "Book, track, COD settlement",
-    steadfast: "Book, track, COD settlement",
-    redx: "Book, track, COD settlement",
-    ecourier: "Book, track, COD settlement",
-    indexnow: "Tells search engines about new and changed pages",
-    feeds: "Product listings for Merchant Center and Meta",
-  } as Record<string, string>,
-  empty: {
-    title: "Nothing to show for your role",
-    description: "Your role cannot see the shop's integrations. Ask the Owner if you need them.",
-  },
-  noneHere: "No apps in this group.",
 } as const;

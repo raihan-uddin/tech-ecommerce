@@ -2,11 +2,19 @@ import {
   NEEDS_COST_VIEW,
   PRICE_NOT_HERE,
   PRICE_TWICE,
+  PHOTOS_BUSY_MESSAGE,
+  PRODUCT_CHANGED_MESSAGE,
   PROMOTION_BUSY_MESSAGE,
   RESTRICTED_PRICES,
   RULED_PRICE,
   TOO_MANY_PRICES,
 } from "../../lib/price-margin-text";
+import {
+  COURIER_NAME_ADDRESS,
+  PARCEL_LINK_REFUSED,
+  PARCEL_NUMBER_ADDRESS,
+} from "../../lib/parcel-link-text";
+import { CURRENCY_LIST_REFUSED, TAX_BUSY, TAX_OWNER_ONLY } from "../../lib/tax-setting-text";
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
@@ -80,6 +88,11 @@ const KNOWN_BN: Record<string, string> = {
     "ফেরানো হয়নি: গ্রাহক এই অ্যাকাউন্ট থেকে অর্ডারটির রিটার্ন চেয়েছেন।",
   "Not moved: the guest customer record no longer exists.":
     "ফেরানো হয়নি: গেস্ট গ্রাহকের রেকর্ডটি আর নেই।",
+  // lib/category-write.ts, lib/brand-stale-write.ts
+  "Another save of the categories is still running. Try again in a moment.":
+    "ক্যাটাগরির আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  "Another save of this brand is still running. Try again in a moment.":
+    "এই ব্র্যান্ডের আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
   // The emailed link for an account without an email, and the guards on a customer's page (#2000).
   "Another account uses this email address.": "অন্য একটি অ্যাকাউন্টে এই ইমেইল ঠিকানা আছে।",
   "This account has an email. The customer can press “Forgot password?” on the login page of the shop.":
@@ -229,6 +242,22 @@ const KNOWN_BN: Record<string, string> = {
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
+  // lib/parcel-link-text.ts
+  [PARCEL_LINK_REFUSED]:
+    "কিছু সেভ হয়নি: এই ট্র্যাকিং লিংকটি https:// দিয়ে শুরু হয়নি, অথবা এটি এমন কোনো কুরিয়ারের ওয়েবসাইটের নয়, যার লিংক Settings → Business & legal → কুরিয়ার ট্যাবে সেভ করা আছে। লিংকটি ঠিক করুন, অথবা ঘরটি ফাঁকা রাখুন। কুরিয়ারের লিংক কি সেখানে এখনো সেভ করা নেই? মালিককে যোগ করতে বলুন।",
+  [PARCEL_NUMBER_ADDRESS]:
+    "কিছু সেভ হয়নি: ট্র্যাকিং নম্বরের ঘরে ওয়েব ঠিকানা দেওয়া যাবে না। শুধু নম্বরটি লিখুন।",
+  [COURIER_NAME_ADDRESS]:
+    "কিছু সেভ হয়নি: কুরিয়ারের নামে ওয়েব ঠিকানা দেওয়া যাবে না। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন।",
+  // lib/tax-setting-text.ts
+  [TAX_OWNER_ONLY]:
+    "কিছুই সেভ হয়নি। ভ্যাটের সেটিংস (দামের মধ্যে ভ্যাট ধরা আছে কি না, আর ভ্যাট নিজে থেকে যোগ হবে কি না), শপের মুদ্রাগুলো এবং রিজিয়নের মুদ্রা ও দেশ শুধু মালিক বদলাতে পারেন। এগুলো যেমন আছে তেমনই রাখুন, অথবা মালিককে বলুন।",
+  [TAX_BUSY]: "কিছু সেভ হয়নি: ভ্যাটের সেটিংসের আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  [CURRENCY_LIST_REFUSED]:
+    "কিছু সেভ হয়নি: তালিকায় একই মুদ্রা দুইবার আছে, অথবা কোনো মুদ্রার কোডে স্পেস আছে।",
+  // lib/api-key-revoke.ts
+  "Not revoked: a key is revoked at once, without a time. Leave out “revoke_in”.":
+    "বাতিল হয়নি: API কী সাথে সাথেই বাতিল হয়, পরের কোনো সময় দেওয়া যায় না। “revoke_in” বাদ দিন।",
   "This staff account is switched off. Ask the Owner.": "এই স্টাফ অ্যাকাউন্টটি বন্ধ আছে। মালিককে বলুন।",
   [`${TWO_FACTOR} Set it up in your profile first.`]:
     "আপনার রোলে টু-ফ্যাক্টর বাধ্যতামূলক। আগে আপনার প্রোফাইলে সেটআপ করুন।",
@@ -295,6 +324,12 @@ const KNOWN_BN: Record<string, string> = {
   "This request is not open any more.": "এই অনুরোধটি আর চলমান নেই।",
   // src/lib/payments/open-sessions.ts
   "Switch this connection off and save first.": "আগে এই সংযোগটি বন্ধ করে সেভ করুন।",
+  // src/modules/integrations/catalog.ts
+  "The sender name can have at most 70 characters.": "প্রেরকের নাম সর্বোচ্চ 70 অক্ষরের হতে পারে।",
+  "Write the sender name in normal letters, without line breaks or hidden characters.":
+    "প্রেরকের নাম সাধারণ অক্ষরে লিখুন; নতুন লাইন বা লুকানো অক্ষর দেওয়া যাবে না।",
+  "The reply-to email is too long: at most 64 characters before the @, and 254 in all.":
+    "উত্তর পাঠানোর ইমেইল বেশি লম্বা: @-এর আগে সর্বোচ্চ 64 অক্ষর, সব মিলিয়ে সর্বোচ্চ 254 অক্ষর।",
   // src/api/admin/integrations/[slug]/secrets/[field]/route.ts
   "This connection is in use. Save a new key instead, or empty one of its required text boxes and save first.":
     "এই সংযোগটি চালু আছে। বদলে নতুন কী সেভ করুন, অথবা আগে একটি আবশ্যক লেখার ঘর ফাঁকা করে সেভ করুন।",
@@ -341,6 +376,11 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/variant-price-lock.ts
   "Another save of these prices is still running. Try again in a moment.":
     "এই দামগুলোর আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  // src/lib/product-photo-lock.ts (issue 2480), product-stale-write.ts (issue 2482)
+  [PHOTOS_BUSY_MESSAGE]:
+    "কিছু সেভ হয়নি: এই পণ্যের ছবিতে আরেকটি পরিবর্তন এখনো চলছে। একটু পরে পেজটি আবার লোড করুন, তারপর আপনার পরিবর্তনটি আবার করুন।",
+  [PRODUCT_CHANGED_MESSAGE]:
+    "আপনি এডিট করার সময় পণ্যটি বদলে গেছে। পেজটি আবার লোড করে দেখুন। দরকার হলে আপনার বদলটি আবার করে সেভ করুন।",
   // src/lib/record-version.ts (issue 2429)
   [PROMOTION_BUSY_MESSAGE]: "এই প্রমোশনের আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
   "This promotion changed while you were editing. Load it again, check and save again.":
@@ -401,18 +441,41 @@ const SPECIAL_PRICE =
   /^Not saved\. This save would remove a special price, for example for a customer group or from a certain quantity, of: (.+)\. Change the normal price in the box "Price" on the product's page: the special price stays\. To remove a special price, see "Change a price" in the staff guide or ask our support\.$/;
 /**
  * Any refusal for the minimum margin, of a price with a rule (price list page, product save), of a
- * price named twice, or while another save of the promotion runs: shown longer, and in the chosen language (lib/margin-refusal.ts).
+ * price named twice, or while another save of the promotion or of the product's photos runs: shown longer, and in the chosen language (lib/margin-refusal.ts).
  */
 export const isMarginRefusal = (err: unknown) =>
   isBelowMargin(err) ||
   MARGIN_REFUSAL.test(errorMessage(err)) ||
   SPECIAL_PRICE.test(errorMessage(err)) ||
-  [NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE, PROMOTION_BUSY_MESSAGE].includes(errorMessage(err));
+  [NEEDS_COST_VIEW, RULED_PRICE, PRICE_TWICE, PROMOTION_BUSY_MESSAGE, PHOTOS_BUSY_MESSAGE].includes(
+    errorMessage(err),
+  );
+
+/**
+ * Why a save of photos in Medusa's own screens was refused, null for anything else. Of Medusa's
+ * forms only those send the version of the product (issue 2482, patches/@medusajs__dashboard), so
+ * "this product changed" is about the photos there.
+ */
+export function photosNotSaved(err: unknown): Text | null {
+  if (errorMessage(err) === PHOTOS_BUSY_MESSAGE) return errorText(err);
+  if (errorMessage(err) !== PRODUCT_CHANGED_MESSAGE) return null;
+  return {
+    en: "Nothing was saved: this product's photos changed while this page was open. Load the page again and repeat your change. Did you choose new photos here? They disappear when you load the page again: choose them once more.",
+    bn: "কিছুই সেভ হয়নি: এই পেজ খোলা থাকার সময় পণ্যটির ছবি বদলে গেছে। পেজটি আবার লোড করে আপনার বদলটি আবার করুন। এখানে নতুন ছবি বেছে নিয়েছিলেন? পেজ আবার লোড করলে সেগুলো চলে যাবে, তাই আবার বেছে নিতে হবে।",
+  };
+}
+
+/** A save refused for the VAT values in it: Medusa's own forms show it in English only. */
+export const isTaxRefusal = (err: unknown) =>
+  [TAX_OWNER_ONLY, TAX_BUSY, CURRENCY_LIST_REFUSED].includes(errorMessage(err));
+
+/** The shop's name was refused (lib/shop-text-guard.ts); Settings → Store is Medusa's own form too. */
+export const isShopTextRefusal = (err: unknown) =>
+  /^Nothing was saved: “.+” .*The shop's name and showroom address/.test(errorMessage(err));
 
 /** The names as `namesOf` (src/lib/price-margin-guard.ts) lists them, "and 4 more" in বাংলা. */
 const namesBn = (names: string) => names.replace(/ and (\d+) more$/, " এবং আরও $1টি");
 
-/** Known server messages with a number or name in them (written as the server sends it). */
 /** "2400.5" → "৳2,400.50". Not ./money: the server's typecheck reads this file and cannot take that one. */
 const taka = (amount: string) =>
   `৳${Number(amount).toLocaleString("en-IN", {
@@ -420,7 +483,20 @@ const taka = (amount: string) =>
     maximumFractionDigits: 2,
   })}`;
 
+/** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
+  // shopTextRefused in lib/notifications/gate.ts
+  [
+    /^Nothing was saved: “(.+)” is not on the shop's own website\. The shop's name and showroom address are in every email to customers, so a web address in them can only be the shop's own\. If you did not mean to write a web address, put a space after the full stop\. If a word is stuck to the shop's own address, put a space between them\.$/,
+    (address) =>
+      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। শপের নাম ও শোরুমের ঠিকানা গ্রাহকের প্রতিটি ইমেইলে যায়, তাই সেখানে শুধু শপের নিজের ওয়েব ঠিকানা দেওয়া যায়। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন। শপের নিজের ঠিকানার সাথে অন্য লেখা লেগে থাকলে মাঝে একটি স্পেস দিন।`,
+  ],
+  // addressRefused in lib/notifications/gate.ts
+  [
+    /^Nothing was saved: “(.+)” is not on the shop's own website\. In a message to customers,/,
+    (address) =>
+      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। গ্রাহককে পাঠানো মেসেজে শুধু শপের নিজের ওয়েব ঠিকানা দিন। অথবা “ভেরিয়েবল” লাইনে { } চিহ্নের ভেতরে _url দিয়ে শেষ হওয়া কোনো লিংক থাকলে সেটি দিন। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন। শপের নিজের ঠিকানার সাথে অন্য লেখা লেগে থাকলে মাঝে একটি স্পেস দিন।`,
+  ],
   // lib/erase-refusals.ts
   [
     /^Nothing was erased\. The shop still holds online money of order #(\d+) that is not settled\. Go to Orders → Order queue and settle it in the list at the top\. After that you can erase\.( A new payment can take 15 minutes to appear\.)?$/,
@@ -540,7 +616,11 @@ const DOOR_PART_BN: Record<string, string> = {
   "Backup battery": "ব্যাকআপ ব্যাটারি",
 };
 
-function knownBn(en: string): string | undefined {
+/** A connector's error has the box's key before it: our own sentences name the box themselves. */
+const withoutKey = (en: string) => en.replace(/^[a-z\d_]+: ✖ /, "");
+
+function knownBn(message: string): string | undefined {
+  const en = withoutKey(message);
   if (KNOWN_BN[en]) return KNOWN_BN[en];
   for (const [pattern, bn] of KNOWN_BN_WITH_VALUES) {
     const found = pattern.exec(en);
@@ -550,7 +630,10 @@ function knownBn(en: string): string | undefined {
 }
 
 /** A server message shown as it is, with its বাংলা when we know it. */
-export const knownText = (en: string): Text => ({ en, bn: knownBn(en) ?? en });
+export const knownText = (message: string): Text => {
+  const bn = knownBn(message);
+  return bn ? { en: withoutKey(message), bn } : { en: message, bn: message };
+};
 
 /**
  * The error in both languages for `t()`: known server messages and common statuses get বাংলা;
@@ -558,8 +641,8 @@ export const knownText = (en: string): Text => ({ en, bn: knownBn(en) ?? en });
  */
 export function errorText(err: unknown): Text {
   const en = errorMessage(err);
-  const known = knownBn(en);
-  if (known) return { en, bn: known };
+  const known = knownText(en);
+  if (known.bn !== en) return known;
   const status = err instanceof FetchError ? err.status : undefined;
   if (status === 401) return { en, bn: "আবার লগইন করুন।" };
   if (status === 403) return { en, bn: "আপনার রোলে এটি করা যায় না।" };

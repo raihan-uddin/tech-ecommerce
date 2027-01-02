@@ -20,6 +20,7 @@ export function TextField({
   validate,
   softLimit,
   maxLength,
+  counter,
   onSuggest,
   suggestLabel,
   value,
@@ -40,6 +41,7 @@ export function TextField({
         validate,
         softLimit,
         maxLength,
+        counter,
         onSuggest,
         suggestLabel,
       }}
@@ -73,6 +75,7 @@ export function Textarea({
   validate,
   softLimit,
   maxLength,
+  counter,
   onSuggest,
   suggestLabel,
   value,
@@ -103,6 +106,7 @@ export function Textarea({
         validate,
         softLimit,
         maxLength,
+        counter,
         onSuggest,
         suggestLabel,
       }}
