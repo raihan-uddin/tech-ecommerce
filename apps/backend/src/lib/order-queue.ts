@@ -406,7 +406,7 @@ export async function loadQueue(
 
 /** Starts with a character a spreadsheet would run as a formula. */
 const FORMULA = /^[=+\-@\t\r]/;
-const csvCell = (value: string | number | null) => {
+export const csvCell = (value: string | number | null) => {
   const raw = value === null ? "" : String(value);
   const v = typeof value === "string" && FORMULA.test(raw) ? `'${raw}` : raw;
   return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
