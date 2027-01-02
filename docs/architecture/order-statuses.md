@@ -25,6 +25,15 @@ Notes:
 - **COD:** a COD order is New until staff capture the cash. It can be packed, shipped and
   delivered before that, and then shows Packed, Shipped or Delivered: the furthest step wins.
   Whether the cash is in is a payment question; read `payment_status` for it.
+- **Paid or not** (issue 2522): Medusa says `captured` only when every payment collection is full.
+  After an advance and an order edit the first collection stays partly captured for good, so the
+  order stayed `partially_captured` with all its money in. `addPaid` in
+  `apps/backend/src/lib/order-paid.ts` compares the recorded money with the total instead (the
+  order's stored balance) whenever an order is read: in the order queue and its CSV, and in
+  `GET /admin/orders` and `/admin/orders/:id`. Nothing is stored and no payment is touched, so
+  older orders are right too. `paid_too_much` is what came in beyond the total, in taka; screens
+  show it in place of "paid". Medusa's own export (`POST /admin/orders/export`) still has Medusa's
+  status: use the queue's CSV.
 - **Partial states** (partly fulfilled, shipped, delivered, captured) count as their step.
 - **A cancelled parcel is not a cancelled order** (issue 2086). Staff cancel a parcel to pack it
   again; the order goes back to the step before it (Paid or New, or the step of its other

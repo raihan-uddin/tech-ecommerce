@@ -44,6 +44,24 @@ const order = (over: Partial<QueueOrder> = {}): QueueOrder => ({
 });
 
 describe("order queue rows (#342)", () => {
+  it("paid and paid too much come from the balance when it was read (issue 2522)", () => {
+    const money = (over: Partial<QueueOrder>) => {
+      const row = toRow(order(over), codes);
+      const cells = queueCsv([row]).split("\r\n")[1]!.split(",");
+      return [
+        row.paid,
+        row.paid_too_much,
+        cells.at(CSV_HEADER.indexOf("Paid") - CSV_HEADER.length),
+      ];
+    };
+    expect(money({})).toEqual([false, 0, "no"]);
+    expect(money({ payment_status: "captured" })).toEqual([true, 0, "yes"]);
+    const refunded = { payment_status: "partially_refunded", paid: false, paid_too_much: 0 };
+    expect(money(refunded)).toEqual([false, 0, "no"]);
+    const over = { payment_status: "captured", paid: true, paid_too_much: 920 };
+    expect(money(over)).toEqual([true, 920, "too much"]);
+  });
+
   it("missing products are marked until it is solved; not on a cancelled order (issue 2169)", () => {
     const stock_short = [{ title: "Camera", short: 1 }];
     const marked = (over: Partial<QueueOrder>) => toRow(order(over), codes).stock_short;

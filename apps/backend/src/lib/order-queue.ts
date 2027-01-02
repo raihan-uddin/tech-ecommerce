@@ -5,6 +5,7 @@ import { getOrderDetailWorkflow, getOrdersListWorkflow } from "@medusajs/medusa/
 import { COD_OUTCOMES, type CodOutcome } from "../workflows/orders/append-cod-call";
 import { courierName } from "./couriers";
 import { realOrderNumber } from "./order-number";
+import { addPaid } from "./order-paid";
 import { overReturns } from "./order-return";
 import {
   getStoreStatus,
@@ -52,7 +53,10 @@ export type QueueRow = {
   items: { title: string; quantity: number }[];
   total: number;
   payment: (typeof PAYMENTS)[number];
+  /** Nothing is left to pay (lib/order-paid.ts). */
   paid: boolean;
+  /** What came in beyond the total, in taka: the Owner decides what happens with it. */
+  paid_too_much: number;
   /** Latest COD call result; null when nobody called (or the order is not COD). */
   cod_call: CodOutcome | null;
   delivery: (typeof DELIVERIES)[number];
@@ -135,6 +139,8 @@ export type QueueOrder = {
   status?: string | null;
   canceled_at?: unknown;
   payment_status?: string | null;
+  paid?: boolean;
+  paid_too_much?: number;
   fulfillment_status?: string | null;
   metadata?: Record<string, unknown> | null;
   total: number;
@@ -271,7 +277,8 @@ export function toRow(
     })),
     total: Number(order.total),
     payment,
-    paid: PAID.has(order.payment_status ?? ""),
+    paid: order.paid ?? PAID.has(order.payment_status ?? ""),
+    paid_too_much: order.paid_too_much ?? 0,
     cod_call:
       payment === "cod" && COD_OUTCOMES.includes(lastCall?.outcome as CodOutcome)
         ? (lastCall!.outcome as CodOutcome)
@@ -388,6 +395,7 @@ export async function loadQueue(
   const partly = orders.flatMap((o) =>
     (o.returns ?? []).filter((r) => r.status === "partially_received").map((r) => r.id!),
   );
+  await addPaid(container, orders);
   const over = await overReturns(container, partly);
   const withoutStock = await linesWithoutStock(container);
   const rows = orders.map((o) =>
@@ -443,7 +451,7 @@ export function queueCsv(rows: QueueRow[]): string {
       r.items.map((i) => `${i.quantity} x ${i.title}`).join("; "),
       r.total,
       r.payment,
-      r.paid ? "yes" : "no",
+      r.paid_too_much ? "too much" : r.paid ? "yes" : "no",
       r.cod_call,
       r.delivery,
       r.courier,

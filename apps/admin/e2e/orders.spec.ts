@@ -92,6 +92,10 @@ test("1440: stages with counts, rows, filters and the order drawer", async ({ pa
   await expect(first).toContainText("No courier yet");
   await expect(first).toContainText(/1\dm/);
   await expect(table.locator("tbody tr").filter({ hasText: "Stock short" }).first()).toBeVisible();
+  // Nobody reads "Paid" where too much came in (issue 2522).
+  const over = table.locator("tbody tr").filter({ hasText: no(1094) });
+  await expect(over).toContainText("Paid ৳500 too much");
+  await expect(over.getByText("Paid", { exact: true })).toHaveCount(0);
   await expect(page.getByText("1–50 of 65")).toBeVisible();
   await shot(page, "orders-1440");
 

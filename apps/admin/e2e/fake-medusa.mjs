@@ -2421,6 +2421,8 @@ function freshOrders() {
       total,
       payment,
       paid: payment !== "cod" ? status !== "new" && status !== "cancelled" : status === "delivered",
+      // #1094 went down in price after it was paid (issue 2522).
+      paid_too_much: i === 6 ? 500 : 0,
       cod_call:
         payment === "cod" && status === "new" ? [null, "confirmed", "no_answer"][i % 3] : null,
       delivery,
@@ -2450,6 +2452,7 @@ const RAHIM_ORDER = {
   total: 68500,
   payment: "cod",
   paid: false,
+  paid_too_much: 0,
   cod_call: null,
   delivery: "inside_dhaka",
   courier: null,
@@ -2851,6 +2854,7 @@ const RAHIM_ORDERS = Array.from({ length: 23 }, (_, i) => ({
   display_id: 20140 + i,
   status: i === 1 || i === 5 ? "canceled" : i === 0 ? "pending" : "completed",
   payment_status: i === 0 ? "authorized" : i === 1 || i === 5 ? "canceled" : "captured",
+  paid_too_much: i === 2 ? 920 : 0,
   fulfillment_status: i === 0 ? "not_fulfilled" : i === 1 || i === 5 ? "canceled" : "delivered",
   total: 68500 - i * 1000,
   currency_code: "bdt",

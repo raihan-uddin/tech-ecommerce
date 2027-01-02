@@ -51,6 +51,8 @@ export type QueueRow = {
   total: number;
   payment: Payment;
   paid: boolean;
+  /** What came in beyond the total, in taka: the Owner decides what happens with it. */
+  paid_too_much: number;
   cod_call: CodCall | null;
   delivery: Delivery;
   courier: string | null;

@@ -1886,6 +1886,8 @@ export const ORDERS = {
   payment: { cod: "Cash on delivery", showroom: "Pay at showroom", other: "Another way of paying" },
   paymentShort: { cod: "COD", showroom: "Showroom", other: "Other" },
   paid: "Paid",
+  paidTooMuch: (amount: string) => `Paid ${amount} too much`,
+  paidTooMuchHelp: "More came in than the order costs. The Owner decides what to do with it.",
   unpaid: "Not paid",
   delivery: {
     inside_dhaka: "Inside Dhaka",

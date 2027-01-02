@@ -25,7 +25,7 @@ import {
   type Quotation,
   type Summary,
 } from "../../lib/customers.ts";
-import { CUSTOMER, CUSTOMERS } from "../../lib/messages.ts";
+import { CUSTOMER, CUSTOMERS, ORDERS } from "../../lib/messages.ts";
 import { EmptyState, ErrorState, LoadingState } from "../screen-state.tsx";
 import { EmailRecoveryCard } from "./email-recovery-card.tsx";
 import { Card, PageHeader, ResponsiveTable, pillClass, type Column } from "../ui/index.ts";
@@ -321,7 +321,10 @@ const ORDER_COLUMNS: readonly Column<OrderRow>[] = [
   {
     key: "payment",
     header: CUSTOMER.orders.payment,
-    cell: (o) => word(CUSTOMER.payment, o.payment_status),
+    cell: (o) =>
+      o.paid_too_much
+        ? ORDERS.paidTooMuch(formatPrice(o.paid_too_much))
+        : word(CUSTOMER.payment, o.payment_status),
   },
   {
     key: "delivery",

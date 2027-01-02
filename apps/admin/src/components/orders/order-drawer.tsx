@@ -28,6 +28,7 @@ import { oldAdminHref } from "../../lib/product.ts";
 import { ErrorState, LoadingState } from "../screen-state.tsx";
 import { pillClass } from "../ui/index.ts";
 import { CodCallForm, StaffNoteForm } from "./note-forms.tsx";
+import { PaidPill } from "./paid-pill.tsx";
 import { Pill, STATUS_TONE } from "./pill.tsx";
 
 const D = ORDERS.drawer;
@@ -188,7 +189,7 @@ function Head({
       {row ? (
         <Pill title={ORDERS.payment[row.payment]}>{ORDERS.paymentShort[row.payment]}</Pill>
       ) : null}
-      {row?.paid ? <Pill tone="success">{ORDERS.paid}</Pill> : null}
+      {row ? <PaidPill row={row} /> : null}
       {row?.stock_short ? (
         <Pill tone="danger" title={ORDERS.stockShortHelp}>
           {ORDERS.stockShort}

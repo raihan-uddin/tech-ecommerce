@@ -54,6 +54,7 @@ import {
   type Column,
 } from "../ui/index.ts";
 import { OrderDrawer } from "./order-drawer.tsx";
+import { PaidPill } from "./paid-pill.tsx";
 import { Pill, STATUS_TONE } from "./pill.tsx";
 
 const BASE = "/orders";
@@ -331,7 +332,7 @@ function columns(showStage: boolean, hrefFor: (id: string) => string): Column<Qu
       cell: (r) => (
         <span className="flex flex-wrap gap-1.5">
           <Pill title={ORDERS.payment[r.payment]}>{ORDERS.paymentShort[r.payment]}</Pill>
-          {r.paid ? <Pill tone="success">{ORDERS.paid}</Pill> : null}
+          <PaidPill row={r} />
           {r.payment === "cod" && r.status === "new" ? (
             <Pill
               tone={
