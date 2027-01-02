@@ -166,9 +166,9 @@ describe("fallback links to the old admin (issue 384)", () => {
       seo: "https://admin.shop.example/app/seo",
       customers: null,
       insights: null,
-      // Its own screen now (issue 576).
+      // Their own screens now (issues 576, 469); Settings links the sections not built yet.
       apps: null,
-      settings: "https://admin.shop.example/app/settings",
+      settings: null,
     });
     expect(items.filter((i) => i.oldAdmin).every((i) => i.external)).toBe(true);
   });
@@ -181,8 +181,8 @@ describe("fallback links to the old admin (issue 384)", () => {
 
   it("marks them in ⌘K as the old admin", () => {
     const entries = paletteEntries(withFallbacks(visibleRail([]), "shop.example"), []);
-    expect(entries.find((e) => e.id === "settings")).toMatchObject({
-      href: "https://admin.shop.example/app/settings",
+    expect(entries.find((e) => e.id === "seo")).toMatchObject({
+      href: "https://admin.shop.example/app/seo",
       external: true,
       section: "Old admin",
     });
