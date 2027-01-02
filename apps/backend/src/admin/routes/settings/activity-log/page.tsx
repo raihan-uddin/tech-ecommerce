@@ -188,8 +188,8 @@ function ErasedCustomerLink({ id }: { id: string }) {
 }
 
 function Detail({ entry }: { entry: Entry }) {
-  const { t } = useLang();
-  const rows = diffRows(entry.before, entry.after);
+  const { lang, t } = useLang();
+  const rows = diffRows(entry.before, entry.after, lang);
   return (
     <div className="bg-ui-bg-subtle px-6 py-3">
       {rows.length === 0 ? (

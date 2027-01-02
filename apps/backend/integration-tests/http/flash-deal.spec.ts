@@ -471,6 +471,30 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it("puts the kept prices back, without the rows that are not a price", async () => {
+          const id = await createList();
+          await order(2);
+          await mark(id, { flash_deal: true, quantities: { [camera.id]: 2 } });
+          const [kept] = (await savedCopy(id))[camera.id]! as object[];
+          expect(kept).toBeDefined();
+          // Written by hand: each of these made the check fail every time.
+          const noCurrency = { ...kept, currency_code: undefined };
+          const rows = [
+            noCurrency,
+            { ...kept, min_quantity: "two" },
+            { ...kept, amount: -5 },
+            kept,
+          ];
+          await getContainer()
+            .resolve(Modules.PRICING)
+            .updatePriceLists([{ id, metadata: { flash_sold_out: { [camera.id]: rows } } }]);
+
+          const res = await mark(id, { quantities: { [camera.id]: 5 } });
+          expect(res.data.warning).toBeUndefined();
+          expect(await cameraPrice()).toEqual({ amount: 4000, list: id });
+          expect(await savedCopy(id)).toEqual({});
+        });
+
         it("repairs a copy that sits beside prices in the list, with the list as the truth", async () => {
           const id = await createList();
           await mark(id, { flash_deal: true, quantities: { [camera.id]: 2 } });

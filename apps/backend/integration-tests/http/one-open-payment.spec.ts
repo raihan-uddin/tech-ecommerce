@@ -10,6 +10,7 @@ import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { BKASH_KEYS, mockBkash } from "../helpers/bkash-mock";
 import { loadAllClients } from "../helpers/clients";
 import { gatewayCart } from "../helpers/gateway-cart";
+import { whileAuditRefused } from "../helpers/refused-audit";
 import { mockSslcommerz, SSL_KEYS } from "../helpers/sslcommerz-mock";
 import { staffUser } from "../helpers/staff";
 
@@ -67,14 +68,7 @@ medusaIntegrationTestRunner({
         jest
           .spyOn(container.resolve(Modules.ORDER), "addOrderTransactions")
           .mockRejectedValueOnce(new Error("order could not be saved"));
-        const audit = container.resolve(AUDIT_LOG_MODULE) as unknown as {
-          createAuditEntries: (...args: unknown[]) => Promise<unknown>;
-        };
-        const failing = jest
-          .spyOn(audit, "createAuditEntries")
-          .mockRejectedValue(new Error("the log could not be written"));
-        expect((await cart.complete()).type).toBe("refused");
-        failing.mockRestore();
+        expect((await whileAuditRefused(container, () => cart.complete())).type).toBe("refused");
         expect(
           await container
             .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)

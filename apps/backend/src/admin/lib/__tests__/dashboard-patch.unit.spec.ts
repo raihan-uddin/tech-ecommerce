@@ -195,3 +195,71 @@ describe("a .before widget stays at the top of its section (issue 2331)", () => 
     }
   });
 });
+
+describe("a save of a product's photos says which ones the person saw (issue 2482)", () => {
+  const code = files.filter((f) => f.endsWith(".mjs")).map((f) => ({ f, code: read(f) }));
+
+  it("the save sends the version, and only with photos", () => {
+    const hooks = code.filter((c) => c.code.includes("var useUpdateProduct = "));
+    expect(hooks).toHaveLength(1);
+    expect(hooks[0]!.code).toMatch(
+      /var useUpdateProduct = [\s\S]{0,300}sdk\.admin\.product\.update\(id, await withPhotoVersion\(payload\), \{/,
+    );
+    expect(hooks[0]!.code).toContain("if (!photosSeen) return payload;");
+  });
+
+  it("every save of a whole photo list does, also one that a new Medusa version adds", () => {
+    const sends =
+      /await mutateAsync\d*\(\s*\{\s*images: (?:(?!await )[\s\S]){0,300}?\}(?:,\s|\);)/g;
+    const found = code.flatMap(({ f, code: c }) =>
+      // The product pages only: a category or a variant sends what it adds and removes.
+      (c.includes("useUpdateProduct(") ? [...c.matchAll(sends)] : []).map((m) => ({
+        page: f.replace(/-[A-Z0-9]+\.mjs$/, ""),
+        says: m[0].includes("photosSeen"),
+      })),
+    );
+    expect(found).toEqual([
+      { page: "product-detail", says: true },
+      { page: "product-media", says: true },
+      { page: "product-media", says: true },
+    ]);
+  });
+
+  it("one save at a time: the next one needs the photos as read after the one before", () => {
+    const of = (page: string) => code.find((c) => c.f.startsWith(`${page}-`))!.code;
+    const hook = code.find((c) => c.code.includes("var useUpdateProduct = "))!.code;
+    expect(hook).toMatch(
+      /var useUpdateProduct = [^\n]+\n[^\n]+\n\s*mutationKey: \["save-product", id\],/,
+    );
+    expect(hook).toContain('useIsMutating({ mutationKey: ["save-product", id] }) > 0;');
+    const media = of("product-media");
+    expect(media).toContain("disabled: noMedia || isPending,");
+    expect(media).toMatch(/if \(saving\.current\) return;\n\s*saving\.current = true;/);
+    expect(media.match(/saving\.current = false;/g)).toHaveLength(2); // the upload and the save failed
+    const detail = of("product-detail");
+    expect(detail).toContain(
+      "if (isPending || deleting.current || !Object.keys(selection).length) return;",
+    );
+    // Each product its own section; a photo ticked while a save runs stays ticked.
+    expect(detail).toMatch(/jsx\d*\(ProductMediaSection, \{ product \}, product\.id\)/);
+    expect(detail).toContain("filter(([id]) => !ids.includes(id))");
+    expect(detail).toMatch(
+      /useUpdateProduct\(product\.id, \{[^}]*onError: [^}]*id: "photos-refusal"/,
+    );
+    expect(detail).toContain('"aria-disabled": isPending || void 0,');
+    for (const [page, toasts] of [
+      ["product-media", 2],
+      ["product-detail", 1],
+    ] as const) {
+      expect(of(page).match(/\{ id: "photos-refusal" \}/g)).toHaveLength(toasts);
+    }
+  });
+
+  it("the form keeps the product it was opened with, and is opened with one just read", () => {
+    const media = code.find((c) => c.f.startsWith("product-media-"))!.code;
+    expect(media).toContain("const [photosSeen] = useState(product);");
+    expect(media.match(/jsx\d*\(EditProductMediaForm,/g)).toHaveLength(1);
+    expect(media).toMatch(/if \(started\) return [^\n]*jsx\d*\(EditProductMediaForm,/);
+    expect(media).toMatch(/useProduct\(id, \{[\s\S]{0,300}?\}, \{\s*gcTime: 0 /);
+  });
+});

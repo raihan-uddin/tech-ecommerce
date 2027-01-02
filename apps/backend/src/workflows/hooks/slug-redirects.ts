@@ -14,6 +14,7 @@ import { StepResponse } from "@medusajs/framework/workflows-sdk";
 import { currentAuditActor } from "../../lib/audit/actor";
 import type { AuditInput } from "../../lib/audit/record";
 import { listFilterPageViews } from "../../lib/filter-pages";
+import { photosChange } from "../../lib/product-photo-lock";
 import { descriptionOutdatesStatus } from "../../lib/product-text-guard";
 import {
   categoryIsPublic,
@@ -78,6 +79,7 @@ const WRAPPED = Symbol.for("technova.slugRedirects.wrapped");
 const pendingProductDiffs = new Map<string, PendingProductDiff>();
 const pendingContentMarks = new Map<string, ContentMark[]>();
 const pendingProfileChanges = new Map<string, string[]>();
+const pendingPhotoChanges = new Map<string, string[]>();
 const pendingCategoryTrees = new Map<string, CategoryHandleRow[]>();
 
 function runKey(args: {
@@ -180,9 +182,9 @@ export function outdatedContentMarks(
   });
 }
 
-/** The products whose shipping profile this update set or took away (issue 1876). */
-function changedProfiles(payload: unknown, next: ProductSnap[]): string[] {
-  const writes = productWrites(payload).filter((w) => w?.shipping_profile_id !== undefined);
+/** The products of which this update sets `field`, also to null. */
+function productsSetting(field: string, payload: unknown, next: ProductSnap[]): string[] {
+  const writes = productWrites(payload).filter((w) => w?.[field] !== undefined);
   const ids = new Set(writes.map((w) => w.id));
   // A selector update is one write without an id, for every product it matched.
   return next.flatMap(({ id }) => (id && (ids.has(id) || ids.has(undefined)) ? [id] : []));
@@ -240,8 +242,11 @@ if (!(updateProductsHandler as Record<symbol, boolean>)[WRAPPED]) {
       pendingProductDiffs.set(key, { moves, livePaths });
     const marks = outdatedContentMarks(args.payload, prev, next);
     if (key && marks.length) pendingContentMarks.set(key, marks);
-    const profiles = changedProfiles(args.payload, next);
+    // Set or taken away (issue 1876).
+    const profiles = productsSetting("shipping_profile_id", args.payload, next);
     if (key && profiles.length) pendingProfileChanges.set(key, profiles);
+    const photos = productsSetting("images", args.payload, next);
+    if (key && photos.length) pendingPhotoChanges.set(key, photos);
     return res;
   };
   if (updateProductsHandler.compensate) {
@@ -250,6 +255,7 @@ if (!(updateProductsHandler as Record<symbol, boolean>)[WRAPPED]) {
       pendingProductDiffs.delete(runKey(args));
       pendingContentMarks.delete(runKey(args));
       pendingProfileChanges.delete(runKey(args));
+      pendingPhotoChanges.delete(runKey(args));
       return origCompensate(args);
     };
   }
@@ -288,6 +294,20 @@ export async function pendingShippingProfiles(
     products.filter((p) => ids.includes(p.id)),
     !!ctx.parentStepIdempotencyKey,
   );
+}
+
+/**
+ * Called first from the same hook: moves `updated_at` of the products whose photos this update
+ * wrote on once more (`photosChange`, issue 2480).
+ */
+export async function photosWritten(
+  container: MedusaContainer,
+  ctx: { runId?: string; transactionId?: string },
+): Promise<void> {
+  const key = runKey(ctx);
+  const ids = pendingPhotoChanges.get(key);
+  pendingPhotoChanges.delete(key);
+  if (ids) await photosChange(container, ids);
 }
 
 /** Sent with the activity log entry as its data; `subscribers/content-marks-cleared.ts` writes it. */

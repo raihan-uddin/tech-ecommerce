@@ -101,6 +101,13 @@ test("⌘K finds a product by name or SKU and an action", async ({ page }) => {
     .getByRole("option", { name: /Find products with no price/ })
     .click();
   await expect(page).toHaveURL(/\/catalogue\?noprice=1$/);
+  // The list is there: its request must not come in during the next test.
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("link", { name: /Acme|Zenit/ })
+      .first(),
+  ).toBeVisible();
 });
 
 test("⌘K offers only what the role may use", async ({ page }) => {

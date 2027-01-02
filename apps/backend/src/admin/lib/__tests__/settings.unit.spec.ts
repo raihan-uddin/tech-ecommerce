@@ -290,7 +290,7 @@ describe("form helpers", () => {
 });
 
 describe("settingsAccess", () => {
-  it("tax is Owner only; a Developer given settings and keys for a support access still cannot edit tax", () => {
+  it("tax and the minimum margin are Owner only; a Developer given settings and keys for a support access still cannot edit tax", () => {
     const dev = {
       role: "developer",
       permissions: [
@@ -300,8 +300,18 @@ describe("settingsAccess", () => {
         "integrations.keys.view_status",
       ],
     };
-    expect(settingsAccess(dev)).toMatchObject({ edit: true, tax: false, integrationsEdit: true });
-    expect(settingsAccess({ role: "owner", permissions: [] }).tax).toBe(true);
+    expect(settingsAccess(dev)).toMatchObject({
+      edit: true,
+      tax: false,
+      pricing: false,
+      orderAlerts: false,
+      integrationsEdit: true,
+    });
+    expect(settingsAccess({ role: "owner", permissions: [] })).toMatchObject({
+      tax: true,
+      pricing: true,
+      orderAlerts: true,
+    });
   });
   it("Accounts can view settings and key status only", () => {
     const acc = {
@@ -313,6 +323,8 @@ describe("settingsAccess", () => {
       edit: false,
       highlightsOnly: false,
       tax: false,
+      pricing: false,
+      orderAlerts: false,
       integrations: true,
       integrationsEdit: false,
     });
@@ -502,6 +514,8 @@ describe("optionName", () => {
     expect(optionName("payments", "mode", "sandbox")!.en).toBe(
       "Sandbox (test payments, no real money)",
     );
+    expect(optionName("payments", "refund_api", "off")!.en).toBe("Off (staff send it)");
+    expect(optionName("payments", "refund_api", "on")!.en).toBe("On (the shop sends it)");
     expect(optionName("couriers", "mode", "sandbox")!.en).toBe(
       "Sandbox (test bookings, no real parcels)",
     );

@@ -119,6 +119,18 @@ export const editPricesRedirect = (pathname: string): string | null =>
   EDIT_PRICES.exec(pathname)?.[1] ?? null;
 
 /**
+ * "Customer groups" on a customer's page (Medusa's own): only the Owner changes them, so everyone
+ * else gets the list without Add, the tick boxes and the row menu (Edit, Remove). A direct load of
+ * the Add page goes to the customer instead.
+ */
+const ADD_GROUPS_LINK = 'a[href^="/app/customers/"][href$="/add-customer-groups"]';
+const GROUPS_CARD = `div:has(> div > ${ADD_GROUPS_LINK})`;
+export const CUSTOMER_GROUPS_CSS = `:is(${ADD_GROUPS_LINK},${GROUPS_CARD} [role="checkbox"],${GROUPS_CARD} tbody td:last-child button){display:none!important}`;
+const ADD_GROUPS = /^(\/customers\/[^/]+)\/add-customer-groups\/*$/;
+export const addGroupsRedirect = (pathname: string): string | null =>
+  ADD_GROUPS.exec(pathname)?.[1] ?? null;
+
+/**
  * Menu links nobody on a self-hosted installation can use: "Announcements" belongs to Medusa
  * Cloud (#854). Hidden for every role, on top of the role's own `hidden_menu`.
  */

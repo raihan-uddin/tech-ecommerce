@@ -1,5 +1,6 @@
 import { ApiError } from "./api-state.ts";
 import { sessionEndedPath } from "./admin-fetch.ts";
+import { maxBytesOf } from "./photos.ts";
 
 /**
  * One photo to `POST /admin/uploads`, through the pass-through, as multipart (the only route it
@@ -20,6 +21,9 @@ export function uploadPhoto(file: File, onProgress: (fraction: number) => void):
       if (xhr.status === 401) {
         window.location.assign(sessionEndedPath(window.location.pathname + window.location.search));
         return reject(new ApiError(401));
+      }
+      if (xhr.status === 413) {
+        return reject(new ApiError(413, null, null, maxBytesOf(xhr.responseText)));
       }
       if (xhr.status < 200 || xhr.status >= 300) return reject(new ApiError(xhr.status));
       try {
