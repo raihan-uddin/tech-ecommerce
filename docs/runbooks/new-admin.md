@@ -15,6 +15,7 @@ Source: issue 2308, epic 374 (Admin R1), `infra/compose.prod.yaml` (service `adm
   - nothing is cached: Caddy sends `Cache-Control: no-store` on every answer of `panel.` except `/_next/static/*` (build files named by their content, which keep Next's immutable caching), over the app's own value (issue 2466). Every page carries its own script nonce, so a kept copy must never be handed out again; `deploy.sh` checks the header on `/login`;
   - port 3100 is never published: the tunnel is the only way in.
 - The browser never calls the API: the app asks `medusa-server:9000` from its server with the staff member's token. `ADMIN_CORS` and `AUTH_CORS` do not list `panel.<domain>`, and a request from `panel.<domain>` straight to the API is refused (`apps/backend/integration-tests/http/admin-write-guard.spec.ts`).
+- The container gets the env file's `COMPOSE_PROFILES`, **read only** (issue 590): while it names `cms`, the rail shows **Content (CMS)**, a link to Payload at `admin.<domain>/cms` in a new tab, to roles that may see content (`content.view`). Missing or empty means no link. The app reads it on each request, so after the owner changes the profiles a restart of `admin` (or the next deploy) is enough, no new image. Payload asks for its own sign-in.
 - It is **off by default**: the service is in the Compose profile `admin`, which only runs when `COMPOSE_PROFILES` in the env file names it. With it off, a deploy changes nothing for the shop.
 
 ## Before the first switch-on (owner, Cloudflare dashboard, per client)

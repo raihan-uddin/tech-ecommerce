@@ -371,6 +371,8 @@ describe("allowedRoute", () => {
             "campaign",
             "brand",
             "media",
+            "user",
+            "invite",
           ],
           route.path,
         ).toContain(seg.slice(1));

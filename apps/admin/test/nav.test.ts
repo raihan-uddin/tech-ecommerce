@@ -4,6 +4,8 @@ import {
   oldAdminPage,
   paletteEntries,
   siteEditorHref,
+  cmsOn,
+  withContent,
   visibleRail,
   withFallbacks,
 } from "../src/lib/nav.ts";
@@ -87,6 +89,34 @@ describe("siteEditorHref", () => {
     expect(siteEditorHref("shop.example")).toBe("https://admin.shop.example/cms");
     expect(siteEditorHref("shop.example/cms")).toBeNull();
     expect(siteEditorHref("")).toBeNull();
+  });
+});
+
+describe("Content (CMS) in the rail (issue 590)", () => {
+  it("reads the CMS as on only when COMPOSE_PROFILES names cms", () => {
+    expect(cmsOn("storefront,cms,admin")).toBe(true);
+    expect(cmsOn(" cms ")).toBe(true);
+    for (const off of [undefined, "", "storefront,admin", "cmsx", "storefront,xcms", "cms-old"]) {
+      expect(cmsOn(off), String(off)).toBe(false);
+    }
+  });
+
+  it("adds the link after Site editor, only with the CMS on, a valid host and content.view", () => {
+    const rail = visibleRail([], ["content.view"]);
+    const ids = (items: { id: string }[]) => items.map((i) => i.id);
+    const on = withContent(rail, "shop.example", true, ["content.view"]);
+    const at = ids(on).indexOf("site-editor");
+    expect(on[at + 1]).toEqual({
+      id: "content",
+      label: "Content (CMS)",
+      href: "https://admin.shop.example/cms",
+      external: true,
+    });
+    // Site editor keeps its own page.
+    expect(on[at]!.href).toBe("/site-editor");
+    expect(ids(withContent(rail, "shop.example", false, ["content.view"]))).toEqual(ids(rail));
+    expect(ids(withContent(rail, "shop.example", true, ["orders.view"]))).toEqual(ids(rail));
+    expect(ids(withContent(rail, "shop.example/x", true, ["content.view"]))).toEqual(ids(rail));
   });
 });
 

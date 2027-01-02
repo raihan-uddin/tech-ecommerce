@@ -4,6 +4,7 @@ import { Drawer, cx } from "@technova/ui";
 import {
   IconBolt,
   IconEdit,
+  IconFileText,
   IconGift,
   IconGrid,
   IconHome,
@@ -30,6 +31,7 @@ export const ICONS: Record<string, ComponentType<IconProps>> = {
   promotions: IconGift,
   automations: IconBolt,
   "site-editor": IconEdit,
+  content: IconFileText,
   seo: IconSearch,
   customers: IconUsers,
   insights: IconMonitor,

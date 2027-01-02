@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { SHELL } from "../lib/messages.ts";
 import {
   paletteEntries,
-  siteEditorHref,
   visibleRail,
+  withContent,
   withFallbacks,
   type RailItem,
 } from "../lib/nav.ts";
@@ -15,6 +15,7 @@ export function Shell({
   permissions,
   role,
   storeHost,
+  cms,
   mark,
   children,
 }: {
@@ -22,15 +23,16 @@ export function Shell({
   permissions: readonly string[];
   role: string;
   storeHost: string;
+  /** The CMS runs on this install (COMPOSE_PROFILES names `cms`). */
+  cms: boolean;
   mark: string;
   children: ReactNode;
 }) {
-  const editor = siteEditorHref(storeHost);
-  const items: RailItem[] = withFallbacks(
-    visibleRail(hidden, permissions).map((item) =>
-      item.id === "site-editor" && editor ? { ...item, href: editor, external: true } : item,
-    ),
+  const items: RailItem[] = withContent(
+    withFallbacks(visibleRail(hidden, permissions), storeHost),
     storeHost,
+    cms,
+    permissions,
   );
   // Products are searched only where they can be opened: the role may view the catalogue and
   // the shop has not hidden its menu item (hidden_menu).
