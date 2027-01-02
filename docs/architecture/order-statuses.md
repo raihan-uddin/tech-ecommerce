@@ -31,8 +31,9 @@ Notes:
   `apps/backend/src/lib/order-paid.ts` compares the recorded money with the total instead (the
   order's stored balance) whenever an order is read: in the order queue and its CSV, and in
   `GET /admin/orders` and `/admin/orders/:id`. Nothing is stored and no payment is touched, so
-  older orders are right too. `paid_too_much` is what came in beyond the total, in taka; screens
-  show it in place of "paid". Medusa's own export (`POST /admin/orders/export`) still has Medusa's
+  older orders are right too. `paid_too_much` is what the shop holds beyond what the order costs, in taka, without what
+  was refunded already; screens show it in place of "paid". An order whose money was all refunded is
+  never paid. Medusa's own export (`POST /admin/orders/export`) still has Medusa's
   status: use the queue's CSV.
 - **Partial states** (partly fulfilled, shipped, delivered, captured) count as their step.
 - **A cancelled parcel is not a cancelled order** (issue 2086). Staff cancel a parcel to pack it
