@@ -1249,6 +1249,7 @@ const server = createServer(async (req, res) => {
     resetBrands(); // Brands (issue 394)
     fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
+    resetReturns(); // Returns board (issues 437, 440)
     staffState = freshStaff(); // Settings → Staff
     staffWrites.length = 0;
     return send(res, 204);
@@ -1518,6 +1519,8 @@ const server = createServer(async (req, res) => {
     });
     return res.end(`%PDF-1.4\n% ${url.searchParams.get("locale")} ${order.display_id}\n%%EOF\n`);
   }
+  const returned = returnsRoute(req, url, body); // Returns board (issues 437, 440)
+  if (returned) return send(res, ...returned);
   const orderAnswer = orderWriteRoute(req, url, body) ?? ordersRoute(req, url); // Orders (2360, 2405)
   if (orderAnswer) return send(res, ...orderAnswer);
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)
@@ -3088,6 +3091,290 @@ function customersRoute(req, url, res) {
     return true;
   }
   return false;
+}
+
+// --- Returns board (issues 437, 440): Medusa's GET /admin/returns, our GET
+// /admin/orders/:id/return-notices (lib/order-return.ts returnState, lib/replacement-return.ts),
+// GET /admin/orders by id, and the steps: decline, accept, cancel, receive (begin, good and
+// damaged pieces, confirm, drop), notice, not-coming and not-charged, as the server refuses them.
+// Reading: orders.view; writing: refunds.create.
+const returnId = (n) => `return_01JG3Z8Q4W5E6R7T8Y9W0VR${String(n).padStart(3, "0")}`;
+// Medusa's line ids are `ordli_` and a ULID: the board's pass-through checks that (issue 437).
+const lineId = (i, k) =>
+  `ordli_01JG3Z8Q4W5E6R7T8Y9W0V${String(i).padStart(2, "0")}${String(k).padStart(2, "0")}`;
+const RETURN_REASONS = { faulty: "Faulty on arrival", wrong: "Wrong item sent" };
+function freshReturns() {
+  const ago = (hours) => new Date(QUEUE_NOW - hours * 3_600_000).toISOString();
+  const row = (n, i, extra) => ({
+    id: returnId(n),
+    display_id: 400 + n,
+    order_id: orderId(i),
+    index: i,
+    created_at: ago(extra.hours),
+    received_at: null,
+    exchange_id: null,
+    claim_id: null,
+    by_customer: true,
+    deleted: false,
+    canceled: false,
+    message: null,
+    finished: false,
+    reason: "faulty",
+    note: null,
+    quantity: 1,
+    got: 0,
+    damaged: 0,
+    receiving: null,
+    owed: 0,
+    not_coming: null,
+    not_charged: 0,
+    ...extra,
+  });
+  return [
+    // Order 1095 (index 5): the customer asked 2 hours ago.
+    row(12, 5, { status: "open", hours: 2, note: "It does not power on." }),
+    // Order 1094: accepted, the 2 products are on their way back.
+    row(11, 6, { status: "requested", hours: 26, reason: "wrong", quantity: 2 }),
+    // Order 1086: received, not finished.
+    row(9, 14, { status: "received", hours: 30, received_at: ago(5), got: 1 }),
+    // Order 1085: received and finished.
+    row(8, 15, { status: "received", hours: 80, received_at: ago(50), got: 1, finished: true }),
+    // Order 1077: an exchange; the 2 old products have not arrived, ৳1,200 owed if they never do.
+    row(7, 23, {
+      quantity: 2,
+      status: "requested",
+      hours: 96,
+      exchange_id: "exchange_1",
+      by_customer: false,
+      owed: 1200,
+    }),
+    // Order 1076: staff are still putting a return together: not on the board.
+    row(6, 24, { status: "open", hours: 3, by_customer: false }),
+  ];
+}
+let returnsFake = freshReturns();
+const resetReturns = () => (returnsFake = freshReturns());
+
+function returnStateOf(r) {
+  if (r.exchange_id || r.claim_id) return null;
+  if (r.deleted) return r.by_customer ? "declined" : null;
+  if (r.canceled) return r.by_customer ? "closed" : null;
+  if (r.status === "requested") return "accepted";
+  if (r.status === "received" || r.status === "partially_received") {
+    return r.finished ? "finished" : "received";
+  }
+  return r.status === "open" && r.by_customer ? "asked" : null;
+}
+
+/** A replacement's state (lib/replacement-return.ts), or null when it has none to show. */
+function replacementStateOf(r) {
+  if (!(r.exchange_id || r.claim_id)) return null;
+  if (r.canceled) return r.not_coming && r.not_charged > 0 ? "closed" : null;
+  if (r.status === "requested") return "waiting";
+  if (r.status === "partially_received") return r.finished ? "part_finished" : "part";
+  return null;
+}
+
+function returnsRoute(req, url, body) {
+  const q = url.searchParams;
+  const notAllowed = [403, { type: "not_allowed", message: "Not allowed" }];
+  if (req.method === "GET" && url.pathname === "/admin/returns") {
+    if (!can("orders.view")) return notAllowed;
+    const statuses = q.getAll("status");
+    const statusOf = (r) => (r.canceled ? "canceled" : r.status);
+    const rows = returnsFake.filter(
+      (r) => !r.deleted && (!statuses.length || statuses.includes(statusOf(r))),
+    );
+    const limit = Number(q.get("limit") ?? 20);
+    return [
+      200,
+      {
+        returns: rows
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .slice(0, limit)
+          .map((r) => ({
+            id: r.id,
+            display_id: r.display_id,
+            order_id: r.order_id,
+            status: statusOf(r),
+            created_at: r.created_at,
+            received_at: r.received_at,
+            exchange_id: r.exchange_id,
+            claim_id: r.claim_id,
+            items: [
+              {
+                item_id: lineId(r.index, 0),
+                quantity: r.quantity,
+                received_quantity: r.got,
+                damaged_quantity: r.damaged,
+                note: r.note,
+                reason: { label: RETURN_REASONS[r.reason] },
+              },
+            ],
+          })),
+        count: rows.length,
+        offset: 0,
+        limit,
+      },
+    ];
+  }
+  const notices = url.pathname.match(/^\/admin\/orders\/(order_\w+)\/return-notices$/);
+  if (req.method === "GET" && notices) {
+    if (!can("orders.view")) return notAllowed;
+    const mine = returnsFake.filter((r) => r.order_id === notices[1]);
+    return [
+      200,
+      {
+        returns: mine.flatMap((r) => {
+          const state = returnStateOf(r);
+          return state
+            ? [
+                {
+                  id: r.id,
+                  state,
+                  begun_at: r.created_at,
+                  message: r.message,
+                  by_customer: r.by_customer,
+                  partly_received: r.status === "partially_received",
+                  shown: true,
+                },
+              ]
+            : [];
+        }),
+        replacements: mine.flatMap((r) => {
+          const state = replacementStateOf(r);
+          return state
+            ? [
+                {
+                  id: r.id,
+                  kind: r.exchange_id ? "exchange" : "claim",
+                  state,
+                  owed: state === "waiting" ? r.owed : 0,
+                  sent_back: false,
+                  reason: r.not_coming,
+                  not_charged: state === "closed" ? r.not_charged : 0,
+                },
+              ]
+            : [];
+        }),
+      },
+    ];
+  }
+  if (req.method === "GET" && url.pathname === "/admin/orders" && q.has("id")) {
+    if (!can("orders.view")) return notAllowed;
+    const ids = q.getAll("id");
+    return [
+      200,
+      {
+        orders: ORDERS_LIST.filter((o) => ids.includes(o.id)).map((o) => {
+          const d = detailOf(o);
+          const i = ORDERS_LIST.indexOf(o);
+          return {
+            id: d.id,
+            display_id: d.display_id,
+            shipping_address: {
+              first_name: d.shipping_address.first_name,
+              last_name: d.shipping_address.last_name,
+              phone: d.shipping_address.phone,
+            },
+            items: d.items.map((it, k) => ({
+              id: lineId(i, k),
+              title: it.title,
+              product_title: it.title,
+            })),
+          };
+        }),
+        count: ids.length,
+        offset: 0,
+        limit: ids.length,
+      },
+    ];
+  }
+  const write = url.pathname.match(
+    /^\/admin\/returns\/(return_\w+)\/(request|cancel|notice|receive|receive-items|dismiss-items|receive\/confirm|not-coming|not-charged)$/,
+  );
+  if (!write || (req.method !== "POST" && req.method !== "DELETE")) return null;
+  if (!can("refunds.create")) return notAllowed;
+  const r = returnsFake.find((x) => x.id === write[1]);
+  if (!r) return [404, { type: "not_found", message: "Return not found" }];
+  const state = returnStateOf(r);
+  const repl = replacementStateOf(r);
+  const refusedStep = [400, { type: "not_allowed", message: "Not allowed" }];
+  const changed = [409, { type: "not_allowed", code: "changed", message: "Changed" }];
+  const step = `${req.method} ${write[2]}`;
+  const left = r.quantity - r.got - r.damaged - (r.receiving?.good ?? 0) - (r.receiving?.bad ?? 0);
+  const counted = (list) =>
+    Array.isArray(list?.items) &&
+    list.items.every((it) => it.id === lineId(r.index, 0) && it.quantity >= 1) &&
+    list.items.reduce((t, it) => t + it.quantity, 0);
+  switch (step) {
+    case "DELETE request":
+      if (state !== "asked") return refusedStep;
+      r.deleted = true;
+      return [200, { id: r.id, object: "return", deleted: true }];
+    case "POST request":
+      if (state !== "asked") return refusedStep;
+      r.status = "requested";
+      return [200, { return: { id: r.id } }];
+    case "POST cancel":
+      if (state !== "accepted") return refusedStep;
+      r.canceled = true;
+      return [200, { return: { id: r.id } }];
+    case "POST receive": {
+      const open = ["accepted", "received"].includes(state) || ["waiting", "part"].includes(repl);
+      if (!open || r.receiving || left <= 0) return refusedStep;
+      r.receiving = { good: 0, bad: 0 };
+      return [200, { return: { id: r.id } }];
+    }
+    case "DELETE receive":
+      if (!r.receiving) return refusedStep;
+      r.receiving = null;
+      return [200, { id: r.id, deleted: true }];
+    case "POST receive-items":
+    case "POST dismiss-items": {
+      const n = counted(body);
+      if (!r.receiving || !n || n > left) return refusedStep;
+      r.receiving[write[2] === "receive-items" ? "good" : "bad"] += n;
+      return [200, { return: { id: r.id } }];
+    }
+    case "POST receive/confirm": {
+      if (!r.receiving) return refusedStep;
+      r.got += r.receiving.good;
+      r.damaged += r.receiving.bad;
+      r.receiving = null;
+      const all = r.got + r.damaged >= r.quantity;
+      r.status = all ? "received" : "partially_received";
+      if (all) r.received_at = new Date().toISOString();
+      return [200, { return: { id: r.id } }];
+    }
+    case "POST notice":
+      if ("message" in body) {
+        if (state !== "declined" && state !== "closed") return refusedStep;
+        r.message = body.message;
+      }
+      if ("finished" in body) {
+        const own = state === "received" || state === "finished";
+        const part = repl === "part" || repl === "part_finished";
+        if (!own && !part) return refusedStep;
+        if (part && body.finished && !body.reason) return refusedStep;
+        r.finished = body.finished;
+      }
+      return [
+        200,
+        { return_notice: { return_id: r.id, message: r.message, finished: r.finished } },
+      ];
+    case "POST not-coming":
+      if (repl !== "waiting" || body.owed !== r.owed) return changed;
+      r.canceled = true;
+      r.not_coming = body.reason;
+      r.not_charged = body.reason === "customer_keeps" ? r.owed : 0;
+      return [200, { closed: true }];
+    case "POST not-charged":
+      if (repl !== "closed" || body.amount !== r.not_charged) return changed;
+      r.not_charged = 0;
+      return [200, { taken_off: body.amount }];
+  }
+  return null;
 }
 
 // --- Settings → Staff (issue 286 moved): the old admin's staff routes, with their rights and

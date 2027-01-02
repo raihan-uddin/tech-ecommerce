@@ -17,7 +17,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { isOrderId } from "../../lib/admin-api.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
-import { ORDERS, SCREEN_STATES } from "../../lib/messages.ts";
+import { ORDERS, RETURNS, SCREEN_STATES } from "../../lib/messages.ts";
 import {
   COD_CALLS,
   DEFAULTS,
@@ -207,6 +207,11 @@ export function OrdersScreen({
     <Main>
       <PageHeader
         title={ORDERS.title}
+        actions={
+          <Link href="/orders/returns" className={pillClass("secondary")}>
+            {RETURNS.title}
+          </Link>
+        }
         meta={
           data?.from && data.to ? (
             <>

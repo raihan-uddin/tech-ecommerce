@@ -131,6 +131,166 @@ describe("allowedRoute", () => {
     ]);
   });
 
+  it("lets the returns board read the open returns and write only what the old card writes (issue 440)", () => {
+    const ret = "return_01JG3Z8Q4W5E6R7T8Y9W0VR012";
+    const order = "order_01JG3Z8Q4W5E6R7T8Y9W0V1005";
+    expect(allowedRoute("GET", "/admin/returns")).not.toBeNull();
+    expect(allowedRoute("GET", `/admin/orders/${order}/return-notices`)).not.toBeNull();
+    expect(allowedRoute("DELETE", `/admin/returns/${ret}/request`)).not.toBeNull();
+    expect(allowedRoute("POST", `/admin/returns/${ret}/cancel`)).not.toBeNull();
+    expect(allowedRoute("POST", `/admin/returns/${ret}/notice`)).not.toBeNull();
+    // The rest of the flow (issue 437): accept, receive, a replacement's steps.
+    for (const [method, path] of [
+      ["POST", `/admin/returns/${ret}/request`],
+      ["POST", `/admin/returns/${ret}/receive`],
+      ["DELETE", `/admin/returns/${ret}/receive`],
+      ["POST", `/admin/returns/${ret}/receive-items`],
+      ["POST", `/admin/returns/${ret}/dismiss-items`],
+      ["POST", `/admin/returns/${ret}/receive/confirm`],
+      ["POST", `/admin/returns/${ret}/not-coming`],
+      ["POST", `/admin/returns/${ret}/not-charged`],
+    ] as const) {
+      expect(allowedRoute(method, path), `${method} ${path}`).not.toBeNull();
+    }
+    const payment = "pay_01JG3Z8Q4W5E6R7T8Y9W0VP001";
+    for (const [method, path] of [
+      ["POST", "/admin/returns"],
+      ["GET", `/admin/returns/${ret}`],
+      ["POST", `/admin/returns/${ret}`],
+      ["DELETE", `/admin/returns/${ret}`],
+      // Refunds stay in the old admin: the route takes an amount staff type.
+      ["POST", `/admin/payments/${payment}/refund`],
+      ["POST", `/admin/orders/${order}/refunds`],
+      // Changing what a return asks for, its delivery, or a single receive line.
+      ["POST", `/admin/returns/${ret}/request-items`],
+      ["POST", `/admin/returns/${ret}/shipping-method`],
+      ["POST", `/admin/returns/${ret}/receive-items/act_01`],
+      ["DELETE", `/admin/returns/${ret}/receive-items/act_01`],
+      ["POST", `/admin/returns/${ret}/dismiss-items/act_01`],
+      ["DELETE", `/admin/returns/${ret}/request-items/act_01`],
+      ["DELETE", `/admin/returns/${ret}/receive/confirm`],
+      ["GET", `/admin/returns/${ret}/receive`],
+      ["POST", "/admin/returns/return_1/cancel"],
+      ["POST", `/admin/returns/${order}/cancel`],
+      ["GET", "/admin/claims"],
+      ["GET", "/admin/exchanges"],
+    ] as const) {
+      expect(allowedRoute(method, path), `${method} ${path}`).toBeNull();
+    }
+  });
+
+  it("the returns board's bodies: cancel sends nothing, a notice a message or finished only", () => {
+    const ret = "return_01JG3Z8Q4W5E6R7T8Y9W0VR012";
+    const post = (path: string) => ({
+      method: "POST",
+      path,
+      search: "",
+      site: "same-origin",
+      contentType: "application/json",
+      contentLength: 10,
+    });
+    const sent = (path: string, json: unknown) =>
+      "body" in
+      checkBody(post(path), new TextEncoder().encode(JSON.stringify(json)).buffer as ArrayBuffer);
+    const cancel = `/admin/returns/${ret}/cancel`;
+    const notice = `/admin/returns/${ret}/notice`;
+    expect(sent(cancel, {})).toBe(true);
+    expect(sent(cancel, { no_notification: true })).toBe(false);
+    expect(sent(notice, { message: "Sorry, it was used." })).toBe(true);
+    expect(sent(notice, { message: null })).toBe(true);
+    expect(sent(notice, { message: "ব".repeat(500) })).toBe(true);
+    expect(sent(notice, { finished: true })).toBe(true);
+    expect(sent(notice, { finished: false })).toBe(true);
+    for (const bad of [
+      {},
+      { message: "x".repeat(501) },
+      { message: 1 },
+      { finished: "yes" },
+      { message: "x", finished: true },
+      { finished: false, reason: "lost" },
+      { finished: true, reason: "stolen" },
+      { finished: true, reason: "lost", message: "x" },
+      [],
+    ]) {
+      expect(sent(notice, bad), JSON.stringify(bad)).toBe(false);
+    }
+    // A replacement of which only part came back (issue 437).
+    expect(sent(notice, { finished: true, reason: "lost" })).toBe(true);
+    expect(sent(notice, { reason: "customer_keeps", finished: true })).toBe(true);
+  });
+
+  it("the rest of the flow's bodies (issue 437): strict shapes, server figures only", () => {
+    const ret = "return_01JG3Z8Q4W5E6R7T8Y9W0VR012";
+    const line = "ordli_01JG3Z8Q4W5E6R7T8Y9W0VK001";
+    const post = (path: string) => ({
+      method: "POST",
+      path,
+      search: "",
+      site: "same-origin",
+      contentType: "application/json",
+      contentLength: 10,
+    });
+    const sent = (step: string, json: unknown) =>
+      "body" in
+      checkBody(
+        post(`/admin/returns/${ret}/${step}`),
+        new TextEncoder().encode(JSON.stringify(json)).buffer as ArrayBuffer,
+      );
+    for (const step of ["request", "receive", "receive/confirm"]) {
+      expect(sent(step, {}), step).toBe(true);
+      expect(sent(step, { no_notification: true }), step).toBe(false);
+      expect(sent(step, { internal_note: "x" }), step).toBe(false);
+    }
+    for (const step of ["receive-items", "dismiss-items"]) {
+      expect(sent(step, { items: [{ id: line, quantity: 2 }] }), step).toBe(true);
+      for (const bad of [
+        {},
+        { items: [] },
+        { items: [{ id: line, quantity: 0 }] },
+        { items: [{ id: line, quantity: 1.5 }] },
+        { items: [{ id: line, quantity: 1000 }] },
+        { items: [{ id: line, quantity: "1" }] },
+        { items: [{ id: "ordli_1", quantity: 1 }] },
+        { items: [{ id: "iitem_01JG3Z8Q4W5E6R7T8Y9W0VK001", quantity: 1 }] },
+        { items: [{ id: line, quantity: 1, internal_note: "x" }] },
+        {
+          items: [
+            { id: line, quantity: 1 },
+            { id: line, quantity: 1 },
+          ],
+        },
+        { items: [{ id: line, quantity: 1 }], location_id: "sloc_1" },
+        { items: Array.from({ length: 51 }, () => ({ id: line, quantity: 1 })) },
+      ]) {
+        expect(sent(step, bad), `${step} ${JSON.stringify(bad).slice(0, 80)}`).toBe(false);
+      }
+    }
+    expect(sent("not-coming", { reason: "customer_keeps", owed: 3690 })).toBe(true);
+    expect(sent("not-coming", { reason: "lost", owed: 0, note: "Courier lost it." })).toBe(true);
+    for (const bad of [
+      { reason: "customer_keeps" },
+      { reason: "stolen", owed: 1 },
+      { reason: "lost", owed: -1 },
+      { reason: "lost", owed: 1.5 },
+      { reason: "lost", owed: "10" },
+      { reason: "lost", owed: 1, note: "   " },
+      { reason: "lost", owed: 1, note: "x".repeat(1001) },
+      { reason: "lost", owed: 1, amount: 1 },
+    ]) {
+      expect(sent("not-coming", bad), JSON.stringify(bad).slice(0, 80)).toBe(false);
+    }
+    expect(sent("not-charged", { reason: "faulty", amount: 3690 })).toBe(true);
+    for (const bad of [
+      { reason: "faulty" },
+      { reason: "faulty", amount: 0 },
+      { reason: "faulty", amount: 10.5 },
+      { reason: "customer_keeps", amount: 10 },
+      { reason: "faulty", amount: 10, owed: 10 },
+    ]) {
+      expect(sent("not-charged", bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
   it("matches a path only in its plain spelling", () => {
     for (const path of [
       "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/",
@@ -380,6 +540,7 @@ describe("allowedRoute", () => {
             "promotion",
             "campaign",
             "brand",
+            "return",
             "user",
             "invite",
           ],
