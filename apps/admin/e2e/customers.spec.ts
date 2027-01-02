@@ -167,6 +167,7 @@ test("one customer: at a glance, contact, addresses, orders, quotations and acti
   await expect(orders.getByText("Latest 20 of 23 orders.")).toBeVisible();
   // Unpaid cash on delivery is "authorized" in Medusa: it reads as not paid.
   await expect(orders.locator("tbody tr").first()).toContainText("Not paid yet");
+  await expect(orders.locator("tbody tr").nth(2)).toContainText("Paid ৳920 too much");
   await expect(orders.locator("tbody").getByText("Cancelled").first()).toBeVisible();
 
   await expect(card(page, "Quotations").locator("tbody").getByText("Q-2027-0012")).toBeVisible();

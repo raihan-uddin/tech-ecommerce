@@ -190,13 +190,21 @@ function PaymentCell({ row }: { row: QueueRow }) {
     <div className="flex flex-col items-start gap-y-1">
       <Text size="small">
         {t(PAYMENT[row.payment])}
-        {row.paid && (
+        {row.paid && !row.paid_too_much && (
           <span className="text-ui-tag-green-text">
             {" ✓ "}
             {t({ en: "paid", bn: "পেইড" })}
           </span>
         )}
       </Text>
+      {row.paid_too_much > 0 && (
+        <Badge size="2xsmall" color="orange">
+          {t({
+            en: `Paid ${formatTaka(row.paid_too_much)} too much`,
+            bn: `গ্রাহক ${formatTaka(row.paid_too_much)} বেশি দিয়েছেন`,
+          })}
+        </Badge>
+      )}
       {row.payment === "cod" && (row.status === "new" || row.status === "paid") && (
         <Badge size="2xsmall" color={row.cod_call ? COD_OUTCOMES[row.cod_call].color : "orange"}>
           {t(

@@ -216,6 +216,8 @@ export type OrderRow = {
   display_id: number | null;
   status: string;
   payment_status?: string;
+  /** What came in beyond the total, in taka. */
+  paid_too_much?: number;
   fulfillment_status?: string;
   total: number | null;
   created_at: string;

@@ -24,6 +24,7 @@ const row = (id: string, toPack: number): QueueRow => ({
   total: 0,
   payment: "cod",
   paid: false,
+  paid_too_much: 0,
   cod_call: null,
   delivery: "inside_dhaka",
   courier: null,

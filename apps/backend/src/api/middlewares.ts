@@ -202,6 +202,7 @@ import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
 import { COUPON_USES } from "../lib/draft-coupon-uses";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
+import { showPaid } from "../lib/order-paid";
 import {
   assertDraftOrderStock,
   assertStockBeforePayment,
@@ -3204,6 +3205,12 @@ export default defineMiddlewares({
     },
     // Order list: guests without a customer record show their name and phone (#801).
     { matcher: "/admin/orders", methods: ["GET"], middlewares: [addGuestCustomer] },
+    // Paid or not by the order's balance, also after an advance and an edit (issue 2522).
+    ...["/admin/orders", "/admin/orders/:id"].map((matcher) => ({
+      matcher,
+      methods: ["GET" as const],
+      middlewares: [showPaid],
+    })),
     // Manual courier name for the shipment hook (workflows/hooks/shipment-courier.ts, #624).
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",

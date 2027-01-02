@@ -11,7 +11,7 @@ import { CREDIT_REFERENCE, graph, returnsOf } from "./replacement-return";
 // its return and took its price off (issue 2003). The order would then count its price twice and say
 // that the shop owes it to the customer. The price that was taken off is added again. Never a refund.
 
-const ARRIVED_REFERENCE = "return_arrived";
+export const ARRIVED_REFERENCE = "return_arrived";
 
 const TRIES = 3;
 

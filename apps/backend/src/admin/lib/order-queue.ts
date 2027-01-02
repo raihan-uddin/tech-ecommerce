@@ -21,6 +21,8 @@ export type QueueRow = {
   total: number;
   payment: QueuePayment;
   paid: boolean;
+  /** What came in beyond the total, in taka. */
+  paid_too_much: number;
   cod_call: CodOutcome | null;
   delivery: QueueDelivery;
   courier: string | null;

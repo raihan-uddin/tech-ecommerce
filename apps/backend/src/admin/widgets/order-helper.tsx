@@ -92,6 +92,8 @@ import { apiGet, apiPost, errorText, isRefusal } from "../lib/sdk";
 type OrderView = {
   id: string;
   metadata: Metadata;
+  /** What came in beyond the total, in taka (server: lib/order-paid.ts). */
+  paid_too_much?: number;
   fulfillments?: Fulfillment[];
   shipping_methods?: { shipping_option_id?: string | null }[];
   payment_collections?: {
@@ -1844,6 +1846,22 @@ function UnsettledSection({ amount }: { amount: number }) {
   );
 }
 
+/** More came in than the order costs (issue 2522). Medusa's own badge can say "Captured" then. */
+function PaidTooMuchSection({ amount }: { amount: number }) {
+  const { lang, t } = useLang();
+  const taka = formatTakaExact(amount);
+  return (
+    <div lang={lang} className="px-6 py-4" data-testid="paid-too-much">
+      <Text weight="plus">
+        {t({
+          en: `The customer has paid ${taka} more than the order's total. Nothing is refunded by itself. Tell the Owner, who decides what to do with the extra money.`,
+          bn: `গ্রাহক অর্ডারের মোট টাকার চেয়ে ${taka} বেশি দিয়েছেন। কোনো টাকা নিজে থেকে রিফান্ড হয় না। মালিককে জানান: বাড়তি টাকার কী হবে, তা তিনি ঠিক করবেন।`,
+        })}
+      </Text>
+    </div>
+  );
+}
+
 /**
  * Hides Medusa's own buttons with these labels while the order page is open (hiddenCoreLabels):
  * "Mark as shipped", so the only way to ship is the courier form below, and "Capture payment" for
@@ -1931,6 +1949,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
       {d?.packing.takes_reserved && can("orders.edit") && <UseReservedSection orderId={order.id} />}
       {cancelled && <CustomerCancelSection data={cancelled} />}
       {!!d?.unsettled && <UnsettledSection amount={d.unsettled} />}
+      {!!d?.order.paid_too_much && <PaidTooMuchSection amount={d.order.paid_too_much} />}
       {d?.refundsByHand.map((p) => (
         <RefundByHandSection key={p.reference} payment={p} />
       ))}

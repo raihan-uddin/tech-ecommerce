@@ -342,6 +342,10 @@ describe("order queue rows (#342)", () => {
     expect(toRow(refunded, codes)).toMatchObject({ status: "paid", to_pack: [] });
     // Refunded and never packed at all.
     expect(toRow(order({ payment_status: "refunded" }), codes).to_pack).toEqual([]);
+    // Medusa says the same when only a part of an advance went back.
+    const part = order({ payment_status: "refunded", all_refunded: false });
+    expect(refundedBeforeSending(part)).toBe(false);
+    expect(toRow(part, codes).to_pack).toHaveLength(2);
     // A part refund: the rest of the order still goes out.
     const partly = order({ payment_status: "partially_refunded", fulfillment_status: "canceled" });
     expect(refundedBeforeSending(partly)).toBe(false);
@@ -424,6 +428,24 @@ describe("order queue filters and counts (#342)", () => {
     expect(of("redx")).toEqual([]);
     // The pickup order (o4) has no courier and never gets one.
     expect(of("none")).toEqual(["order_1", "o2", "o3"]);
+  });
+
+  it("paid and paid too much come from the balance when it was read (issue 2522)", () => {
+    const money = (over: Partial<QueueOrder>) => {
+      const row = toRow(order(over), codes);
+      const cells = queueCsv([row]).split("\r\n")[1]!.split(",");
+      return [
+        row.paid,
+        row.paid_too_much,
+        cells.at(CSV_HEADER.indexOf("Paid") - CSV_HEADER.length),
+      ];
+    };
+    expect(money({})).toEqual([false, 0, "no"]);
+    expect(money({ payment_status: "captured" })).toEqual([true, 0, "yes"]);
+    const refunded = { payment_status: "partially_refunded", paid: false, paid_too_much: 0 };
+    expect(money(refunded)).toEqual([false, 0, "no"]);
+    const over = { payment_status: "captured", paid: true, paid_too_much: 920 };
+    expect(money(over)).toEqual([true, 920, "too much: 920"]);
   });
 
   it("counts one status per order", () => {
