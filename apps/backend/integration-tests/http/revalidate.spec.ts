@@ -130,6 +130,33 @@ medusaIntegrationTestRunner({
       const post = (path: string, body: object) =>
         api.post(path, body, { headers, validateStatus: () => true });
 
+      it("theme: only a publish that opens or closes pages expires them at once (issue 2529)", async () => {
+        const { defaults } = (await api.get("/admin/theme/options", { headers })).data;
+        const theme = (flags: object, more = {}) => ({
+          ...defaults,
+          ...more,
+          flags: { ...defaults.flags, package_builder: false, ...flags },
+        });
+        const sent = async (path: string, body: object) => {
+          const res = await post(path, body);
+          expect(res.status).toBe(200);
+          await revalidations.settle();
+          return { tags: received.splice(0), version: res.data.version as number };
+        };
+        const publish = (value: object) => sent("/admin/theme/publish", { value, note: "test" });
+        const atOnce = [["theme", "theme-switches"]];
+
+        const { version } = await publish(theme({}));
+        expect((await publish(theme({ package_builder: true }))).tags).toEqual(atOnce);
+        // The look, and a switch that closes no page: served from the old copy while it refreshes.
+        const look = theme({ package_builder: true, shopper_dark_mode: true }, { hero: "b" });
+        expect((await publish(look)).tags).toEqual([["theme"]]);
+        expect((await sent(`/admin/theme/rollback/${version}`, {})).tags).toEqual(atOnce);
+        expect(
+          (await sent("/admin/settings/theme", { value: theme({ package_builder: true }) })).tags,
+        ).toEqual(atOnce);
+      });
+
       it("stock: a batch stock change (the go-live count) revalidates the product page and listings", async () => {
         const res = await post("/admin/inventory-items/location-levels/batch", {
           create: [
