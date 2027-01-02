@@ -59,6 +59,13 @@ export const RAIL: readonly RailItem[] = [
     href: "/customers",
     menu: "/customers",
   },
+  {
+    id: "reviews",
+    label: "Reviews & Q&A",
+    href: "/reviews",
+    menu: "/reviews",
+    permissions: ["reviews.moderate"],
+  },
   // The sales report (issue 452): Owner, Manager and Accounts, as on the API.
   { id: "insights", label: "Insights", href: "/insights", permissions: ["reports.view"] },
   {
@@ -175,6 +182,26 @@ type Extra = Omit<PaletteEntry, "kind"> & {
 const A = SHELL.palette.actions;
 
 const EXTRAS: readonly Extra[] = [
+  {
+    id: "shipments",
+    label: A.shipments,
+    href: "/orders/shipments",
+    section: A.orders,
+    kind: "page",
+    icon: "orders",
+    parent: "orders",
+    requires: ["orders.view"],
+  },
+  {
+    id: "courier-performance",
+    label: A.courierPerformance,
+    href: "/orders/shipments/performance",
+    section: A.orders,
+    kind: "page",
+    icon: "orders",
+    parent: "orders",
+    requires: ["orders.view"],
+  },
   {
     id: "products",
     label: A.products,

@@ -8,6 +8,9 @@ import {
   deleteQuestionWorkflow,
 } from "../../../../workflows/reviews/moderate";
 import {
+  answerChanged,
+  expectedVersion,
+  expectedVersionOf,
   ownAnswerName,
   publicAnswerer,
   requireAnswerName,
@@ -23,9 +26,10 @@ export const AnswerQuestionBody = z
     // and whether the question is in the product FAQ.
     answer_as: z.enum(["shop", "staff"]).optional(),
     show_in_faq: z.boolean().optional(),
+    expected_version: expectedVersion,
   })
   .strict()
-  .refine((b) => Object.values(b).some((v) => v !== undefined), {
+  .refine((b) => Object.entries(b).some(([k, v]) => k !== "expected_version" && v !== undefined), {
     message: "Send status, answer, answer_as and/or show_in_faq",
   })
   // A name goes on an answer only with the text its owner sends: nobody signs a colleague's answer.
@@ -44,24 +48,31 @@ export const AnswerQuestionBody = z
  * `show_in_faq` puts a published question in the product FAQ block and its FAQ schema (400 for any
  * other status; a question that leaves the page leaves the FAQ). The customer's text
  * is never changed. Audited (`question.answer`); the product page is refreshed.
+ * With `expected_version` (the `updated_at` the caller read) and a question changed since: 409
+ * `review_changed`, nothing written (issue 427).
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof AnswerQuestionBody>>,
   res: MedusaResponse,
 ) {
   const { answer_as, ...change } = req.validatedBody;
-  const { result } = await answerQuestionWorkflow(req.scope).run({
-    input: {
-      id: req.params.id!,
-      ...change,
-      ...(answer_as
-        ? {
-            answered_by: answer_as === "staff" ? requireAnswerName(await ownAnswerName(req)) : null,
-          }
-        : {}),
-      actor: auditActor(req),
-    },
-  });
+  const done = await answerQuestionWorkflow(req.scope)
+    .run({
+      input: {
+        id: req.params.id!,
+        ...change,
+        ...(answer_as
+          ? {
+              answered_by:
+                answer_as === "staff" ? requireAnswerName(await ownAnswerName(req)) : null,
+            }
+          : {}),
+        actor: auditActor(req),
+      },
+    })
+    .catch((err: unknown) => answerChanged(res, err));
+  if (!done) return;
+  const { result } = done;
   const q = result as unknown as Record<string, unknown>;
   await revalidateProducts(req.scope, [q.product_id as string]);
   res.json({
@@ -74,13 +85,19 @@ export async function POST(
 
 /**
  * DELETE /admin/questions/:id (`reviews.moderate` + `content.publish`, issue 326): removes the
- * question for good. No screen brings it back. Audited (`question.delete`).
+ * question for good. No screen brings it back. Audited (`question.delete`). `?expected_version=`
+ * as the POST's (issue 427).
  */
 export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
   const id = req.params.id!;
-  const { result } = await deleteQuestionWorkflow(req.scope).run({
-    input: { id, actor: auditActor(req) },
-  });
+  const expected_version = expectedVersionOf(req);
+  const done = await deleteQuestionWorkflow(req.scope)
+    .run({
+      input: { id, actor: auditActor(req), ...(expected_version ? { expected_version } : {}) },
+    })
+    .catch((err: unknown) => answerChanged(res, err));
+  if (!done) return;
+  const { result } = done;
   await revalidateProducts(req.scope, [result.product_id]);
   res.json({ id, deleted: true });
 }

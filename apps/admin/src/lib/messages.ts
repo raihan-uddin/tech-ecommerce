@@ -1233,6 +1233,9 @@ export const SHELL = {
       promotions: "Promotions",
       newCampaign: "New sale campaign",
       flashDeals: "Flash deals",
+      orders: "Orders",
+      shipments: "Shipments",
+      courierPerformance: "Courier performance",
     },
     sku: (sku: string) => `SKU ${sku}`,
     tooShort: "Type 2 letters or more to search products.",
@@ -2478,6 +2481,346 @@ export const APPS = {
     description: "Your role cannot see the shop's integrations. Ask the Owner if you need them.",
   },
   noneHere: "No apps in this group.",
+} as const;
+
+/** Orders → Shipments and Courier performance (issue 581, B14 176:2543). */
+export const SHIPMENTS = {
+  title: "Shipments",
+  meta: "Every packed parcel and where it is now, last packed first. Store pickups are not here.",
+  range: (from: string, to: string) =>
+    from === to ? `Parcels packed on ${from}.` : `Parcels packed ${from} – ${to}.`,
+  rangeFrom: (from: string) => `Parcels packed since ${from}.`,
+  rangeTo: (to: string) => `Parcels packed until ${to}.`,
+  rangeHelp: "Your role sees up to 31 days at a time and the first 200 parcels of a list.",
+  ownLocation: "Your role sees the parcels packed at your own location.",
+  capped:
+    "Only the newest 1,000 parcels of these days are counted and listed. Choose a shorter range of dates.",
+  tabsLabel: "Where the parcels are",
+  tabs: {
+    all: "All",
+    waiting: "Waiting for a courier",
+    booked: "Booked",
+    on_the_way: "On the way",
+    on_hold: "On hold",
+    failed: "Failed attempt",
+    returning: "Returned or cancelled",
+    delivered: "Delivered",
+  },
+  /** The exact step, where the courier or our staff said it. */
+  status: {
+    packed: "Booked, waiting for pickup",
+    handed_to_courier: "Handed to courier",
+    in_transit: "In transit",
+    at_hub: "At the courier hub",
+    out_for_delivery: "Out for delivery",
+    delivered: "Delivered",
+    failed_attempt: "Delivery attempt failed",
+    returning: "Coming back to the shop",
+    returned: "Returned to the shop",
+    cancelled: "Cancelled at the courier",
+  },
+  notArrived: { came_back: "Came back to the shop", lost: "Lost" },
+  courierSays: (words: string) => `Courier says: ${words}`,
+  test: "Test booking",
+  testHelp: "Booked on the courier's test server: no real parcel.",
+  unclear: "Booking not certain",
+  unclearHelp: "The courier may have this parcel already. Check its website before booking again.",
+  byHand: "Sent by hand",
+  carriedBy: (who: string) => `Carried by ${who}`,
+  parcelOf: (n: string, count: string) => `Parcel ${n} of ${count}`,
+  filters: {
+    label: "Filter parcels",
+    courier: "Courier",
+    courierAll: "Any courier",
+    courierNone: "No courier yet",
+    from: "Packed from",
+    to: "Packed until",
+    counted: "Only parcels counted in Courier performance",
+    clear: "Clear filters",
+  },
+  countedHelp:
+    "Not shown now: parcels that still wait for a courier, test bookings, and bookings cancelled before the courier picked the parcel up.",
+  cash: {
+    title: "Cash on its way",
+    couriers: "Couriers still have to collect",
+    own: "Our own team still has to collect",
+    help: "From customers, for the parcels that are booked, on the way, on hold or had a failed attempt. It follows the courier and the dates above, not the tab.",
+    unsure: (n: number, text: string) =>
+      n === 1
+        ? "1 parcel is not in it: amount not certain"
+        : `${text} parcels are not in it: amount not certain`,
+    tests: (n: number, text: string) =>
+      n === 1 ? "1 test booking is not in it" : `${text} test bookings are not in it`,
+  },
+  columns: {
+    parcel: "Order",
+    courier: "Courier or tracking",
+    customer: "Customer",
+    cash: "Cash to collect",
+    status: "Status",
+    updated: "Last change",
+  },
+  cod: { test: "Test, no cash", unsure: "Check the order", none: "No cash" },
+  track: (number: string) => `Track ${number}`,
+  select: {
+    page: "Select all parcels on this page that can have a label",
+    row: (parcel: string) => `Select parcel ${parcel}`,
+  },
+  labels: {
+    region: "Print labels",
+    selected: (n: number, text: string) =>
+      n === 1 ? "1 parcel selected" : `${text} parcels selected`,
+    small: "Labels 100 × 150 mm",
+    a4: "Labels on A4",
+    bangla: "in বাংলা",
+    help: "Prints every packed parcel of these orders that is not delivered yet.",
+    clear: "Clear the selection",
+  },
+  /** The tab that did not get the labels' PDF. */
+  labelsFailed: {
+    forbidden: "Your role does not print labels for one of these parcels. Close this tab.",
+    notFound: "These orders were not found, so there are no labels. Close this tab.",
+    other: "The labels could not be made just now. Close this tab and try again.",
+    refused: "Open the labels again from Shipments.",
+  },
+  more: {
+    title: "Work on parcels",
+    help: "Booking a courier, tracking numbers and what happened to a parcel are still entered in the old admin.",
+    book: "Book and update parcels",
+    cash: "Record courier cash",
+    returns: "Orders with a return",
+  },
+  empty: {
+    title: "No parcels here yet",
+    description: "A parcel appears here as soon as an order is marked as packed.",
+  },
+  emptyTab: "No parcels here.",
+  noMatch: {
+    title: "No parcels match these filters",
+    description: "Change the courier or the dates, or clear them.",
+  },
+  beyondCap: {
+    title: "Your role sees the first 200 parcels of a list",
+    description: "Choose a courier or a shorter range of dates to reach older ones.",
+    action: "Back to the first page",
+  },
+  performance: {
+    title: "Courier performance",
+    back: "Shipments",
+    range: (from: string, to: string) => `Parcels packed in the last 30 days, ${from} – ${to}.`,
+    capped:
+      "There were more than 1,000 parcels in these days. Only the newest 1,000 are counted here.",
+    columns: {
+      courier: "Courier",
+      parcels: "Parcels",
+      delivered: "Delivered",
+      days: "Time to deliver",
+      failed: "Failed attempt",
+      returned: "Returned or lost",
+    },
+    noCourier: "No courier written down",
+    outOf: (n: string, of: string) => `${n} of ${of}`,
+    percent: (p: string) => `${p}%`,
+    underOnePercent: "under 1%",
+    overNinetyNine: "over 99%",
+    open: (n: string) => `${n} not finished`,
+    allFinished: "All finished",
+    noneFinished: "None finished yet",
+    noneSent: "None sent yet",
+    lost: (n: string) => `${n} lost`,
+    days: (d: string) => (d === "1" ? "1 day" : `${d} days`),
+    underOneDay: "Under 1 day",
+    fromParcels: (n: number, text: string) => (n === 1 ? "1 parcel" : `average of ${text} parcels`),
+    notKnown: "Not known",
+    partly: "Newest status only",
+    show: (what: string, courier: string) => `${what}, ${courier}: show these parcels`,
+    meaning: {
+      title: "What is counted",
+      lines: [
+        "Parcels: packed in these 30 days and given to a courier or to our own team, or booked. Not counted: parcels that still wait for a courier, store pickups, test bookings and cancelled bookings.",
+        "Cancelled booking: cancelled before the courier picked the parcel up. Where the shop does not know if it was picked up, it is a cancelled booking too. It counts for no courier.",
+        "Finished: delivered, or returned or lost. The rest is still booked, on the way, on hold or waits for another attempt.",
+        "Delivered: our staff marked the parcel as delivered, or the courier's system said so. Shown out of the finished parcels.",
+        "Returned or lost: it is coming back, came back, was lost, or was cancelled after the courier picked it up. Products that a customer sends back after the delivery are not here.",
+        "Time to deliver: from the moment the parcel was marked as sent, or was booked through the courier's system, to delivered. A parcel marked late makes the time longer than it was.",
+        "Failed attempt: parcels with at least one failed attempt on record, out of those that left the shop. A later delivery does not remove it.",
+        "Not shown yet: how many parcels came on time, and how long a courier takes to pay out the cash on delivery.",
+      ],
+      partly:
+        "Where it says “Newest status only”, parcels were booked through the courier's system. The shop keeps only the newest status of those, so a failed attempt before it is missing from the figure.",
+      percent:
+        "A percentage is shown from 10 parcels on: below that, one parcel changes it too much.",
+    },
+    tests: (n: number, text: string) =>
+      n === 1 ? "1 test booking is not counted." : `${text} test bookings are not counted.`,
+    cancelled: (n: number, text: string) =>
+      n === 1
+        ? "1 booking cancelled before pickup. It is not counted."
+        : `${text} bookings cancelled before pickup. They are not counted.`,
+    empty: {
+      title: "No parcels sent in the last 30 days",
+      description: "The figures appear when parcels are given to a courier.",
+    },
+  },
+} as const;
+
+/** Reviews & Q&A (issue 427, A11 145:1163). */
+export const REVIEWS = {
+  title: "Reviews & Q&A",
+  meta: "An approved review and an answered question show on the product page. Answers can also go in the product FAQ.",
+  settings: "Settings",
+  settingsNote: " for reviews and questions on the shop (opens the old admin in a new tab)",
+  tabsLabel: "Reviews and questions",
+  tabs: {
+    pending: "Pending reviews",
+    unanswered: "Unanswered questions",
+    published: "Published",
+    hidden: "Hidden",
+    blocked: "Blocked customers",
+  },
+  kind: { label: "Show", reviews: "Reviews", questions: "Questions" },
+  search: "Search",
+  searchHelp: "Words in the text, or a product",
+  list: { reviews: "Reviews", questions: "Questions", blocks: "Blocked customers" },
+  empty: {
+    pending: {
+      title: "No reviews are waiting",
+      description: "New reviews come here to be approved.",
+    },
+    unanswered: {
+      title: "No questions are waiting",
+      description: "New questions from product pages come here to be answered.",
+    },
+    published: {
+      title: "Nothing published yet",
+      description: "Approved reviews and answered questions are listed here.",
+    },
+    hidden: {
+      title: "Nothing is hidden",
+      description: "What you take off the product page is kept here, so you can show it again.",
+    },
+    blocked: {
+      title: "No one is blocked",
+      description: "Customers you stop from writing reviews and questions are listed here.",
+    },
+  },
+  noMatch: { title: "Nothing matches", description: "Try other words, or clear the search." },
+  clear: "Clear search",
+  bulk: {
+    selectAll: (n: number) => `Select the reviews on this page (up to ${n} at a time)`,
+    select: (who: string) => `Select the review by ${who}`,
+    approve: "Bulk approve",
+    approveN: (n: number) => `Bulk approve (${n})`,
+    hint: "Tick the reviews to approve first",
+    done: (n: number) => (n === 1 ? "1 review approved." : `${n} reviews approved.`),
+    // Toasts are one line: short enough to be read whole.
+    changed: (n: number) => `${n} not approved: changed meanwhile.`,
+    failed: (n: number) => `${n} not approved. Try again.`,
+  },
+  customer: "Customer",
+  on: "on",
+  noProduct: "a product that is no longer in the shop",
+  rated: (n: number) => `Rated ${n} out of 5`,
+  verified: "Verified buyer",
+  blocked: "Blocked",
+  nameHidden: "Customers see “Customer”, not this name",
+  status: { rejected: "Rejected", hidden: "Hidden" } as Record<string, string>,
+  question: "Question",
+  askedBy: "asked by",
+  shopReply: "Reply from the shop",
+  answerBy: (who: string) => `Answer from ${who}`,
+  theShop: "the shop",
+  inFaq: "In the product FAQ",
+  actions: {
+    approve: "Approve",
+    reply: "Reply publicly",
+    editReply: "Edit reply",
+    removeReply: "Remove reply",
+    hide: "Hide",
+    publish: "Publish answer",
+    editAnswer: "Edit answer",
+    remove: "Delete",
+    block: "Block customer",
+    unblock: "Unblock",
+    /** For screen readers: which review or question the button is for. */
+    of: (action: string, what: string) => `${action}: ${what}`,
+  },
+  form: {
+    reply: "Public reply",
+    replyHelp: "Everyone can read it under the review.",
+    approveReply: "Approve with this reply",
+    saveReply: "Save reply",
+    answer: "Answer",
+    answerHelp: "Everyone can read it on the product page.",
+    as: "Answer as",
+    shop: (name: string) => `The shop (${name})`,
+    staff: (name: string) => `My name (${name})`,
+    staffNone: "My name (not in your profile)",
+    staffHelp: "To answer under your own name, add it to your profile in the old admin.",
+    shownAs: (name: string) => `Customers will see: ${name}`,
+    faq: "Show in the product FAQ",
+    saveAnswer: "Save answer",
+    cancel: "Cancel",
+  },
+  stale: {
+    changed:
+      "This changed while you were writing. The card shows how it is now. Your text is still in the box, but it is not saved.",
+    gone: "This left the list while you were writing, so your text is not saved. Copy it if you still need it.",
+    keep: "Go on with my text",
+    drop: "Drop my text",
+  },
+  dropAsk: {
+    title: "Drop what you typed?",
+    body: "Your text is not saved and will be lost.",
+    confirm: "Drop it",
+    /** Under the question before Delete. */
+    also: "What you typed here is lost as well.",
+  },
+  removeAsk: {
+    title: "Delete this for good?",
+    body: "It leaves the shop and this list and cannot be brought back. To take it off the page and keep it, use Hide.",
+    /** For a role that can block: once everything they sent is deleted, there is no way to. */
+    blockFirst: "To block this customer as well, do that first.",
+    confirm: "Delete",
+  },
+  blockAsk: {
+    title: (who: string) => `Block ${who}?`,
+    body: "They can no longer write reviews or ask questions, and are not told why. What they sent before stays here. You can unblock them under Blocked customers.",
+    confirm: "Block",
+  },
+  unblockAsk: {
+    title: (who: string) => `Unblock ${who}?`,
+    body: "They can write reviews and ask questions again.",
+    confirm: "Unblock",
+  },
+  cancel: "Cancel",
+  close: "Close",
+  columns: { customer: "Customer", since: "Blocked on", actions: "Actions" },
+  blockedHelp:
+    "These customers cannot write reviews or ask questions. What they sent before stays in the lists.",
+  done: {
+    approved: "Review approved.",
+    replied: "Reply saved.",
+    replyRemoved: "Reply removed.",
+    hidden: "Hidden. It is not on the product page.",
+    answered: "Answer published.",
+    answerSaved: "Answer saved.",
+    removed: "Deleted.",
+    blocked: "Customer blocked.",
+    unblocked: "Customer unblocked.",
+    alreadyBlocked: "Someone else blocked this customer already.",
+    alreadyUnblocked: "Someone else unblocked this customer already.",
+  },
+  errors: {
+    session: SIGN_IN_ERRORS.expired,
+    // These two are toasts, one line each.
+    changed: "Not saved: someone else changed it first.",
+    gone: "Not saved: it was deleted meanwhile.",
+    forbidden: "Your role does not allow this.",
+    invalid: "The shop did not accept this, and nothing was saved. The list is up to date again.",
+    unavailable:
+      "The shop's server did not answer. Check in the list whether it was saved before you try again.",
+  },
 } as const;
 
 /** Insights, the sales report (issue 452). */

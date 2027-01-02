@@ -55,6 +55,9 @@ export type ShipmentRow = {
   /** Parcel `n` of the order's `count`. */
   parcel: { n: number; count: number };
   packed_at: string;
+  /** Marked as sent, or booked by API; null while it waits, or when staff marked it delivered only. */
+  sent_at: string | null;
+  delivered_at: string | null;
   updated_at: string;
   customer: string | null;
   phone: string | null;
@@ -68,6 +71,8 @@ export type ShipmentRow = {
   raw_status: string | null;
   /** It left and no courier API reports on it: staff keep its status. */
   by_hand: boolean;
+  /** A courier's API reports on it: only its newest status is kept. */
+  by_api: boolean;
   /** The shop's own people bring it (issue 483): no courier has it, and it has no number. */
   own_delivery: boolean;
   /** Who brings an own delivery, when staff wrote it down. For staff only. */
@@ -76,6 +81,11 @@ export type ShipmentRow = {
   sandbox: boolean;
   /** A booking got no clear answer: the courier may have the parcel already. */
   booking_unclear: boolean;
+  /**
+   * Its booking was cancelled at the courier and, as far as we know, the courier never picked it
+   * up: nothing the courier did (issue 581). Also when the status before the cancel is not known.
+   */
+  booking_cancelled: boolean;
   /** Staff said that it came back or is lost (issue 1965). */
   not_arrived: NotArrivedMark["result"] | null;
   /** Not with a courier yet, so it can be booked. */
@@ -125,6 +135,8 @@ const GROUP: Record<CourierStatus, ShipmentGroup> = {
   cancelled: "returning",
 };
 
+const iso = (at: At | undefined) => (at ? new Date(at).toISOString() : null);
+
 /** The order's cash is with one parcel; the others say what they were sent out with. */
 function cashOf(order: ShipmentOrder, f: ParcelRow): number | null {
   const got = f.delivered_at ? deliveredCod(order) : null;
@@ -156,6 +168,13 @@ export function toShipment(
       : status === "failed_attempt" && (!booking || isFailedAttempt(raw))
         ? "failed"
         : GROUP[status];
+  // A parcel staff put back in the stock after the cancel "came back" too, but "lost" is their word
+  // that it did leave.
+  const booking_cancelled =
+    group === "returning" &&
+    not_arrived !== "lost" &&
+    booking?.status === "cancelled" &&
+    (booking.cancelled_from ?? "packed") === "packed";
   const times = [f.created_at, f.shipped_at, f.delivered_at, f.canceled_at, now?.at]
     .map((t) => (t ? +new Date(t) : NaN))
     .filter((t) => !Number.isNaN(t));
@@ -165,6 +184,8 @@ export function toShipment(
     display_id: order.display_id,
     parcel: { n, count },
     packed_at: new Date(f.created_at).toISOString(),
+    sent_at: iso(f.shipped_at),
+    delivered_at: iso(f.delivered_at),
     updated_at: new Date(Math.max(...times)).toISOString(),
     customer: [a.first_name, a.last_name].filter(Boolean).join(" ") || null,
     phone: a.phone || null,
@@ -174,9 +195,11 @@ export function toShipment(
     tracking_url: view.tracking_url,
     group,
     status,
+    booking_cancelled,
     not_arrived,
     raw_status: raw,
     by_hand: !booking && !!f.shipped_at,
+    by_api: !!booking,
     own_delivery: view.own_delivery,
     carried_by: carrier && typeof carrier === "string" ? carrier : null,
     sandbox: !!booking?.sandbox,
@@ -191,6 +214,13 @@ export function matchesCourier(row: ShipmentRow, courier: string | undefined): b
   if (!courier) return true;
   return row.courier === (courier === NO_COURIER ? null : courierName(courier));
 }
+
+/**
+ * The parcels the couriers are judged by (issue 581, `lib/courier-performance.ts`): given to a
+ * courier or to our own people, or booked. Not a test booking, nor one cancelled before the pickup.
+ */
+export const isCounted = (r: ShipmentRow): boolean =>
+  r.group !== "waiting" && !r.sandbox && !r.booking_cancelled;
 
 export function groupCounts(rows: ShipmentRow[]): Record<ShipmentTab, number> {
   const counts = Object.fromEntries(SHIPMENT_TABS.map((t) => [t, 0])) as Record<
