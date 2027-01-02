@@ -243,6 +243,16 @@ medusaIntegrationTestRunner({
         expect(await shown(id)).toMatchObject({ queue: "paid", csv: "yes", page: "refunded" });
       });
 
+      it("a little is given back on a paid order, without a return: paid, and not too much", async () => {
+        const id = await newOrder(1);
+        await sell(id, 1);
+        expect(await shown(id)).toEqual(PAID);
+        await refund(id, 100);
+        expect(await money(id)).toMatchObject({ owed: 0 });
+        const PART = { page: "partially_refunded", list: "partially_refunded" };
+        expect(await shown(id)).toEqual({ ...PAID, ...PART });
+      });
+
       it("all of it refunded: never paid, also when goods came back", async () => {
         const unsent = await newOrder(1);
         expect((await advance(unsent)).status).toBe(200);
