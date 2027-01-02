@@ -483,7 +483,7 @@ export function SystemStep({
         )}
       >
         <IconInfo size={16} className="mt-0.5 shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1">{t("systemHybridNote")}</span>
+        <span className="min-w-0 flex-1 large-text:basis-2/3">{t("systemHybridNote")}</span>
         <button
           type="button"
           aria-pressed={chosen === "hybrid"}
@@ -930,7 +930,7 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
                 key={o.id}
                 data-addon={o.id}
                 className={cx(
-                  "flex min-h-11 items-center gap-3 rounded-card border p-3 text-body",
+                  "flex min-h-11 items-center gap-3 rounded-card border p-3 text-body large-text:flex-wrap",
                   off
                     ? "cursor-not-allowed border-line-default bg-surface-page"
                     : on
@@ -951,7 +951,7 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
                   className="size-4 shrink-0 accent-brand-primary"
                 />
                 <RoleIcon role={o.id} onCard={on} />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5 large-text:basis-2/3">
                   <span lang="en" className="font-semibold text-fg-primary">
                     {o.title}
                   </span>

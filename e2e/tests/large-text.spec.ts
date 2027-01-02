@@ -1,18 +1,18 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type CDPSession, type Page } from "@playwright/test";
 import { addFromProductPage, newCustomer, publishTheme, signIn } from "./helpers.ts";
 
-// The browser's text size at 200 % on a phone, 360 and 390 px wide (issue 2514): no page scrolls
-// sideways, every word and control is on the screen, and the bars at the bottom keep their room.
+// The browser's text size at 125, 150 and 200 % on a phone, 360 and 390 px wide (issue 2514): no
+// page scrolls sideways, every word and control is on the screen, no text is squeezed into a few
+// letters a line, and the bars at the bottom keep their room.
 // Walks over the customer pages with the package builder switched on, so it runs alone.
 test.skip(
   !process.env.E2E_BASE_URL || !process.env.E2E_MOCK || !process.env.REVALIDATE_SECRET,
   "needs E2E_BASE_URL, E2E_MOCK=1 and REVALIDATE_SECRET",
 );
-// Chrome's own setting (Settings, Appearance, Font size): 32 px instead of 16.
-test.use({ launchOptions: { args: ["--blink-settings=defaultFontSize=32"] } });
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 const WIDTHS = [360, 390];
+const SIZES = [200, 150, 125];
 const PRODUCT = "/hikvision-ipc2102-4mp";
 const OUT_OF_STOCK = "/dahua-ipc2100-2mp";
 const LISTING = "/cctv-camera/ip-camera";
@@ -29,8 +29,22 @@ const builder = (step: number) => {
   return `/package-builder/cctv?p=${Buffer.from(JSON.stringify(state)).toString("base64url")}`;
 };
 
-test.beforeAll(({ request }) => publishTheme(request, { flags: { package_builder: true } }, TAGS));
+test.beforeAll(async ({ request }) => {
+  await publishTheme(request, { flags: { package_builder: true } }, TAGS);
+  // The first request after a theme publish still gets the old theme (lib/revalidate.ts).
+  await expect.poll(async () => (await request.get("/package-builder")).status()).toBe(200);
+});
 test.afterAll(({ request }) => publishTheme(request, null, TAGS));
+
+/** The tab's connection to Chrome: the text size holds as long as it is open. */
+const chrome = new WeakMap<Page, CDPSession>();
+
+/** Chrome's own setting (Settings, Appearance, Font size) for the pages of this tab, in percent. */
+async function textSize(page: Page, percent: number) {
+  const session = chrome.get(page) ?? (await page.context().newCDPSession(page));
+  chrome.set(page, session);
+  await session.send("Page.setFontSizes", { fontSizes: { standard: (16 * percent) / 100 } });
+}
 
 /** What is off the screen or cut off, each with where it is; empty when the page fits. */
 function problems(page: Page): Promise<string[]> {
@@ -77,7 +91,14 @@ function problems(page: Page): Promise<string[]> {
       const range = document.createRange();
       range.selectNodeContents(text);
       const box = range.getBoundingClientRect();
-      if (box.width) check(`"${text.textContent!.trim().slice(0, 40)}"`, el, box);
+      if (!box.width) continue;
+      const words = text.textContent!.trim();
+      check(`"${words.slice(0, 40)}"`, el, box);
+      // A column of a few letters a line, as beside a button that did not wrap.
+      const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      if (lines >= 3 && words.length / lines < 5) {
+        out.push(`"${words.slice(0, 40)}" stands on ${lines} lines`);
+      }
     }
     for (const el of root.querySelectorAll("a[href], button, input, select, textarea")) {
       const box = el.getBoundingClientRect();
@@ -100,12 +121,20 @@ function problems(page: Page): Promise<string[]> {
 }
 
 async function fits(page: Page, name: string) {
-  for (const width of WIDTHS) {
-    await page.setViewportSize({ width, height: 844 });
-    await expect.soft
-      .poll(() => problems(page), { message: `${name}, ${width} px`, timeout: 3000 })
-      .toEqual([]);
+  for (const size of SIZES) {
+    await textSize(page, size);
+    await expect(page.locator("html")).toHaveCSS("font-size", `${(16 * size) / 100}px`);
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.soft
+        .poll(() => problems(page), {
+          message: `${name}, ${size} % text, ${width} px`,
+          timeout: 3000,
+        })
+        .toEqual([]);
+    }
   }
+  await textSize(page, 200);
 }
 
 /** An order of that customer, placed on the mock API. */
@@ -145,8 +174,8 @@ for (const [language, prefix, addToCart] of [
 ] as const) {
   const open = (page: Page, path: string) => page.goto(`${prefix}${path}`);
 
-  test(`200 % text (${language}): shop, product, menus and filters`, async ({ page }) => {
-    test.setTimeout(120_000);
+  test(`large text (${language}): shop, product, menus and filters`, async ({ page }) => {
+    test.setTimeout(240_000);
     await open(page, "/");
     await fits(page, "home");
     await page.locator("[data-bottom-nav] button").click();
@@ -163,6 +192,13 @@ for (const [language, prefix, addToCart] of [
     await page.getByRole("button", { name: /Filters|ফিল্টার/ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await fits(page, "filters");
+    // Reached with the keyboard, a control stands above the buttons that stay in view.
+    await page.setViewportSize({ width: 360, height: 640 });
+    const inStock = page.getByRole("dialog").locator('[name="in_stock"]');
+    await inStock.focus();
+    const apply = page.getByRole("dialog").locator('button[type="submit"]');
+    const [box, row] = [(await inStock.boundingBox())!, (await apply.boundingBox())!];
+    expect.soft(box.y + box.height, "In stock only").toBeLessThanOrEqual(row.y - 12);
     for (const path of [PRODUCT, OUT_OF_STOCK]) {
       await open(page, path);
       await fits(page, path);
@@ -176,7 +212,7 @@ for (const [language, prefix, addToCart] of [
 
   test.describe("first visit", () => {
     test.use({ storageState: { cookies: [], origins: [] } });
-    test(`200 % text (${language}): the cookie banner can be answered`, async ({ page }) => {
+    test(`large text (${language}): the cookie banner can be answered`, async ({ page }) => {
       await open(page, "/");
       const banner = page.locator("[data-consent-banner]");
       await expect(banner).toBeVisible();
@@ -186,12 +222,27 @@ for (const [language, prefix, addToCart] of [
     });
   });
 
-  test(`200 % text (${language}): cart, checkout and its errors`, async ({ page }) => {
-    test.setTimeout(90_000);
+  test(`large text (${language}): cart, checkout and its errors`, async ({ page }) => {
+    test.setTimeout(180_000);
     await open(page, "/cart");
     await fits(page, "empty cart");
     await addFromProductPage(page, `${prefix}${PRODUCT}`, true, addToCart);
     await fits(page, "cart drawer");
+    // On a short screen, and on its side, the whole drawer scrolls: both buttons can be reached.
+    for (const [size, width, height] of [
+      [200, 360, 560],
+      [200, 320, 568],
+      [150, 667, 375],
+    ] as const) {
+      await textSize(page, size);
+      await page.setViewportSize({ width, height });
+      for (const path of ["/checkout", "/cart"]) {
+        const link = page.getByRole("dialog").locator(`a[href="${prefix}${path}"]`);
+        await link.scrollIntoViewIfNeeded();
+        await expect.soft(link, `${path}, ${width} x ${height}`).toBeInViewport({ ratio: 0.99 });
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     // The "Added" message shows when the drawer closes: above the page's bar, not over it.
     await page.keyboard.press("Escape");
     const message = page.getByTestId("toast");
@@ -219,8 +270,8 @@ for (const [language, prefix, addToCart] of [
     await fits(page, "checkout, store pickup");
   });
 
-  test(`200 % text (${language}): account, orders and addresses`, async ({ page, request }) => {
-    test.setTimeout(90_000);
+  test(`large text (${language}): account, orders and addresses`, async ({ page, request }) => {
+    test.setTimeout(180_000);
     const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
     const order = await placeOrder(request, await newCustomer(request, phone));
     await signIn(page, phone, "/account");
@@ -237,8 +288,8 @@ for (const [language, prefix, addToCart] of [
     await fits(page, "address with errors");
   });
 
-  test(`200 % text (${language}): package builder and content pages`, async ({ page }) => {
-    test.setTimeout(150_000);
+  test(`large text (${language}): package builder and content pages`, async ({ page }) => {
+    test.setTimeout(300_000);
     for (const path of ["/package-builder", "/package-builder/quick-quote"]) {
       await open(page, path);
       await fits(page, path);

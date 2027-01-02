@@ -551,7 +551,7 @@ export function FilterSheet({
         title={labels.title}
         closeLabel={labels.close}
         initialFocus={titleRef}
-        className="gap-3.5!"
+        className="gap-3.5! large-text:scroll-pb-48"
         header={(titleId) => (
           <>
             <span aria-hidden="true" className="h-1 w-10 shrink-0 rounded-full bg-line-strong" />

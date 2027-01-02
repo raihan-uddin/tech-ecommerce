@@ -15,6 +15,13 @@
    20rem is 320 px, so the two limits leave no width: nothing here or behind `large-text:` can
    change it. */
 @custom-variant large-text (@media (320px <= width < 20rem));
+/* The same for a phone on its side, where 320 px says nothing: each pair of limits is one number
+   at 100 %, too. For the drawer, whose header and footer leave no room there. */
+@custom-variant large-text-any {
+  @media (320px <= width < 20rem), (480px <= width < 30rem), (640px <= width < 40rem) {
+    @slot;
+  }
+}
 /* Sizes that stop growing there: the counts on the icons, and the five names of the bottom menu. */
 @utility text-capped {
   font-size: --spacing(4);
@@ -33,10 +40,10 @@
   :root {
     --spacing: 4px;
     --tn-gutter: --spacing(4);
-    /* The largest heading stops at the size where "Frequently" is as wide as the screen. */
-    --tn-text-h1-size: min(2rem, 13vw);
+    /* The largest heading stops at the size where "Accessories" fits a card. */
+    --tn-text-h1-size: min(2rem, 12vw);
     --tn-text-h1-leading: 1.4;
-    --tn-text-display-size: min(2.5rem, 13vw);
+    --tn-text-display-size: min(2.5rem, 12vw);
     --tn-text-display-leading: 1.4;
   }
   body {
@@ -122,19 +129,20 @@
     scroll-padding-bottom: --spacing(17.25);
   }
 }
-/* Large text: the words in a bar take two or three lines. The menu stays as it is. */
+/* Large text: the words in a bar take two or three lines; its padding and the menu keep their
+   size, so a part of each room is fixed. */
 @media (320px <= width < 20rem) {
   html:is(:has([data-cart-sticky]), :has([data-checkout-sticky])) {
-    scroll-padding-bottom: 4.25rem;
+    scroll-padding-bottom: calc(--spacing(10) + 3rem);
   }
   html:has([data-sticky-cta]) {
-    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(--spacing(16) + 4rem + env(safe-area-inset-bottom));
   }
   html:has([data-order-actions]) {
-    scroll-padding-bottom: calc(--spacing(16.25) + 4rem);
+    scroll-padding-bottom: calc(--spacing(26.25) + 2.75rem);
   }
   html:has([data-builder-phone-bar]) {
-    scroll-padding-bottom: calc(--spacing(16.25) + 5.75rem);
+    scroll-padding-bottom: calc(--spacing(29.25) + 4.125rem);
   }
 }
 

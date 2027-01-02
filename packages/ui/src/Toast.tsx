@@ -149,7 +149,7 @@ export function ToastProvider({ children, regionLabel, closeLabel }: ToastProvid
         "md:max-lg:[body:has([data-sticky-oos])_&]:bottom-23.5",
         "max-lg:[body:has([data-cart-sticky])_&]:bottom-23",
         // Text at 200 % on a phone: these bars are higher (the room globals.css keeps for them).
-        "large-text:[body:has([data-sticky-cta],[data-cart-sticky])_&]:bottom-[calc(6rem+env(safe-area-inset-bottom))]!",
+        "large-text:[body:has([data-sticky-cta],[data-cart-sticky])_&]:bottom-[calc(--spacing(16)+4rem+env(safe-area-inset-bottom))]!",
         // Listings: above the docked compare tray (storefront CompareTray, issue 152) at its
         // tallest (four chips and the mixed-types line): phones 80 + 192, tablets 24 + 172,
         // desktop 24 + 96, plus a gap.
