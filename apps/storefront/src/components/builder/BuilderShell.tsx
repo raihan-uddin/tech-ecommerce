@@ -635,7 +635,7 @@ export function BuilderShell({
           aria-haspopup="dialog"
           onClick={() => setSheet(true)}
           className={cx(
-            "flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center rounded-button text-start",
+            "flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center rounded-button text-start large-text:min-w-min",
             focus,
           )}
         >
@@ -663,7 +663,7 @@ export function BuilderShell({
             <span aria-hidden>→</span>
           </Button>
         ) : (
-          <div className="flex shrink-0 flex-col items-end">
+          <div className="flex shrink-0 flex-col items-end large-text:shrink">
             <AddPackage
               source={packageSource}
               totals={addTotals}
@@ -676,7 +676,10 @@ export function BuilderShell({
       </div>
 
       {/* Tablet (P-12): a bar with the count and total that opens the package sheet. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 hidden border-t border-line-default bg-surface-card px-gutter py-3 shadow-sticky md:block lg:hidden">
+      <div
+        data-builder-tablet-bar=""
+        className="fixed inset-x-0 bottom-0 z-30 hidden border-t border-line-default bg-surface-card px-gutter py-3 shadow-sticky md:block lg:hidden"
+      >
         <button
           type="button"
           aria-haspopup="dialog"

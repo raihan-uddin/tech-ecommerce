@@ -21,6 +21,7 @@ const VISUAL = /visual\.spec\.ts$/;
 const FEATURE_SWITCHES = /feature-switches\.spec\.ts$/;
 const OUT_OF_STOCK_SETTINGS = /out-of-stock-settings\.spec\.ts$/;
 const HERO_RULES = /hero-rules\.spec\.ts$/;
+const LARGE_TEXT = /large-text\.spec\.ts$/;
 const BACKEND_AWAY = /backend-away\.spec\.ts$/;
 const SHOP_SETTINGS = [
   THEME,
@@ -41,6 +42,7 @@ const SHOP_SETTINGS = [
   FEATURE_SWITCHES,
   OUT_OF_STOCK_SETTINGS,
   HERO_RULES,
+  LARGE_TEXT,
   BACKEND_AWAY,
 ];
 
@@ -215,11 +217,18 @@ const config = defineConfig({
       dependencies: ["out-of-stock-settings"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // Every page at 200 % text (issue 2514), with the package builder switched on.
+    {
+      name: "large-text",
+      testMatch: LARGE_TEXT,
+      dependencies: ["hero-rules"],
+      use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
+    },
     // The backend is away for every page (issue 1940), so this runs alone, last of all.
     {
       name: "backend-away",
       testMatch: BACKEND_AWAY,
-      dependencies: ["hero-rules"],
+      dependencies: ["large-text"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],

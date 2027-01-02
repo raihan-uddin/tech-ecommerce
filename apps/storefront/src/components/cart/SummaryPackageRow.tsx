@@ -31,7 +31,7 @@ export function SummaryPackageRow({
   quotePdf?: { href: string; label: string; ariaLabel: string };
 }) {
   return (
-    <div data-testid="summary-package" className="flex items-center gap-3">
+    <div data-testid="summary-package" className="flex items-center gap-3 large-text:flex-wrap">
       {showBadge ? (
         <div className="relative shrink-0">
           <span
@@ -42,13 +42,13 @@ export function SummaryPackageRow({
           </span>
           <span
             data-testid="summary-quantity"
-            className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-micro text-brand-on-primary tabular-nums"
+            className="absolute -top-1.5 -right-1.5 flex h-5 large-text:h-auto min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-micro text-brand-on-primary tabular-nums"
           >
             ×{group.count}
           </span>
         </div>
       ) : null}
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 large-text:basis-2/3">
         <span className="text-caption text-fg-primary">{text}</span>
         {group.install === "phone" && installationPhone ? (
           <span
@@ -88,7 +88,7 @@ export function SummaryPackageRow({
       </div>
       <span
         data-testid="summary-package-amount"
-        className="shrink-0 text-body font-semibold tabular-nums text-fg-primary"
+        className="shrink-0 text-body font-semibold tabular-nums text-fg-primary large-text:ms-auto"
       >
         {formatPrice(group.total)}
       </span>

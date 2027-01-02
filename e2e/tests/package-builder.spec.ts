@@ -2621,6 +2621,19 @@ test.describe("on", () => {
     }
   });
 
+  test("tablet package bar (#2507): the room kept for it is its height", async ({ page }) => {
+    const answers = { place: "home", cameras: { indoor: 2, outdoor: 2 } };
+    for (const width of [768, 1023]) {
+      await page.setViewportSize({ width, height: 1024 });
+      for (const prefix of ["", "/bn"]) {
+        for (const step of [1, 7]) {
+          await page.goto(`${prefix}/package-builder/cctv?p=${p({ answers, picks: {}, step })}`);
+          await expectRoomForBar(page, page.locator("[data-builder-tablet-bar]"));
+        }
+      }
+    }
+  });
+
   test("system step (#1337): analog and IP cards, the suggested tag stays put, hybrid from the note, EN and বাংলা", async ({
     page,
   }) => {

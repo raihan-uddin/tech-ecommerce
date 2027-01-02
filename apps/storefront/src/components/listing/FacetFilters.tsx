@@ -127,7 +127,7 @@ function OptionList({
     <>
       {searchable ? (
         <label
-          className={`flex h-8.5 items-center gap-2 rounded-sm border border-line-default px-2.5 focus-within:border-brand-primary ${focusWithin}`}
+          className={`flex h-8.5 large-text:h-auto items-center gap-2 rounded-sm border border-line-default px-2.5 focus-within:border-brand-primary ${focusWithin}`}
         >
           <IconSearch size={14} className="shrink-0 text-fg-muted" />
           <input
@@ -196,7 +196,7 @@ function ChipOptions({
       {group.options.map((o) => (
         <label
           key={o.value}
-          className={`tap-target inline-flex min-w-11 cursor-pointer items-center justify-center rounded-full border border-line-default bg-surface-card font-medium ${small ? "h-7.5 px-3 text-caption" : "h-9 px-3.5 text-body"} whitespace-nowrap text-fg-secondary hover:border-brand-primary has-[:checked]:border-brand-primary has-[:checked]:bg-brand-primary-soft has-[:checked]:text-brand-primary-text ${focusWithin}`}
+          className={`tap-target inline-flex min-w-11 cursor-pointer items-center justify-center rounded-full border border-line-default bg-surface-card font-medium ${small ? "h-7.5 large-text:h-auto px-3 text-caption" : "h-9 px-3.5 text-body"} whitespace-nowrap text-fg-secondary hover:border-brand-primary has-[:checked]:border-brand-primary has-[:checked]:bg-brand-primary-soft has-[:checked]:text-brand-primary-text ${focusWithin}`}
         >
           <input
             type="checkbox"
@@ -279,7 +279,7 @@ function PriceRange({
 
   const field = (end: "min" | "max") => (
     <label
-      className={`flex h-9.5 min-w-0 flex-1 items-center rounded-sm border border-line-strong px-3 text-body text-fg-primary focus-within:border-brand-primary ${focusWithin}`}
+      className={`flex h-9.5 large-text:h-auto min-w-0 flex-1 items-center rounded-sm border border-line-strong px-3 text-body text-fg-primary focus-within:border-brand-primary ${focusWithin}`}
     >
       <span className="font-semibold">{TAKA}</span>
       <input
@@ -551,7 +551,7 @@ export function FilterSheet({
         title={labels.title}
         closeLabel={labels.close}
         initialFocus={titleRef}
-        className="gap-3.5!"
+        className="gap-3.5! large-text:scroll-pb-48"
         header={(titleId) => (
           <>
             <span aria-hidden="true" className="h-1 w-10 shrink-0 rounded-full bg-line-strong" />

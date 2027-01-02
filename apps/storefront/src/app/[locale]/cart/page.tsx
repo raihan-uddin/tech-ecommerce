@@ -565,7 +565,7 @@ export default async function CartPage({ params, searchParams }: Props) {
       {/* Phones (M07, #911): 84 px sticky total bar at bottom-0, hiding the bottom tab bar. */}
       <div
         data-cart-sticky=""
-        className="fixed inset-x-0 bottom-0 z-30 flex h-21 items-center justify-between gap-3 border-t border-line-default bg-surface-card px-gutter shadow-sticky lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex min-h-21 items-center justify-between gap-3 border-t border-line-default bg-surface-card px-gutter large-text:py-2 shadow-sticky lg:hidden"
       >
         <div className="flex shrink-0 flex-col">
           <span className="text-caption text-fg-secondary">{t("total")}</span>

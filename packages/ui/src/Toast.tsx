@@ -88,14 +88,14 @@ function ToastView({
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
       className={cx(
-        "pointer-events-auto flex min-h-11 w-full items-center gap-4 rounded-lg px-4 py-2.5 text-body shadow-overlay md:min-w-84.5",
+        "pointer-events-auto flex min-h-11 w-full items-center gap-4 rounded-lg px-4 py-2.5 text-body shadow-overlay large-text:flex-wrap md:min-w-84.5",
         dark
           ? "bg-surface-dark text-fg-inverse focus-inverse"
           : cx("border bg-surface-card text-fg-primary", alertTone[t.variant].box),
       )}
     >
       {dark ? null : <AlertIcon variant={t.variant} />}
-      <div className="min-w-0 flex-1 truncate">{t.message}</div>
+      <div className="min-w-0 flex-1 truncate large-text:basis-full">{t.message}</div>
       {actionNode ? <div className="shrink-0">{actionNode}</div> : null}
       <button
         type="button"
@@ -148,6 +148,8 @@ export function ToastProvider({ children, regionLabel, closeLabel }: ToastProvid
         "md:[body:has([data-sticky-buy])_&]:bottom-20",
         "md:max-lg:[body:has([data-sticky-oos])_&]:bottom-23.5",
         "max-lg:[body:has([data-cart-sticky])_&]:bottom-23",
+        // Text at 200 % on a phone: these bars are higher (the room globals.css keeps for them).
+        "large-text:[body:has([data-sticky-cta],[data-cart-sticky])_&]:bottom-[calc(--spacing(16)+4rem+env(safe-area-inset-bottom))]!",
         // Listings: above the docked compare tray (storefront CompareTray, issue 152) at its
         // tallest (four chips and the mixed-types line): phones 80 + 192, tablets 24 + 172,
         // desktop 24 + 96, plus a gap.

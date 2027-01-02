@@ -548,7 +548,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
                   href={href(c.path, locale)}
                   aria-current={current ? "page" : undefined}
                   className={cx(
-                    "tap-target inline-flex h-7 items-center rounded-full border px-3 text-caption font-medium whitespace-nowrap md:h-9 md:px-3.5 md:text-body",
+                    "tap-target inline-flex h-7 large-text:h-auto items-center rounded-full border px-3 text-caption font-medium whitespace-nowrap md:h-9 md:px-3.5 md:text-body",
                     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                     current
                       ? "border-brand-primary bg-brand-primary-soft text-brand-primary-text"
@@ -605,7 +605,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
           <div className="flex flex-col gap-1">
             {/* Phones (TM-02 198:10816): the name alone, with the count beside it. The h1's text
                 is the same title at every width; only the words around the name are hidden. */}
-            <div className="flex items-baseline gap-1.5">
+            <div className="flex items-baseline gap-1.5 large-text:flex-wrap">
               <h1 className="text-h2 text-fg-primary lg:text-h1">
                 {nameAt < 0 ? (
                   title
@@ -652,7 +652,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
             {pricesUpdatedLabel ? (
               <span
                 data-testid="prices-updated-pill"
-                className="inline-flex h-7 items-center gap-1.5 rounded-full bg-status-success-soft px-3 text-caption font-semibold text-status-success-text"
+                className="inline-flex h-7 large-text:h-auto items-center gap-1.5 rounded-full bg-status-success-soft px-3 text-caption font-semibold text-status-success-text"
               >
                 <span
                   aria-hidden="true"
@@ -704,7 +704,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[--spacing(70)_minmax(0,1fr)] lg:items-start lg:gap-6">
         {sidebar}
         <section aria-labelledby="listing-heading" className="flex min-w-0 flex-col gap-4">
-          <div className="flex items-center gap-2 md:gap-2.5 lg:gap-3 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:px-4 lg:py-3">
+          <div className="flex items-center gap-2 large-text:flex-wrap md:gap-2.5 lg:gap-3 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:px-4 lg:py-3">
             <h2
               id="listing-heading"
               className="text-body font-medium text-fg-secondary max-lg:sr-only lg:min-w-0 lg:flex-1"

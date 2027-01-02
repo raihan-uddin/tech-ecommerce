@@ -65,7 +65,10 @@ export function MobileMenu({
       {...{ closedby: "any" }}
       className="m-0 h-dvh max-h-none w-80 max-w-full flex-col overflow-y-auto bg-surface-card text-fg-primary backdrop:bg-overlay open:flex lg:hidden"
     >
-      <form method="dialog" className="flex items-center justify-between px-4 pt-3 pb-3.5">
+      <form
+        method="dialog"
+        className="flex items-center justify-between px-4 pt-3 pb-3.5 large-text:flex-nowrap!"
+      >
         {/* Logo slot (27:14928): 150x36. */}
         <a
           href={href(routes.home, locale)}
@@ -195,6 +198,8 @@ export function BottomNav({
 }) {
   const item = cx(
     "flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-md text-caption text-fg-muted",
+    // Five names beside each other have no room to grow: they keep their size (issue 2514).
+    "large-text:text-capped-sm large-text:leading-3!",
     "aria-[current=page]:font-semibold aria-[current=page]:text-brand-primary-text",
     focus,
   );
@@ -206,7 +211,7 @@ export function BottomNav({
       // (TM-03 198:11080) or a cart with items (M07 30:15012): their sticky bar takes the bottom edge.
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line-default bg-surface-card md:hidden [body:has([data-cart-sticky])_&]:hidden [body:has([data-sticky-cta])_&]:hidden"
     >
-      <ul className="flex h-16 items-center justify-between px-4.5">
+      <ul className="flex h-16 items-center justify-between px-4.5 large-text:flex-nowrap!">
         <li>
           <NavLink href={href(routes.home, locale)} path={routes.home} className={item}>
             <IconHome size={22} />
@@ -226,7 +231,7 @@ export function BottomNav({
               path={routes.builder}
               className={cx(item, "font-semibold text-fg-secondary")}
             >
-              <span className="flex size-10.5 items-center justify-center rounded-full bg-brand-accent text-brand-on-accent">
+              <span className="flex size-10.5 large-text:size-8 items-center justify-center rounded-full bg-brand-accent text-brand-on-accent">
                 <IconCpu size={22} />
               </span>
               {t("builder")}

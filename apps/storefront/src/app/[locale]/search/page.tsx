@@ -229,7 +229,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
           {sidebar}
           <section aria-label={t("heading")} className="flex min-w-0 flex-col gap-4">
             {/* 198:4965: one row 64 high with the shown range and one sort select. */}
-            <div className="flex items-center gap-2 md:gap-2.5 lg:gap-3 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:px-4 lg:py-3">
+            <div className="flex items-center gap-2 large-text:flex-wrap md:gap-2.5 lg:gap-3 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:px-4 lg:py-3">
               <p className="text-body font-medium text-fg-secondary max-lg:hidden lg:min-w-0 lg:flex-1">
                 {tCategory("showing", {
                   from: formatNumber(result.from),

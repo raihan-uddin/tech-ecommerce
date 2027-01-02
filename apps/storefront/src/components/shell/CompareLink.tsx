@@ -46,7 +46,7 @@ export function CompareLink({
           data-testid="compare-count"
           data-count={count}
           className={cx(
-            "absolute flex h-4.5 min-w-4.5 items-center justify-center rounded-full border-2 bg-brand-highlight px-0.5 text-micro font-semibold text-brand-on-highlight tabular-nums after:content-[attr(data-count)]",
+            "absolute flex h-4.5 min-w-4.5 large-text:h-auto large-text:text-capped items-center justify-center rounded-full border-2 bg-brand-highlight px-0.5 text-micro font-semibold text-brand-on-highlight tabular-nums after:content-[attr(data-count)]",
             badgeClassName,
           )}
         />

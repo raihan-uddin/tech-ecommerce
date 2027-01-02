@@ -938,18 +938,20 @@ function Form(
             }
             const i = entry.line;
             return (
-              <div key={i.id} className="flex items-center gap-3">
+              <div key={i.id} className="flex items-center gap-3 large-text:flex-wrap">
                 <div className="relative shrink-0">
                   <CartThumb src={i.thumbnail} size={52} />
                   <span
                     data-testid="summary-quantity"
-                    className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-micro text-brand-on-primary tabular-nums"
+                    className="absolute -top-1.5 -right-1.5 flex h-5 large-text:h-auto min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-micro text-brand-on-primary tabular-nums"
                   >
                     {i.perMetre ? `${i.quantity} ${tCart("metreUnit")}` : `×${i.quantity}`}
                   </span>
                 </div>
-                <span className="min-w-0 flex-1 text-caption text-fg-primary">{i.title}</span>
-                <span className="text-body font-semibold tabular-nums text-fg-primary">
+                <span className="min-w-0 flex-1 text-caption text-fg-primary large-text:basis-2/3">
+                  {i.title}
+                </span>
+                <span className="text-body font-semibold text-fg-primary tabular-nums large-text:ms-auto">
                   {formatPrice(i.total)}
                 </span>
               </div>
@@ -1064,7 +1066,7 @@ function Form(
       {/* Phones (M08, #914): 84 px sticky bar with full-width Place Order CTA (no bar on tablet+). */}
       <div
         data-checkout-sticky=""
-        className="fixed inset-x-0 bottom-0 z-30 flex h-21 items-center gap-3 border-t border-line-default bg-surface-card px-gutter shadow-sticky md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex min-h-21 items-center gap-3 border-t border-line-default bg-surface-card px-gutter large-text:py-2 shadow-sticky md:hidden"
       >
         <div className="flex shrink-0 flex-col">
           <span className="text-caption text-fg-secondary">{t("totalPayable")}</span>

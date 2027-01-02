@@ -73,7 +73,7 @@ export function ListingControls({
         answered(e.currentTarget);
         e.currentTarget.requestSubmit();
       }}
-      className="flex min-w-0 flex-1 items-center gap-2 md:flex-none lg:gap-3"
+      className="flex min-w-0 flex-1 items-center gap-2 large-text:basis-full md:flex-none lg:gap-3"
     >
       {hidden.map(([name, value], i) => (
         <input key={`${name}-${i}`} type="hidden" name={name} value={value} />

@@ -78,7 +78,7 @@ function Header({
   return (
     <div
       className={cx(
-        "flex justify-between gap-4",
+        "flex justify-between gap-4 large-text:flex-nowrap!",
         large || drawer ? "items-center" : "items-start",
         className,
       )}
@@ -236,11 +236,13 @@ export function Drawer({
         tabIndex={-1}
         className={cx(
           "absolute top-0 bottom-0 flex w-full max-w-110 flex-col bg-surface-card shadow-overlay outline-none",
+          // Large text: header and footer would fill a short screen, so everything scrolls.
+          "large-text-any:overflow-y-auto",
           side === "right" ? "right-0" : "left-0",
           className,
         )}
       >
-        <div className="flex h-18 shrink-0 flex-col justify-center border-b border-line-default px-6">
+        <div className="flex h-18 shrink-0 flex-col justify-center border-b border-line-default px-6 large-text:h-auto large-text:min-h-18">
           <Header
             titleId={titleId}
             title={title}
@@ -250,7 +252,9 @@ export function Drawer({
           />
         </div>
         {banner}
-        <div className="flex-1 overflow-y-auto p-6">{children}</div>
+        <div className="flex-1 overflow-y-auto p-6 large-text-any:shrink-0 large-text-any:basis-auto large-text-any:overflow-visible">
+          {children}
+        </div>
         {footer ? <div className="border-t border-line-default p-6">{footer}</div> : null}
       </div>
     </div>,

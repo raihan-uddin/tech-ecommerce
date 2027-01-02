@@ -29,7 +29,7 @@ export async function CheckoutHeader({ locale, step }: { locale: Locale; step: n
   const logo = themeLogoSets(await currentTheme(), builtInLogo).shell;
   return (
     <header className="bg-brand-primary-dark text-fg-inverse">
-      <div className="mx-auto flex h-14 max-w-page items-center justify-between gap-4 px-gutter md:h-18">
+      <div className="mx-auto flex h-14 max-w-page items-center justify-between gap-4 px-gutter large-text:h-auto large-text:min-h-14 large-text:gap-y-0 md:h-18">
         {/* min-w-0 lets a wide logo shrink beside the phone link. The link box stays 44px
             (h-11) so the target is still large when the image scales down. */}
         <div className="flex min-w-0 items-center gap-4">

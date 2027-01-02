@@ -41,7 +41,7 @@ const SOCIAL_NAMES: Record<(typeof SOCIAL)[number], [name: string, sign: string]
   tiktok: ["TikTok", "♪"],
 };
 
-const mark = "flex h-8.5 min-w-15 items-center justify-center rounded-sm px-2";
+const mark = "flex h-8.5 large-text:h-auto min-w-15 items-center justify-center rounded-sm px-2";
 const plainMark = cx(mark, "bg-surface-card text-caption font-bold text-fg-primary");
 // The middle dot before a legal id (125:84): 10 + 4 + 6 px, and the item's own 4 px gap.
 const dot =

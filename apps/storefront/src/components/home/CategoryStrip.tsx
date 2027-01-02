@@ -48,7 +48,7 @@ export function CategoryStrip({
         )}
       >
         {categories.map((c) => (
-          <li key={c.id} className="w-16 shrink-0 md:w-auto">
+          <li key={c.id} className="w-16 shrink-0 large-text:w-36 md:w-auto">
             <a
               href={c.href}
               className={cx(

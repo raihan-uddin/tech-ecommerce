@@ -127,15 +127,19 @@ export default async function PackageBuilderHub({ params }: Props) {
           </NextIntlClientProvider>
         </div>
         <ul className="flex flex-wrap gap-x-6 gap-y-2 text-body">
-          <li className="inline-flex items-center gap-2">
+          <li className="inline-flex items-center gap-2 large-text:flex-wrap">
             <IconShield size={16} className="text-status-success-text" />
-            <span className="font-semibold text-fg-primary">{t("trustChecked")}</span>
-            <span className="text-fg-secondary">{t("trustCheckedText")}</span>
+            <span className="font-semibold text-fg-primary large-text:flex-1">
+              {t("trustChecked")}
+            </span>
+            <span className="text-fg-secondary large-text:basis-full">{t("trustCheckedText")}</span>
           </li>
-          <li className="inline-flex items-center gap-2">
+          <li className="inline-flex items-center gap-2 large-text:flex-wrap">
             <IconPackage size={16} className="text-status-success-text" />
-            <span className="font-semibold text-fg-primary">{t("trustStock")}</span>
-            <span className="text-fg-secondary">{t("trustStockText")}</span>
+            <span className="font-semibold text-fg-primary large-text:flex-1">
+              {t("trustStock")}
+            </span>
+            <span className="text-fg-secondary large-text:basis-full">{t("trustStockText")}</span>
           </li>
         </ul>
       </header>

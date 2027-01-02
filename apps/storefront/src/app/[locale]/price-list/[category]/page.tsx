@@ -266,7 +266,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
   const filtered = hasFilters(filters);
   const chipClass = (active: boolean) =>
     cx(
-      "tap-target inline-flex h-7 items-center rounded-full border px-3 text-caption font-semibold whitespace-nowrap",
+      "tap-target inline-flex h-7 large-text:h-auto items-center rounded-full border px-3 text-caption font-semibold whitespace-nowrap",
       focusRing,
       active
         ? "border-brand-primary bg-brand-primary text-brand-on-primary"
@@ -287,7 +287,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
     "md:max-lg:grid md:max-lg:grid-cols-12 md:max-lg:items-center md:max-lg:gap-y-3 md:max-lg:px-5 md:max-lg:py-3";
   // Phones (M28) separate rows with a hairline. Tablet and desktop (T48, T-09) use a zebra fill.
   const bodyRow =
-    "max-md:border-b max-md:border-line-default max-md:last:border-b-0 md:even:bg-surface-page max-md:flex max-md:items-center max-md:gap-2.5 max-md:px-3.5 md:max-lg:grid md:max-lg:grid-cols-12 md:max-lg:items-center md:max-lg:gap-y-3 md:max-lg:px-5 md:max-lg:py-3.5";
+    "max-md:border-b max-md:border-line-default max-md:last:border-b-0 md:even:bg-surface-page max-md:flex max-md:items-center max-md:gap-2.5 max-md:px-3.5 large-text:flex-wrap large-text:gap-y-0! md:max-lg:grid md:max-lg:grid-cols-12 md:max-lg:items-center md:max-lg:gap-y-3 md:max-lg:px-5 md:max-lg:py-3.5";
   const desk = "lg:px-5 lg:py-3.5";
   const th = "lg:px-5 lg:py-3 text-start text-caption font-semibold text-fg-secondary";
 
@@ -437,7 +437,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
                       scope="row"
                       className={cx(
                         desk,
-                        "text-start font-normal max-md:min-w-0 max-md:flex-1 max-md:p-0 md:max-lg:col-span-11",
+                        "text-start font-normal max-md:min-w-0 max-md:flex-1 max-md:p-0 large-text:basis-full md:max-lg:col-span-11",
                       )}
                     >
                       <a
@@ -484,7 +484,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
                       role="cell"
                       className={cx(
                         desk,
-                        "text-end whitespace-nowrap max-md:shrink-0 max-md:p-0 md:max-lg:col-span-3 md:text-start",
+                        "text-end whitespace-nowrap max-md:shrink-0 max-md:p-0 large-text:pb-3! md:max-lg:col-span-3 md:text-start",
                       )}
                     >
                       {p.price === null ? (

@@ -48,7 +48,7 @@ export function CheckoutSteps({
                 inHeader ? "gap-1.5" : "gap-1.5 md:gap-2",
                 mobileChips &&
                   cx(
-                    "max-md:h-6.5 max-md:rounded-full max-md:px-2.5 max-md:text-caption",
+                    "max-md:h-6.5 large-text:h-auto! max-md:rounded-full max-md:px-2.5 max-md:text-caption",
                     i === current
                       ? "max-md:bg-brand-primary max-md:font-semibold max-md:text-brand-on-primary"
                       : i < current

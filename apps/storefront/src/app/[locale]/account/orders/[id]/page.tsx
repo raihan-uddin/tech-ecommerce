@@ -288,9 +288,13 @@ export default async function OrderPage({ params, searchParams }: Props) {
             const months = lineWarrantyMonths(i);
             const { replacement, toReturn } = lineInExchanges(i.id, tracking.exchanges);
             return (
-              <li key={i.id} data-testid="order-item" className="flex min-h-21 items-center gap-4">
+              <li
+                key={i.id}
+                data-testid="order-item"
+                className="flex min-h-21 items-center gap-4 large-text:flex-wrap large-text:py-3"
+              >
                 <CartThumb src={i.thumbnail ?? undefined} size={56} />
-                <p className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <p className="flex min-w-0 flex-1 flex-col gap-0.5 large-text:basis-2/3">
                   <span className="text-body font-medium text-fg-primary">
                     {i.product_title ?? i.title}
                   </span>
