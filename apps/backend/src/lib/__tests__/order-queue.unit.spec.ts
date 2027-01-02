@@ -342,6 +342,10 @@ describe("order queue rows (#342)", () => {
     expect(toRow(refunded, codes)).toMatchObject({ status: "paid", to_pack: [] });
     // Refunded and never packed at all.
     expect(toRow(order({ payment_status: "refunded" }), codes).to_pack).toEqual([]);
+    // Medusa says the same when only a part of an advance went back.
+    const part = order({ payment_status: "refunded", all_refunded: false });
+    expect(refundedBeforeSending(part)).toBe(false);
+    expect(toRow(part, codes).to_pack).toHaveLength(2);
     // A part refund: the rest of the order still goes out.
     const partly = order({ payment_status: "partially_refunded", fulfillment_status: "canceled" });
     expect(refundedBeforeSending(partly)).toBe(false);

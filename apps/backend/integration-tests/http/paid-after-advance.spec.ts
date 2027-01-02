@@ -269,6 +269,36 @@ medusaIntegrationTestRunner({
         expect(await shown(exchanged)).toMatchObject(NO_MONEY);
       });
 
+      it("Mark packed: stopped only when all the money went back", async () => {
+        const mark = async (id: string, quantity: number) => {
+          const row = (await api.get("/admin/order-queue?limit=200", opts())).data.orders.find(
+            (o: { id: string }) => o.id === id,
+          );
+          const res = await api.post(
+            `/admin/orders/${id}/fulfillments`,
+            { items: [{ id: await shop.itemOf(id), quantity }] },
+            { ...opts(), headers: { ...opts().headers, "x-order-queue": "1" } },
+          );
+          return [row.to_pack.length, res.status, res.data.code];
+        };
+        const extra = await newOrder(2);
+        expect((await advance(extra, 6000)).status).toBe(200);
+        await edit(extra, 1);
+        await refund(extra, 920);
+        expect(await mark(extra, 1)).toEqual([1, 200, undefined]);
+
+        // The rest is cash on delivery.
+        const part = await newOrder(1);
+        expect((await advance(part, 1000)).status).toBe(200);
+        await refund(part, 400);
+        expect(await mark(part, 1)).toEqual([1, 200, undefined]);
+
+        const all = await newOrder(1);
+        expect((await advance(all, 1000)).status).toBe(200);
+        await refund(all);
+        expect(await mark(all, 1)).toEqual([0, 409, "order_refunded"]);
+      });
+
       it("refunded first, then the product comes back: only what the shop still owes is too much", async () => {
         /** Two products, paid and delivered; one comes back after `first` was refunded. */
         const order = async (first?: number | "all") => {
