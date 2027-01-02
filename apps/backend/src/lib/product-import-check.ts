@@ -15,6 +15,7 @@ import {
 } from "./product-import-problems";
 import { refusedProducts } from "./category-handle";
 import { shopShippingProfileId } from "./shop-shipping-profile";
+import { ordersNotHeld } from "./count-again";
 
 // The check of a whole product CSV file before anything is written (issues 1964, 1985, 1986).
 // Medusa takes the rows as the complete product: what they leave out is deleted.
@@ -643,6 +644,41 @@ async function profiles(
   }));
 }
 
+/**
+ * Variants the file switches counting on for while open orders placed without it hold no stock
+ * (issues 2423, 2473). The products batch refuses the same when the import is written; this says it
+ * at the check, with the order numbers, before anything is written.
+ */
+async function openOrders(
+  container: MedusaContainer,
+  update: FileProduct[],
+  titleOf: (p: FileProduct) => string,
+): Promise<ImportProblem[]> {
+  const on = (v: FileVariant) =>
+    String((v as { manage_inventory?: unknown }).manage_inventory).toLowerCase() === "true";
+  const switched = update.flatMap((p) =>
+    (p.variants ?? []).filter((v) => v.id && on(v)).map((v) => ({ p, v })),
+  );
+  if (!switched.length) return [];
+  const by = await ordersNotHeld(
+    container,
+    switched.map(({ v }) => v.id!),
+  );
+  return switched.flatMap(({ p, v }) => {
+    const orders = by.get(v.id!);
+    if (!orders) return [];
+    return [
+      {
+        kind: "open_orders" as const,
+        product: titleOf(p),
+        ...(v.sku ? { sku: v.sku } : { variant: v.title }),
+        orders: orders.slice(0, MAX_COLUMN_NAMES),
+        more: Math.max(orders.length - MAX_COLUMN_NAMES, 0),
+      },
+    ];
+  });
+}
+
 /** Everything that is wrong with the file, or null. After `fillImportIds`; writes nothing. */
 export async function checkProductImport(
   container: MedusaContainer,
@@ -676,6 +712,7 @@ export async function checkProductImport(
     ...(await links(container, all, shop, titleOf)),
     ...(await unknownAndOptions(container, all, shop, titleOf, read)),
     ...(await profiles(container, file, titleOf)),
+    ...(await openOrders(container, update, titleOf)),
   ];
   if (!problems.length) return null;
   const { shown, more } = capped(problems);

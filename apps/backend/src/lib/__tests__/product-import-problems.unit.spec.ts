@@ -60,6 +60,10 @@ const cases: [ImportProblem, string[]][] = [
   [{ kind: "margin", product: "Dome", variant: "Black" }, ['"Dome" (Black)']],
   [{ kind: "profile", product: "Dome", profile: "Heavy" }, ["Dome", "Heavy"]],
   [
+    { kind: "open_orders", product: "Dome", sku: "CAM-1", orders: [1023, 1024], more: 3 },
+    ['"Dome" (SKU CAM-1)', "#1023, #1024", "3", "Variant Manage Inventory"],
+  ],
+  [
     { kind: "used", column: "Variant Sku", value: "CAM-2", product: "Dome" },
     ["CAM-2", "Variant Sku", "Dome"],
   ],
@@ -180,6 +184,13 @@ describe("the texts of a refused product file (issue 1964)", () => {
     }).en;
     expect(one).toContain("the price of 1 product:");
     expect(one).not.toContain("more");
+    const order = importProblemText({
+      kind: "open_orders",
+      product: "Dome",
+      orders: [1023],
+      more: 0,
+    }).en;
+    expect(order).toContain("order #1023 was placed while it was off and holds no stock");
     expect(importMoreText(1).en).toContain("1 more problem.");
     expect(importMoreText(5).en).toContain("5 more problems.");
   });

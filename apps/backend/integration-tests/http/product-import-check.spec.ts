@@ -838,6 +838,52 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("counting switched on while an open order holds no stock: refused with the order (issues 2423, 2473)", async () => {
+        const [a] = dome.variants;
+        const rows = domeRows({ "Variant Manage Inventory": "TRUE" });
+        const order = () =>
+          getContainer()
+            .resolve(Modules.ORDER)
+            .createOrders({
+              currency_code: "bdt",
+              email: "buyer@example.test",
+              items: [{ title: "Dome", quantity: 1, unit_price: 5000, variant_id: a!.id }],
+            });
+        const problem = (display_id: number) => ({
+          kind: "open_orders",
+          product: "Dome / camera",
+          sku: "CAM-A",
+          orders: [display_id],
+          more: 0,
+        });
+        for (const route of ROUTES) {
+          // Placed before the upload: refused at the upload, the order named in the answer.
+          const first = await order();
+          await refused(rows, [problem(first.display_id)], route);
+          const res = await upload(rows, route);
+          expect(res.data.message).toContain(
+            `order #${first.display_id} was placed while it was off`,
+          );
+          await getContainer().resolve(Modules.ORDER).cancel(first.id);
+
+          // Placed between the upload and "Import": refused when the import starts.
+          const up = await upload(rows, route);
+          expect([up.status, up.data.message]).toEqual([202, undefined]);
+          const second = await order();
+          const start = await confirm(up.data.transaction_id, route);
+          expect(start.status).toBe(400);
+          expect(start.data).toMatchObject({
+            code: "product_import_refused",
+            problems: [problem(second.display_id)],
+          });
+          await getContainer().resolve(Modules.ORDER).cancel(second.id);
+        }
+        const { data } = await getContainer()
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({ entity: "variant", fields: ["manage_inventory"], filters: { id: a!.id } });
+        expect(data[0]).toMatchObject({ manage_inventory: false });
+      });
+
       it("a new product without a price is saved; the shop has no price for it", async () => {
         const seeded = await seedStore(getContainer(), client!);
         const { data } = await upload([newRow("ask", { "Variant Price BDT": "" })]);

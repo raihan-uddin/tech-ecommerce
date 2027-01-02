@@ -24,6 +24,17 @@ describe("requireStepHandler (issue 1042)", () => {
   });
 });
 
+describe("requireStepHandler names the hook that cannot attach (issue 2473)", () => {
+  it("the slug redirects by default, another hook by its own name", () => {
+    expect(() => requireStepHandler("update-products", "update-products", {})).toThrow(
+      /Automatic slug redirects cannot attach/,
+    );
+    expect(() =>
+      requireStepHandler("update-products", "update-products", {}, "Counting switched on again"),
+    ).toThrow(/so Counting switched on again cannot attach/);
+  });
+});
+
 describe("outdatedContentMarks (issue 1739)", () => {
   const prev = [
     { id: "p1", description: "Old." },

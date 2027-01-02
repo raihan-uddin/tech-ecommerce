@@ -97,7 +97,12 @@ export type ImportProblem =
       rows?: number[];
     }
   /** Below cost plus the minimum margin (issue 2439). Only for a role that sees cost prices. */
-  | ({ kind: "margin" } & VariantName);
+  | ({ kind: "margin" } & VariantName)
+  /**
+   * The file switches counting on while open orders of the variant were placed without it
+   * (issues 2423, 2473): the first order numbers and how many more.
+   */
+  | ({ kind: "open_orders"; orders: number[]; more: number } & VariantName);
 
 export type ImportRefusal = { problems: ImportProblem[]; more: number };
 
@@ -356,6 +361,17 @@ export function importProblemText(p: ImportProblem): Pair {
             en: `"${p.value}" is in the file more than once under "${p.column}". Every row needs its own.`,
             bn: `"${p.column}" কলামে "${p.value}" একাধিকবার আছে। প্রতিটি সারিতে আলাদা হতে হবে।`,
           };
+    case "open_orders": {
+      const orders = list(
+        p.orders.map((n) => `#${n}`),
+        p.more,
+      );
+      const one = p.orders.length + p.more === 1;
+      return {
+        en: `${nameOf(p)}: the file switches stock counting on ("Variant Manage Inventory"), but ${one ? "order" : "orders"} ${orders.en} ${one ? "was" : "were"} placed while it was off and ${one ? "holds" : "hold"} no stock. Pack or cancel ${one ? "it" : "them"} first, or leave the cell as it is in the shop.`,
+        bn: `${nameOf(p)}: ফাইলটি স্টক গণনা চালু করছে ("Variant Manage Inventory"), কিন্তু ${orders.bn} নম্বর অর্ডার গণনা বন্ধ থাকার সময় দেওয়া হয়েছিল, তাই এগুলোর জন্য কোনো স্টক রাখা নেই। আগে অর্ডারগুলো প্যাক বা বাতিল করুন, অথবা ঘরটি দোকানে যেমন আছে তেমন রাখুন।`,
+      };
+    }
     case "margin":
       return {
         en: `${nameOf(p)}: the price in the file is below cost plus your minimum margin. Type a higher price. Only the Owner can set such a low price, in the box "Price" on the product's page.`,
