@@ -150,7 +150,7 @@ medusaIntegrationTestRunner({
           .listAuditEntries({ action: "orders.export" });
         expect(log).toHaveLength(1);
         expect(log[0]).toMatchObject({ actor_user_id: accounts.user.id, entity_type: "orders" });
-        expect(log[0]!.after).toEqual({ file: "order_queue", filters: { tab: "packed" }, rows: 2 });
+        expect(log[0]!.after).toEqual({ file: "order_queue", filters: ["tab"], rows: 2 });
       });
 
       it("a cancelled parcel does not cancel the order: it can be packed again (issue 2086)", async () => {

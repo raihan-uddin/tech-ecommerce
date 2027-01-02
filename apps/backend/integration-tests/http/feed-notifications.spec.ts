@@ -49,7 +49,10 @@ medusaIntegrationTestRunner({
         expect(notices[0]).toMatchObject({
           channel: "feed",
           to: staff.user.id,
-          data: { title, description: expect.stringMatching(/completed successfully/) },
+          data: {
+            title,
+            description: expect.stringMatching(/completed successfully|order file is ready/),
+          },
         });
 
         // No failed step: a finished run is removed, a failed one stays to be compensated.

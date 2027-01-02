@@ -196,8 +196,8 @@ export default function SystemStatusPage() {
             bn: "মুছে ফেলার অপেক্ষায় থাকা ব্যক্তিগত ফাইল",
           }}
           help={{
-            en: "Files from customers' messages and quotations that could not be deleted for more than a day. The shop tries again every hour. If the number does not go down, tell the developer.",
-            bn: "গ্রাহকদের মেসেজ ও কোটেশনের যে ফাইলগুলো এক দিনের বেশি সময়েও মোছা যায়নি। শপ প্রতি ঘণ্টায় আবার চেষ্টা করে। সংখ্যা না কমলে ডেভেলপারকে জানান।",
+            en: "Files from customers' messages, quotations and order exports that could not be deleted for more than a day. The shop tries again every hour. If the number does not go down, tell the developer.",
+            bn: "গ্রাহকদের মেসেজ, কোটেশন ও অর্ডার এক্সপোর্টের যে ফাইলগুলো এক দিনের বেশি সময়েও মোছা যায়নি। শপ প্রতি ঘণ্টায় আবার চেষ্টা করে। সংখ্যা না কমলে ডেভেলপারকে জানান।",
           }}
         />
       )}

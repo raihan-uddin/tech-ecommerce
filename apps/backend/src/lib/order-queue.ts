@@ -418,7 +418,7 @@ export const csvCell = (value: string | number | null) => {
 };
 
 /** "2026-12-10 14:05" in Dhaka time: sorts as text and reads the same in any spreadsheet. */
-const dhakaTime = new Intl.DateTimeFormat("sv-SE", {
+export const dhakaTime = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Dhaka",
   dateStyle: "short",
   timeStyle: "short",

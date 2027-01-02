@@ -35,7 +35,8 @@ Notes:
   taka, without what was refunded already; screens show it in place of "paid". An order whose money
   was all refunded is never paid. The order list's **Export** (`POST /admin/orders/export`, issue
   2524) is our route and workflow (`src/workflows/orders/export-orders.ts`): Medusa's columns, the
-  same status, and "Paid too much".
+  same status, and "Paid too much". An order with too much money is `captured`. The file is deleted
+  after 7 days: its key is on the list of `lib/private-files.ts` from before the first line is written.
 - **Partial states** (partly fulfilled, shipped, delivered, captured) count as their step.
 - **A cancelled parcel is not a cancelled order** (issue 2086). Staff cancel a parcel to pack it
   again; the order goes back to the step before it (Paid or New, or the step of its other

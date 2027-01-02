@@ -193,7 +193,8 @@ export const AccountDeletionRequest = model
  * Private files the shop still has to delete (issue 1927): the attachments of contact tickets and
  * the PDFs of quotations, also those of the builder-account module. A row is written together with
  * the change that takes the file off its record and is really deleted once the file is gone
- * (lib/private-files.ts). `updated_at` is the last try, `created_at` since when the file waits.
+ * (lib/private-files.ts). The file of the order list's Export button is listed when it is made and
+ * deleted at `delete_after` (issue 2524). `updated_at` is the last try, `created_at` since when the file waits.
  *
  * One file, one record: whatever copies a ticket or quotation has to store its own file, because
  * a file on this list is deleted without asking who else uses it.
@@ -202,5 +203,6 @@ export const PrivateFileDeletion = model
   .define("private_file_deletion", {
     id: model.id({ prefix: "pfdel" }).primaryKey(),
     file_key: model.text(), // the storage's id of the file, never returned by an API
+    delete_after: model.dateTime().nullable(), // staff may download it until then; null = delete now
   })
   .indexes([{ on: ["file_key"], unique: true, where: "deleted_at IS NULL" }]);

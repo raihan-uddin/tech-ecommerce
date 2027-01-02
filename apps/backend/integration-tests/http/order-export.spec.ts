@@ -1,8 +1,9 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { basename } from "node:path";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { retryPrivateFiles } from "../../src/lib/private-files";
 import { cashOrderShop } from "../helpers/cod-open-payment";
 import { staffUser } from "../helpers/staff";
 
@@ -97,7 +98,7 @@ medusaIntegrationTestRunner({
         }
         expect(row(owes)["Payment Status"]).toBe("partially_captured");
         expect(row(open)["Payment Status"]).toBe("authorized");
-        expect(row(over)["Paid too much"]).toBe("5000");
+        expect(row(over)).toMatchObject({ "Payment Status": "captured", "Paid too much": "5000" });
       });
 
       /** Rows only: orders without money, as many as the test needs. */
@@ -124,6 +125,64 @@ medusaIntegrationTestRunner({
         expect((await exported("?status[]=draft")).rows).toEqual([]);
       });
 
+      const sql = async (query: string, values: unknown[] = []) =>
+        (
+          (await getContainer()
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .raw(query, values as string[])) as { rows: Record<string, unknown>[] }
+        ).rows;
+
+      it("an order that leaves the filter meanwhile pushes no other one out; dates in Dhaka time", async () => {
+        const made = await many(Array.from({ length: 60 }, () => ({ status: "pending" })));
+        const ids = made.map((o) => o.id).sort();
+        await sql(`update "order" set created_at = '2026-12-10T20:30:00Z' where id = ?`, [ids[0]]);
+        const orders = getContainer().resolve(Modules.ORDER);
+        const read = orders.listAndCountOrders.bind(orders);
+        let asked = 0;
+        const spy = jest.spyOn(orders, "listAndCountOrders");
+        spy.mockImplementation(async (...args) => {
+          if (++asked === 2) await orders.completeOrder(ids.slice(0, 10));
+          return (await read(...(args as Parameters<typeof read>))) as never;
+        });
+        const { rows } = await exported("?status[]=pending").finally(() => spy.mockRestore());
+        expect(asked).toBe(2);
+        expect(rows.map((r) => r.Order_ID)).toEqual(ids);
+        expect(rows[0]!.Date).toBe("2026-12-11 02:30");
+      });
+
+      it("the file is deleted after 7 days, and no other file", async () => {
+        const files = getContainer().resolve(Modules.FILE);
+        const other = async (filename: string) =>
+          (
+            await files.createFiles({
+              filename,
+              mimeType: "text/plain",
+              content: Buffer.from("test").toString("base64"),
+              access: "private",
+            })
+          ).id;
+        const others = [
+          await other("contact-ticket-1.txt"),
+          await other("builder-quotation-1.txt"),
+          await other("1767000000000-order-exports.csv"),
+        ];
+        await newOrder(1);
+        const { key } = await exported();
+        const [listed] = await sql(
+          `select file_key, round(extract(epoch from delete_after - created_at) / 3600)::int as hours
+             from private_file_deletion`,
+        );
+        expect(listed).toEqual({ file_key: key, hours: 168 });
+        expect(await retryPrivateFiles(getContainer())).toEqual({ deleted: 0, failed: 0 });
+        expect((await files.getAsBuffer(key)).length).toBeGreaterThan(0);
+
+        await sql(`update private_file_deletion set delete_after = now() - interval '1 minute'`);
+        expect(await retryPrivateFiles(getContainer())).toEqual({ deleted: 1, failed: 0 });
+        await expect(files.getAsBuffer(key)).rejects.toThrow();
+        for (const id of others) expect(String(await files.getAsBuffer(id))).toBe("test");
+        expect(await sql(`select id from private_file_deletion`)).toEqual([]);
+      });
+
       it("text that a spreadsheet would run as a formula stays text; Bangla is readable", async () => {
         const first_name = "Test";
         const address = (address_1: string) => ({ first_name, address_1, city: "ঢাকা" });
@@ -143,11 +202,13 @@ medusaIntegrationTestRunner({
       it("only roles that may export, and the activity log says who did", async () => {
         await newOrder(1);
         const accounts = await staffUser(getContainer(), "accounts");
-        const { key } = await exported("", accounts);
+        const { key } = await exported("?q=01712345001&status[]=pending", accounts);
         const log = await getContainer()
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "orders.export" });
         expect(log.map((e) => e.actor_user_id)).toEqual([accounts.user.id]);
+        // The names of the filters, never what was typed.
+        expect(log[0]!.after).toEqual({ file: "orders", filters: ["q", "status"] });
 
         const sales = await staffUser(getContainer(), "sales_showroom");
         const asSales = { headers: sales.headers, validateStatus: () => true };

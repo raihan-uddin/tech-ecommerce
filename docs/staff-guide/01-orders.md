@@ -370,6 +370,12 @@ The customer gets an email when the order is placed, shipped, out for delivery, 
 Owner, Manager and Accounts can download orders as a file. There are two:
 
 - **Orders → Order queue → Export CSV**: for the daily work. It has the phone numbers, products, courier and tracking numbers, and whether the order is paid. It holds the orders of the filters you chose, at most the newest 1,000.
-- **Orders → Export**: for the accounts. It has the subtotal, delivery, discount, tax and total of each order, and no limit. The file is ready after a moment: open the bell at the top and download it there. In **Payment Status**, `captured` means paid and `partially_captured` means that a part is paid. **Paid too much** is how much more than the order's total the customer paid, in taka: if it is not 0, tell the Owner.
+- **Orders → Export**: for the accounts. It has the subtotal, delivery, discount, tax and total of each order. The filters of the list apply here too: remove them if you need all orders. There is no limit to the number of orders.
+  1. Press **Export**, check the filters in the window and press **Export** again.
+  2. The file is ready after a moment. Open the bell at the top and download it there. Only you get this notice. You can download the file for 7 days, then the shop deletes it.
+  3. Does the notice say that the file could not be made? Wait a few minutes and try again. Does it fail again? Tell the Owner.
+  - **Date** is when the order was placed, in Bangladesh time.
+  - In **Payment Status**, `captured` means paid in full and `partially_captured` means that a part is paid.
+  - **Paid too much** is how much more than the order's total the customer paid, in taka. If it is not 0, do not ask the customer for money, and tell the Owner.
 
-Both files hold customer names and addresses: keep them private and delete them when you finish.
+Both files hold customers' names and addresses, and their phone numbers or emails. Do not send them to anybody who does not need them for the work, and delete them from your computer or phone when you finish.
