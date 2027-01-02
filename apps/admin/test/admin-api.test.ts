@@ -195,7 +195,8 @@ describe("allowedRoute", () => {
     expect(allowedRoute("GET", "/admin/seo/canonical-check")).not.toBeNull();
     expect(allowedRoute("POST", "/admin/seo/canonical-check")).toBeNull();
     expect(allowedRoute("GET", "/admin/seo/canonical-check/x")).toBeNull();
-    for (const path of ["/admin/seo", "/admin/seo/indexnow", "/admin/seo/overrides"]) {
+    // The SEO Center's own routes (issue 587) are listed there; these stay out.
+    for (const path of ["/admin/seo", "/admin/seo/metrics", "/admin/seo/overrides"]) {
       expect(allowedRoute("GET", path), path).toBeNull();
       expect(allowedRoute("POST", path), path).toBeNull();
     }
@@ -303,6 +304,24 @@ describe("allowedRoute", () => {
       expect(check(bad), JSON.stringify(bad)).toEqual({ status: 403, error: "refused" });
     }
     expect(checkBody(req, bytes("{not json"))).toEqual({ status: 403, error: "refused" });
+  });
+
+  it("lets the SEO Center's buttons send an empty body only (issue 587)", () => {
+    const bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
+    for (const path of ["/admin/seo/indexnow", "/admin/seo/sitemaps", "/admin/seo/issues/run"]) {
+      const req = { ...base, method: "POST", path };
+      expect(checkBody(req, bytes("{}")), path).toMatchObject({ contentType: "application/json" });
+      for (const bad of ['{"urls":["https://x.example/"]}', "[]", "null"]) {
+        expect(checkBody(req, bytes(bad)), `${path} ${bad}`).toEqual({
+          status: 403,
+          error: "refused",
+        });
+      }
+    }
+    // Reads only for the rest of the SEO routes.
+    expect(allowedRoute("GET", "/admin/seo/feeds")).not.toBeNull();
+    expect(allowedRoute("POST", "/admin/seo/feeds")).toBeNull();
+    expect(allowedRoute("POST", "/admin/seo/metrics/run")).toBeNull();
   });
 
   it("forwards the checked value, not the bytes as sent", () => {

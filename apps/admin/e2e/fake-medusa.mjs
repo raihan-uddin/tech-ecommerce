@@ -7,6 +7,12 @@ import {
   resetPromotions,
   setPromotionsFake,
 } from "./fake-promotions.mjs";
+import {
+  resetSeoCenter,
+  seoCenterRoute,
+  seoCenterWrites,
+  setSeoCenterFake,
+} from "./fake-seo-center.mjs";
 
 const port = Number(process.env.PORT ?? 4011);
 const log = [];
@@ -1052,10 +1058,9 @@ function homeRoute(req, url) {
 // --- Apps & integrations (issue 576): the three reads of the screen, shaped as the real routes
 // answer. The email connector carries a masked key and field values on purpose: the e2e checks
 // none of them reaches the page. Each read refuses a role without its right, as route-table.ts.
+// IndexNow and the feeds are answered by the SEO Center's fake (fake-seo-center.mjs, issue 587).
 const APPS_RIGHTS = {
   "/admin/integrations": "integrations.keys.view_status",
-  "/admin/seo/indexnow": "content.view",
-  "/admin/seo/feeds": "content.view",
 };
 function appsRoute(req, url) {
   const right = APPS_RIGHTS[url.pathname];
@@ -1133,12 +1138,6 @@ function appsRoute(req, url) {
         ),
       ],
     },
-    "/admin/seo/indexnow": {
-      enabled: true,
-      key_url: "https://shop.example/fakeindexnowkey.txt",
-      log: null,
-    },
-    "/admin/seo/feeds": { available: true, site_url: "https://shop.example", included: 120 },
   };
   return [200, answers[url.pathname]];
 }
@@ -1190,6 +1189,7 @@ const server = createServer(async (req, res) => {
     BRANDS.length = SEEDED.brands;
     CATEGORIES.length = SEEDED.categories;
     resetPromotions(); // Promotions (issue 2391)
+    resetSeoCenter(); // SEO & growth (issue 587)
     resetBrands(); // Brands (issue 394)
     fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
@@ -1209,6 +1209,9 @@ const server = createServer(async (req, res) => {
     return res.end(PNG);
   }
   if (req.method === "GET" && url.pathname === "/fake/state") return send(res, 200, product);
+  if (req.method === "GET" && url.pathname === "/fake/seo-center") {
+    return send(res, 200, seoCenterWrites()); // SEO & growth (issue 587)
+  }
   if (req.method === "GET" && url.pathname === "/fake/promotions") {
     return send(res, 200, promotionsState());
   }
@@ -1441,6 +1444,12 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 200, { created: [], updated, deleted: { ids: [] } });
   }
+  if (req.method === "POST" && url.pathname === "/fake/seo-center") {
+    setSeoCenterFake(body ?? {});
+    return send(res, 204);
+  }
+  const seoCenter = seoCenterRoute(req, url, body, { me }); // SEO & growth (issue 587)
+  if (seoCenter) return send(res, seoCenter[0], seoCenter[1]);
   const branded = brandsRoute(req, url, body ?? {}, me); // Brands (issue 394)
   if (branded) return send(res, ...branded);
   const promoted = promotionsRoute(req, url, body, { me, catalogue: products });
