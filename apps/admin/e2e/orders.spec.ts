@@ -449,28 +449,41 @@ test("a role without orders.view is told so", async ({ page }) => {
   expect(await apiLog()).not.toContain("GET /admin/order-queue");
 });
 
+/** How many pixels the page is wider than the screen. */
+const overflow = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+for (const width of [1280, 1024, 768]) {
+  test(`${width}: no row of any tab is wider than the screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await as(page, MANAGER);
+    for (const tab of ["new", "all"]) {
+      await page.goto(`/orders?tab=${tab}`);
+      // Measured with the rows in: while they load there is nothing wide on the page.
+      await expect(page.getByRole("link", { name: /^Open order / }).first()).toBeVisible();
+      expect(await overflow(page), tab).toBeLessThanOrEqual(0);
+    }
+  });
+}
+
 for (const width of [768, 390]) {
-  test(`${width}: the list fits, phones get cards, the drawer opens`, async ({ page }) => {
+  test(`${width}: the list fits as cards, the drawer opens`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await as(page, MANAGER);
     await page.goto("/orders?tab=new");
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
+    // Cards, not the table: it has too many columns for a tablet.
+    await expect(page.locator("table")).toBeHidden();
+    const cards = page.getByRole("list", { name: "Orders" }).locator("> li");
+    await expect(cards).toHaveCount(16);
+    await expect(cards.first()).toContainText(no(1100));
+    await expect(cards.first()).toContainText(/1\dm/);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
     if (width < 768) {
-      await expect(page.locator("table")).toBeHidden();
       // The filters fold away behind one button.
       await expect(page.getByRole("combobox", { name: "Payment" })).toBeHidden();
       await page.getByRole("button", { name: "Filters" }).click();
       await expect(page.getByRole("combobox", { name: "Payment" })).toBeVisible();
       await page.getByRole("button", { name: "Filters" }).click();
-      const cards = page.getByRole("list", { name: "Orders" }).locator("> li");
-      await expect(cards).toHaveCount(16);
-      await expect(cards.first()).toContainText(no(1100));
-      await expect(cards.first()).toContainText(/1\dm/);
-    } else {
-      await expect(page.locator("table tbody tr")).toHaveCount(16);
     }
     await shot(page, `orders-${width}`);
     await page
