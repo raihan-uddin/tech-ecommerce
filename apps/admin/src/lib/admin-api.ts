@@ -24,6 +24,7 @@ const ID: Record<string, RegExp> = {
   promotion: new RegExp(`^promo_${ULID}$`),
   campaign: new RegExp(`^procamp_${ULID}$`),
   brand: new RegExp(`^brand_${ULID}$`),
+  return: new RegExp(`^return_${ULID}$`),
   user: new RegExp(`^user_${ULID}$`),
   invite: new RegExp(`^invite_${ULID}$`),
 };
@@ -38,6 +39,8 @@ export const isBrandId = (value: string): boolean => ID.brand!.test(value);
 export const isCustomerId = (value: string): boolean => ID.customer!.test(value);
 export const isPriceListId = (value: string): boolean => ID.price_list!.test(value);
 export const isPromotionId = (value: string): boolean => ID.promotion!.test(value);
+/** Whether `value` is a return id (the returns board's drawer address). */
+export const isReturnId = (value: string): boolean => ID.return!.test(value);
 
 type Route = {
   methods: Method[];
@@ -70,6 +73,24 @@ export function isStatusBatch(json: unknown): boolean {
 
 const isPlain = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Cancelling a return (issue 440): Medusa's own route, sent with nothing in it. */
+export const isEmptyBody = (json: unknown): boolean =>
+  isPlain(json) && Object.keys(json).length === 0;
+
+/**
+ * What the returns board writes about a return (issue 440): `{ message }` after declining or
+ * cancelling it (at most 500 characters, or null to take it back), or `{ finished }`. Never both,
+ * and never `reason`: a replacement's steps stay in the old admin.
+ */
+export function isReturnNoticeBody(json: unknown): boolean {
+  if (!isPlain(json)) return false;
+  const keys = Object.keys(json).join();
+  if (keys === "finished") return typeof json.finished === "boolean";
+  if (keys !== "message") return false;
+  const m = json.message;
+  return m === null || (typeof m === "string" && [...m].length <= 500);
+}
 
 export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/me/permissions" },
@@ -132,6 +153,15 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["POST"], path: "/admin/orders/:order/notes" },
   // The order's invoice (issue 2406): a PDF, `orders.view`. The only path with a dot.
   { methods: ["GET"], path: "/admin/orders/:order/invoice.pdf", file: "application/pdf" },
+  // Returns board (issues 437, 440): the open returns, how each stands (the server works it out)
+  // and the writes the old admin's return card makes. Reading: `orders.view`; writing:
+  // `refunds.create`, audited on the server (order.return_notice; Medusa's own for the others).
+  { methods: ["GET"], path: "/admin/returns" },
+  { methods: ["GET"], path: "/admin/orders/:order/return-notices" },
+  // Decline a customer's request (Medusa deletes it); takes no body.
+  { methods: ["DELETE"], path: "/admin/returns/:return/request" },
+  { methods: ["POST"], path: "/admin/returns/:return/cancel", body: isEmptyBody },
+  { methods: ["POST"], path: "/admin/returns/:return/notice", body: isReturnNoticeBody },
   // Customers (issue 422): the list, one customer with its figures, orders, quotations and the
   // audit entries about it. Read only: changes are made in the old admin for now.
   { methods: ["GET"], path: "/admin/customers" },

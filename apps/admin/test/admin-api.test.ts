@@ -131,6 +131,66 @@ describe("allowedRoute", () => {
     ]);
   });
 
+  it("lets the returns board read the open returns and write only what the old card writes (issue 440)", () => {
+    const ret = "return_01JG3Z8Q4W5E6R7T8Y9W0VR012";
+    const order = "order_01JG3Z8Q4W5E6R7T8Y9W0V1005";
+    expect(allowedRoute("GET", "/admin/returns")).not.toBeNull();
+    expect(allowedRoute("GET", `/admin/orders/${order}/return-notices`)).not.toBeNull();
+    expect(allowedRoute("DELETE", `/admin/returns/${ret}/request`)).not.toBeNull();
+    expect(allowedRoute("POST", `/admin/returns/${ret}/cancel`)).not.toBeNull();
+    expect(allowedRoute("POST", `/admin/returns/${ret}/notice`)).not.toBeNull();
+    for (const [method, path] of [
+      ["POST", "/admin/returns"],
+      ["GET", `/admin/returns/${ret}`],
+      ["POST", `/admin/returns/${ret}/request`],
+      ["POST", `/admin/returns/${ret}/receive`],
+      ["POST", `/admin/returns/${ret}/not-coming`],
+      ["POST", `/admin/returns/${ret}/not-charged`],
+      ["DELETE", `/admin/returns/${ret}`],
+      ["POST", "/admin/returns/return_1/cancel"],
+      ["POST", `/admin/returns/${order}/cancel`],
+      ["GET", "/admin/claims"],
+      ["GET", "/admin/exchanges"],
+    ] as const) {
+      expect(allowedRoute(method, path), `${method} ${path}`).toBeNull();
+    }
+  });
+
+  it("the returns board's bodies: cancel sends nothing, a notice a message or finished only", () => {
+    const ret = "return_01JG3Z8Q4W5E6R7T8Y9W0VR012";
+    const post = (path: string) => ({
+      method: "POST",
+      path,
+      search: "",
+      site: "same-origin",
+      contentType: "application/json",
+      contentLength: 10,
+    });
+    const sent = (path: string, json: unknown) =>
+      "body" in
+      checkBody(post(path), new TextEncoder().encode(JSON.stringify(json)).buffer as ArrayBuffer);
+    const cancel = `/admin/returns/${ret}/cancel`;
+    const notice = `/admin/returns/${ret}/notice`;
+    expect(sent(cancel, {})).toBe(true);
+    expect(sent(cancel, { no_notification: true })).toBe(false);
+    expect(sent(notice, { message: "Sorry, it was used." })).toBe(true);
+    expect(sent(notice, { message: null })).toBe(true);
+    expect(sent(notice, { message: "ব".repeat(500) })).toBe(true);
+    expect(sent(notice, { finished: true })).toBe(true);
+    expect(sent(notice, { finished: false })).toBe(true);
+    for (const bad of [
+      {},
+      { message: "x".repeat(501) },
+      { message: 1 },
+      { finished: "yes" },
+      { message: "x", finished: true },
+      { finished: true, reason: "lost" },
+      [],
+    ]) {
+      expect(sent(notice, bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
   it("matches a path only in its plain spelling", () => {
     for (const path of [
       "/admin/products/prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2B/",
@@ -380,6 +440,7 @@ describe("allowedRoute", () => {
             "promotion",
             "campaign",
             "brand",
+            "return",
             "user",
             "invite",
           ],
