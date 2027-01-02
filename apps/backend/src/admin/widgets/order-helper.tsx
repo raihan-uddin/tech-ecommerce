@@ -596,10 +596,15 @@ function CourierForm({
               value={url}
               onChange={(e) => setUrl(e.target.value)}
             />
-            {courier?.tracking_url_template && !url && (
+            {courier?.tracking_url_template && !url ? (
               <Help
                 en="Leave empty: the customer gets this courier's tracking link automatically."
                 bn="ফাঁকা রাখুন: গ্রাহক এই কুরিয়ারের ট্র্যাকিং লিংক নিজে থেকেই পাবেন।"
+              />
+            ) : (
+              <Help
+                en="Only a link that starts with https://, to the website of a courier whose link is saved under Settings → Business & legal → Couriers. If you have none, leave this empty: the customer still gets the courier and the tracking number."
+                bn="শুধু https:// দিয়ে শুরু হওয়া লিংক দিন, আর তা এমন কুরিয়ারের ওয়েবসাইটের হতে হবে, যার লিংক Settings → Business & legal → কুরিয়ার ট্যাবে সেভ করা আছে। লিংক না থাকলে ঘরটি ফাঁকা রাখুন: গ্রাহক তবু কুরিয়ারের নাম ও ট্র্যাকিং নম্বর পাবেন।"
               />
             )}
             {urlError && (

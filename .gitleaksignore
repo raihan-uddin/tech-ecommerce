@@ -1,3 +1,6 @@
 # False positives only. Each line: <commit>:<file>:<rule>:<line>
 # Figma file key (public id that appears in every Figma URL, not a secret)
 6162d2a40ccd2551cca697805251ca5b668c6787:tools/backlog/BRIEF.md:generic-api-key:9
+# Made-up gateway and courier keys of a test
+419eb5b349f1c0ab3f24fd186d42a34cd2f39139:apps/backend/integration-tests/http/settings-notice.spec.ts:generic-api-key:254
+419eb5b349f1c0ab3f24fd186d42a34cd2f39139:apps/backend/integration-tests/http/settings-notice.spec.ts:generic-api-key:255

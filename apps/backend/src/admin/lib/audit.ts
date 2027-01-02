@@ -153,7 +153,7 @@ export function diffRows(before: unknown, after: unknown, lang: Lang = "en") {
   const b = flatten(before);
   const a = flatten(after);
   return [...new Set([...Object.keys(b), ...Object.keys(a)])]
-    .filter((k) => JSON.stringify(b[k]) !== JSON.stringify(a[k]))
+    .filter((k) => k !== "_changed" && JSON.stringify(b[k]) !== JSON.stringify(a[k]))
     .sort()
     .map((key) => ({ key, before: show(key, b[key], lang), after: show(key, a[key], lang) }));
 }

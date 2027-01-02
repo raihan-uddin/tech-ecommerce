@@ -18,7 +18,7 @@ import {
   usePermissions,
 } from "../lib/permissions";
 import { noticeOf } from "../lib/margin-refusal";
-import { errorText, isTaxRefusal, isTwoFactorRefusal } from "../lib/sdk";
+import { errorText, isShopTextRefusal, isTaxRefusal, isTwoFactorRefusal } from "../lib/sdk";
 
 const STYLE_ID = "tn-menu-guard";
 const SETTINGS_LINK = 'a[href="/app/settings"]';
@@ -89,15 +89,18 @@ const MenuGuard = () => {
       }),
     [queries],
   );
-  // Medusa's region and store forms: why the VAT values in them were refused.
+  // Medusa's region and store forms: why the VAT values or the name in them were refused.
   useEffect(
     () =>
       queries.getMutationCache().subscribe((event) => {
         if (event.type !== "updated" || event.action.type !== "error") return;
         if (isTaxRefusal(event.action.error))
           noticeOf(queries, errorText(event.action.error), "tax-refusal");
+        // Our own settings page says it itself.
+        if (pathname.startsWith("/settings/store") && isShopTextRefusal(event.action.error))
+          noticeOf(queries, errorText(event.action.error), "shop-name-refusal");
       }),
-    [queries],
+    [queries, pathname],
   );
   return null;
 };

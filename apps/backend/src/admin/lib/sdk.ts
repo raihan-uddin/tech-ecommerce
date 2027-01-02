@@ -9,6 +9,11 @@ import {
   RULED_PRICE,
   TOO_MANY_PRICES,
 } from "../../lib/price-margin-text";
+import {
+  COURIER_NAME_ADDRESS,
+  PARCEL_LINK_REFUSED,
+  PARCEL_NUMBER_ADDRESS,
+} from "../../lib/parcel-link-text";
 import { CURRENCY_LIST_REFUSED, TAX_BUSY, TAX_OWNER_ONLY } from "../../lib/tax-setting-text";
 import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
@@ -237,6 +242,13 @@ const KNOWN_BN: Record<string, string> = {
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
+  // lib/parcel-link-text.ts
+  [PARCEL_LINK_REFUSED]:
+    "কিছু সেভ হয়নি: এই ট্র্যাকিং লিংকটি https:// দিয়ে শুরু হয়নি, অথবা এটি এমন কোনো কুরিয়ারের ওয়েবসাইটের নয়, যার লিংক Settings → Business & legal → কুরিয়ার ট্যাবে সেভ করা আছে। লিংকটি ঠিক করুন, অথবা ঘরটি ফাঁকা রাখুন। কুরিয়ারের লিংক কি সেখানে এখনো সেভ করা নেই? মালিককে যোগ করতে বলুন।",
+  [PARCEL_NUMBER_ADDRESS]:
+    "কিছু সেভ হয়নি: ট্র্যাকিং নম্বরের ঘরে ওয়েব ঠিকানা দেওয়া যাবে না। শুধু নম্বরটি লিখুন।",
+  [COURIER_NAME_ADDRESS]:
+    "কিছু সেভ হয়নি: কুরিয়ারের নামে ওয়েব ঠিকানা দেওয়া যাবে না। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন।",
   // lib/tax-setting-text.ts
   [TAX_OWNER_ONLY]:
     "কিছুই সেভ হয়নি। ভ্যাটের সেটিংস (দামের মধ্যে ভ্যাট ধরা আছে কি না, আর ভ্যাট নিজে থেকে যোগ হবে কি না), শপের মুদ্রাগুলো এবং রিজিয়নের মুদ্রা ও দেশ শুধু মালিক বদলাতে পারেন। এগুলো যেমন আছে তেমনই রাখুন, অথবা মালিককে বলুন।",
@@ -312,6 +324,12 @@ const KNOWN_BN: Record<string, string> = {
   "This request is not open any more.": "এই অনুরোধটি আর চলমান নেই।",
   // src/lib/payments/open-sessions.ts
   "Switch this connection off and save first.": "আগে এই সংযোগটি বন্ধ করে সেভ করুন।",
+  // src/modules/integrations/catalog.ts
+  "The sender name can have at most 70 characters.": "প্রেরকের নাম সর্বোচ্চ 70 অক্ষরের হতে পারে।",
+  "Write the sender name in normal letters, without line breaks or hidden characters.":
+    "প্রেরকের নাম সাধারণ অক্ষরে লিখুন; নতুন লাইন বা লুকানো অক্ষর দেওয়া যাবে না।",
+  "The reply-to email is too long: at most 64 characters before the @, and 254 in all.":
+    "উত্তর পাঠানোর ইমেইল বেশি লম্বা: @-এর আগে সর্বোচ্চ 64 অক্ষর, সব মিলিয়ে সর্বোচ্চ 254 অক্ষর।",
   // src/api/admin/integrations/[slug]/secrets/[field]/route.ts
   "This connection is in use. Save a new key instead, or empty one of its required text boxes and save first.":
     "এই সংযোগটি চালু আছে। বদলে নতুন কী সেভ করুন, অথবা আগে একটি আবশ্যক লেখার ঘর ফাঁকা করে সেভ করুন।",
@@ -451,6 +469,10 @@ export function photosNotSaved(err: unknown): Text | null {
 export const isTaxRefusal = (err: unknown) =>
   [TAX_OWNER_ONLY, TAX_BUSY, CURRENCY_LIST_REFUSED].includes(errorMessage(err));
 
+/** The shop's name was refused (lib/shop-text-guard.ts); Settings → Store is Medusa's own form too. */
+export const isShopTextRefusal = (err: unknown) =>
+  /^Nothing was saved: “.+” .*The shop's name and showroom address/.test(errorMessage(err));
+
 /** The names as `namesOf` (src/lib/price-margin-guard.ts) lists them, "and 4 more" in বাংলা. */
 const namesBn = (names: string) => names.replace(/ and (\d+) more$/, " এবং আরও $1টি");
 
@@ -463,6 +485,18 @@ const taka = (amount: string) =>
 
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
+  // shopTextRefused in lib/notifications/gate.ts
+  [
+    /^Nothing was saved: “(.+)” is not on the shop's own website\. The shop's name and showroom address are in every email to customers, so a web address in them can only be the shop's own\. If you did not mean to write a web address, put a space after the full stop\. If a word is stuck to the shop's own address, put a space between them\.$/,
+    (address) =>
+      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। শপের নাম ও শোরুমের ঠিকানা গ্রাহকের প্রতিটি ইমেইলে যায়, তাই সেখানে শুধু শপের নিজের ওয়েব ঠিকানা দেওয়া যায়। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন। শপের নিজের ঠিকানার সাথে অন্য লেখা লেগে থাকলে মাঝে একটি স্পেস দিন।`,
+  ],
+  // addressRefused in lib/notifications/gate.ts
+  [
+    /^Nothing was saved: “(.+)” is not on the shop's own website\. In a message to customers,/,
+    (address) =>
+      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। গ্রাহককে পাঠানো মেসেজে শুধু শপের নিজের ওয়েব ঠিকানা দিন। অথবা “ভেরিয়েবল” লাইনে { } চিহ্নের ভেতরে _url দিয়ে শেষ হওয়া কোনো লিংক থাকলে সেটি দিন। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন। শপের নিজের ঠিকানার সাথে অন্য লেখা লেগে থাকলে মাঝে একটি স্পেস দিন।`,
+  ],
   // lib/erase-refusals.ts
   [
     /^Nothing was erased\. The shop still holds online money of order #(\d+) that is not settled\. Go to Orders → Order queue and settle it in the list at the top\. After that you can erase\.( A new payment can take 15 minutes to appear\.)?$/,
@@ -582,7 +616,11 @@ const DOOR_PART_BN: Record<string, string> = {
   "Backup battery": "ব্যাকআপ ব্যাটারি",
 };
 
-function knownBn(en: string): string | undefined {
+/** A connector's error has the box's key before it: our own sentences name the box themselves. */
+const withoutKey = (en: string) => en.replace(/^[a-z\d_]+: ✖ /, "");
+
+function knownBn(message: string): string | undefined {
+  const en = withoutKey(message);
   if (KNOWN_BN[en]) return KNOWN_BN[en];
   for (const [pattern, bn] of KNOWN_BN_WITH_VALUES) {
     const found = pattern.exec(en);
@@ -592,7 +630,10 @@ function knownBn(en: string): string | undefined {
 }
 
 /** A server message shown as it is, with its বাংলা when we know it. */
-export const knownText = (en: string): Text => ({ en, bn: knownBn(en) ?? en });
+export const knownText = (message: string): Text => {
+  const bn = knownBn(message);
+  return bn ? { en: withoutKey(message), bn } : { en: message, bn: message };
+};
 
 /**
  * The error in both languages for `t()`: known server messages and common statuses get বাংলা;
@@ -600,8 +641,8 @@ export const knownText = (en: string): Text => ({ en, bn: knownBn(en) ?? en });
  */
 export function errorText(err: unknown): Text {
   const en = errorMessage(err);
-  const known = knownBn(en);
-  if (known) return { en, bn: known };
+  const known = knownText(en);
+  if (known.bn !== en) return known;
   const status = err instanceof FetchError ? err.status : undefined;
   if (status === 401) return { en, bn: "আবার লগইন করুন।" };
   if (status === 403) return { en, bn: "আপনার রোলে এটি করা যায় না।" };

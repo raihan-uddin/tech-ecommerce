@@ -516,7 +516,7 @@ const settingsRead: Need = {
 const OWNER_ONLY_TEMPLATES = ["password_reset", "staff_password_reset", "staff_invite"];
 
 /**
- * Setting writes: `tax` (#627), `pricing` and `order_alerts` are Owner only; a change to the password-reset or staff-invite
+ * Setting writes: `tax` (#627), `pricing`, `order_alerts` and `couriers` are Owner only; a change to the password-reset or staff-invite
  * notification templates is Owner only (#368); a `business` save that changes nothing but
  * `highlights` is also open to `content.publish` (Content & SEO); everything else settings.edit.
  */
@@ -528,6 +528,8 @@ const settingsWrite: Need = {
     if (k === "pricing") return OWNER;
     // The addresses that get the order emails, with the customer's details.
     if (k === "order_alerts") return OWNER;
+    // The tracking links in the emails to customers.
+    if (k === "couriers") return OWNER;
     // Staff sign-in rules (lockout, session limits, password length; issue 288): Owner only.
     if (k === "staff_login") return OWNER;
     // The Package Builder rules have their own key (issue 566).
