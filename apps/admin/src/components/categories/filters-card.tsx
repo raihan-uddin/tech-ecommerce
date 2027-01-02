@@ -16,6 +16,7 @@ import {
   type Display,
 } from "../../lib/categories.ts";
 import { CATEGORIES } from "../../lib/messages.ts";
+import { pressedTwice } from "../../lib/one-click.ts";
 import { readAgain } from "../../lib/read-again.ts";
 import { QueryView } from "../screen-state.tsx";
 import { Card } from "../ui/index.ts";
@@ -157,7 +158,11 @@ function Filters({
                     label={<span className="sr-only">{T.on(name)}</span>}
                     checked={shown}
                     aria-disabled={busy || undefined}
-                    onChange={(e) => save({ attribute_id: row.id, is_facet: e.target.checked })}
+                    onChange={(e) => {
+                      // A checkbox changes with a click, from the keyboard too.
+                      if (pressedTwice(e.nativeEvent as MouseEvent, e.currentTarget)) return;
+                      save({ attribute_id: row.id, is_facet: e.target.checked });
+                    }}
                   />
                   <Select
                     variant="inline"

@@ -428,6 +428,67 @@ test("a filter page can be hidden from Google", async ({ page }) => {
   expect((await state()).pages[0].published).toBe(false);
 });
 
+test("pressed twice, a filter page and a filter are switched once", async ({ page }) => {
+  await open(page);
+  const pages = card(page, "Filter pages that Google may index");
+  const filters = card(page, "Filter attributes");
+  const places = [
+    {
+      control: pages.getByRole("button", { name: /(Hide from|Let) Google.*: Acme CCTV Camera/ }),
+      write: /\/api\/admin\/filter-pages\/\w+$/,
+      read: /\/api\/admin\/filter-pages\?/,
+      key: "Enter",
+      now: async () => (await state()).pages[0].published,
+    },
+    {
+      control: filters.getByRole("switch").first(),
+      write: /\/api\/admin\/categories\/\w+\/attributes$/,
+      read: /\/api\/admin\/attributes\?/,
+      key: "Space",
+      now: async () => (await state()).filters[0].category.is_facet,
+    },
+  ];
+  for (const { control, write, read, key, now } of places) {
+    let writes = 0;
+    page.on("request", (r) => {
+      if (r.method() === "POST" && write.test(r.url())) writes += 1;
+    });
+    // Each second press comes after the first is saved and the new list is read and drawn.
+    const settled = () => page.waitForResponse((r) => read.test(r.url()));
+    const idle = () => expect(control).not.toHaveAttribute("aria-disabled", "true");
+    const start = await now();
+    await control.scrollIntoViewIfNeeded();
+    const box = (await control.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    let list = settled();
+    await page.mouse.move(x, y);
+    await page.mouse.down({ clickCount: 1 });
+    await page.mouse.up({ clickCount: 1 });
+    await list;
+    await idle();
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await page.waitForTimeout(500);
+    expect(await now()).toBe(!start);
+    expect(writes).toBe(1);
+
+    await control.focus();
+    list = settled();
+    await page.keyboard.press(key);
+    await list;
+    await idle();
+    await page.keyboard.press(key);
+    await page.waitForTimeout(500);
+    expect(await now()).toBe(start);
+    expect(writes).toBe(2);
+
+    // A press of its own works again.
+    await page.keyboard.press(key);
+    await expect.poll(now).toBe(!start);
+    await idle();
+  }
+});
+
 test("roles: the writer has the texts, a viewer only looks, and others are told", async ({
   page,
 }) => {

@@ -11,6 +11,7 @@ import {
   type FilterPage,
 } from "../../lib/categories.ts";
 import { CATEGORIES } from "../../lib/messages.ts";
+import { pressedTwice } from "../../lib/one-click.ts";
 import { readAgain } from "../../lib/read-again.ts";
 import { QueryView } from "../screen-state.tsx";
 import { Card, pillClass, ResponsiveTable, type Column } from "../ui/index.ts";
@@ -87,7 +88,9 @@ export function FilterPagesCard({
                 type="button"
                 aria-label={`${p.published ? T.hide : T.show}: ${filterPageName(p)}`}
                 aria-disabled={publish.isPending || undefined}
-                onClick={() => !publish.isPending && publish.mutate(p)}
+                onClick={(e) => {
+                  if (!pressedTwice(e, e.currentTarget) && !publish.isPending) publish.mutate(p);
+                }}
                 className="rounded-full px-2 py-1 text-body-sm font-semibold text-brand-primary-text hover:bg-brand-primary-soft focus-visible:outline-2 focus-visible:outline-focus-ring"
               >
                 {p.published ? T.hide : T.show}
