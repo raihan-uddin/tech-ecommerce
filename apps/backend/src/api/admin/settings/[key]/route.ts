@@ -22,6 +22,7 @@ import { applyListingOrder } from "../../../../lib/search/sync";
 import { refreshStockStates } from "../../../../lib/stock-refresh";
 import { SHOP_SETTINGS_MODULE } from "../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../modules/shop-settings/service";
+import { themeTags } from "../../../../lib/theme-flags";
 import { orThemeBusy, staffEmail } from "../../../../lib/theme-history";
 import { logoProblem, paymentLogosProblem } from "../../../../lib/theme-logos";
 import { runThemePublish } from "../../../../workflows/settings/theme-history";
@@ -239,10 +240,10 @@ export async function POST(
     (result.previous?.out_of_stock_listing ?? "last") !==
       (result.value.out_of_stock_listing ?? "last");
   if (STOREFRONT_KEYS.has(key) && !listingChanged) {
-    // The theme has its own tag, served stale while it refreshes (issue 1454); everything else on
-    // `settings` (delivery, payments, business details) expires at once.
+    // The theme has its own tags (`themeTags`); everything else is on `settings` (delivery,
+    // payments, business details), which expires at once.
     void revalidateStorefront(
-      [key === "theme" ? "theme" : "settings"],
+      key === "theme" ? themeTags(result.previous, result.value) : ["settings"],
       req.scope.resolve(ContainerRegistrationKeys.LOGGER),
     );
   }

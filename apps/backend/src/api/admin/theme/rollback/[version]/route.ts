@@ -9,6 +9,7 @@ import {
   staffEmail,
   THEME_VERSIONS_KEY,
 } from "../../../../../lib/theme-history";
+import { themeTags } from "../../../../../lib/theme-flags";
 import { SHOP_SETTINGS_MODULE } from "../../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../../modules/shop-settings/service";
 import { runThemePublish } from "../../../../../workflows/settings/theme-history";
@@ -50,7 +51,10 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     }),
   );
   if (!result) return;
-  // Its own tag, served stale while it refreshes (issue 1454); the whole host is purged.
-  void revalidateStorefront(["theme"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
+  // Its own tags (`themeTags`); the whole host is purged.
+  void revalidateStorefront(
+    themeTags(result.previous, result.value),
+    req.scope.resolve(ContainerRegistrationKeys.LOGGER),
+  );
   res.json({ value: result.value, version: result.version });
 }

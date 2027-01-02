@@ -15,6 +15,29 @@ export async function themeFlagOn(container: MedusaContainer, flag: DefaultOnFla
   return themeFlagValue(theme?.flags, flag);
 }
 
+/** The switches that open or close whole pages (the storefront answers 404 while one is off). */
+const PAGE_SWITCHES = [
+  "package_builder",
+  "security_builder",
+  "wishlist",
+  "compare",
+  "bangla_site",
+] as const;
+
+/**
+ * The storefront tags to drop after a theme publish. `theme` is served stale while it refreshes
+ * (issue 1454); when a page switch changed, `theme-switches` goes along, which expires at once, so
+ * no visitor gets a 404 for a page just switched on or sees one just switched off (issue 2529).
+ */
+export function themeTags(previous: unknown, value: unknown): string[] {
+  const flags = (theme: unknown) =>
+    (theme as { flags?: Record<string, unknown> } | null)?.flags ?? {};
+  const [before, after] = [flags(previous), flags(value)];
+  return PAGE_SWITCHES.some((f) => before[f] !== after[f])
+    ? ["theme", "theme-switches"]
+    : ["theme"];
+}
+
 /**
  * Middleware: 404 for a shopper route of a feature the shop switched off. The data is kept, so
  * switching it on again brings everything back.

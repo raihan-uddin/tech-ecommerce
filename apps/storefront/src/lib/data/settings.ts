@@ -217,7 +217,7 @@ const cachedPublishedTheme = unstable_cache(
     return res?.storefront?.theme ?? null;
   },
   ["published-theme"],
-  { tags: [tags.theme], revalidate: SAFETY_REVALIDATE_SECONDS },
+  { tags: [tags.theme, tags.themeSwitches], revalidate: SAFETY_REVALIDATE_SECONDS },
 );
 
 /** Throws when Medusa is down and nothing was read before. */

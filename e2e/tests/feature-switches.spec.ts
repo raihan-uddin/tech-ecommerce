@@ -379,3 +379,51 @@ test.describe("Reviews and Q&A switches (#1428, #1429)", () => {
     await expect(page.locator("main").getByText("Rating", { exact: true }).first()).toBeAttached();
   });
 });
+
+// Issue 2529: a publish that opens or closes pages sends `theme-switches` along, as the backend
+// does (`themeTags`), so the very first visit has the new state. Pages are opened before each
+// publish, so the shop has an old copy of the theme it could answer from.
+test.describe("Package builder switch (#2529)", () => {
+  const SWITCHED = ["theme", "theme-switches"];
+  const theme = (on: boolean, more = {}) => ({ flags: { package_builder: on }, ...more });
+
+  test.afterAll(({ request }) => publishTheme(request, null, SWITCHED));
+
+  for (const prefix of ["", "/bn"] as const) {
+    const pages = ["", "/cctv", "/quick-quote"].map((p) => `${prefix}/package-builder${p}`);
+    const home = prefix || "/";
+
+    for (const path of pages) {
+      test(`${path}: there on the first visit after on, gone on the first after off`, async ({
+        request,
+      }) => {
+        const status = async () => (await request.get(path)).status();
+        await publishTheme(request, theme(false), SWITCHED);
+        expect(await status()).toBe(404);
+        for (const on of [true, false, true, false]) {
+          await publishTheme(request, theme(on), SWITCHED);
+          expect(await status(), on ? "switched on" : "switched off").toBe(on ? 200 : 404);
+        }
+      });
+    }
+
+    test(`${home}: the links to the builder come and go at once`, async ({ request }) => {
+      const linked = async () =>
+        (await (await request.get(home)).text()).includes(`href="${prefix}/package-builder`);
+      await publishTheme(request, theme(false), SWITCHED);
+      expect(await linked()).toBe(false);
+      for (const on of [true, false]) {
+        await publishTheme(request, theme(on), SWITCHED);
+        expect(await linked(), on ? "switched on" : "switched off").toBe(on);
+      }
+    });
+
+    test(`${pages[1]}: publishes in a row, the last one only of the look`, async ({ request }) => {
+      await publishTheme(request, theme(false), SWITCHED);
+      expect((await request.get(pages[1]!)).status()).toBe(404);
+      for (const on of [true, false, true]) await publishTheme(request, theme(on), SWITCHED);
+      await publishTheme(request, theme(true, { hero: "b" }), ["theme"]);
+      expect((await request.get(pages[1]!)).status()).toBe(200);
+    });
+  }
+});

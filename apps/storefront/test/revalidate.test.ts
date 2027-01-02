@@ -169,6 +169,13 @@ describe("tagRevalidations (issue 1098)", () => {
     expect(tagRevalidations(["settings"])).toEqual([{ tag: "settings", stale: false }]);
   });
 
+  it("issue 2529: a theme publish that opens or closes pages expires at once", () => {
+    expect(tagRevalidations(["theme", "theme-switches"])).toEqual([
+      { tag: "theme", stale: true },
+      { tag: "theme-switches", stale: false },
+    ]);
+  });
+
   it("never lists a tag twice", () => {
     expect(tagRevalidations(["listing", "catalog", "listing"])).toEqual([
       { tag: "listing", stale: false },

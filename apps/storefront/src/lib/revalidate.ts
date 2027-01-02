@@ -106,7 +106,8 @@ export function purgeUrls(
  * the background: the shared catalogue data (`catalog`), which `listing` also drops, so a render
  * right after a product edit fetches only its own data (#1098); and the published theme
  * (`theme`), so the first visitor after a publish gets the page at once and the next one the new
- * look (issue 1454).
+ * look (issue 1454). A publish that opens or closes pages sends `theme-switches` too, which expires
+ * at once (issue 2529).
  */
 export function tagRevalidations(tags: readonly string[]): { tag: string; stale: boolean }[] {
   const all = tags.includes(cacheTags.listing) ? [...tags, cacheTags.catalog] : tags;
