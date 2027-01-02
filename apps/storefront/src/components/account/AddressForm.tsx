@@ -22,6 +22,7 @@ import {
   type AddressField,
   type SavedAddress,
 } from "../../lib/addresses.ts";
+import { tooLong } from "../../lib/checkout.ts";
 import { useAreas } from "../checkout/useAreas.ts";
 
 const FIELD_ORDER: AddressField[] = ["name", "phone", "division", "district", "area", "line"];
@@ -61,6 +62,7 @@ export function AddressForm({
     const e = errors[f];
     if (!e) return undefined;
     if (e === "required") return tCheckout("required");
+    if (e === "long") return tCheckout("tooLong", tooLong(f));
     return f === "phone" ? tCheckout("phoneInvalid") : tCheckout("districtInvalid");
   };
 

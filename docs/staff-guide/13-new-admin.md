@@ -84,7 +84,7 @@ The page has several cards. **Save** appears in a card when you change something
 - **Status**: choose **Published** or **Draft** and press **Save**. Is something missing, such as the photo or the price? Then the page names it and asks first.
 - **Something wrong with this product?** Press **Flag for check**, say what is wrong, and a colleague can look at it. Only staff see it.
 - **"Someone else changed this meanwhile"**: a colleague saved first. Copy what you typed, press **Load again** and do it again.
-- **The same with photos:** did an upload say "This product was changed meanwhile"? Press **Retry** beside that photo. In the window **Pick from library**, close the window, reload the page and choose the photo again.
+- **The same with photos:** did an upload say "This product was changed meanwhile"? Press **Retry** beside that photo. Is **Retry** grey? You also moved or removed photos and did not save that. Press **Undo changes**, then **Retry**, and move or remove them again. In the window **Pick from library**, press **Load again** and then **Add to this product**. The photos you chose stay chosen.
 
 ## Add a product
 
@@ -116,7 +116,7 @@ Owner and Manager. The prices are in the card **Basics**, in small boxes (tiles)
 
 **Card price**: press **Change**. Only needed if paying by card costs more. Empty = no card price. It must lie between the cash price and 1.5 × the cash price.
 
-**Call for price**: this switch hides the price, and customers call you. **Switching it on deletes the cash price, the card price and every special price**, for example of a customer group. To sell normally again, switch it off, type the cash price and press **Save price**. Then enter the card price again.
+**Call for price**: this switch hides the price, and customers call you. **Switching it on deletes the cash price, the card price and every special price**, for example of a customer group. The page names the prices first and asks. To sell normally again, switch it off, type the cash price and press **Save price**. Then enter the card price again.
 
 **Cost · margin**: only roles that may see cost prices have this tile. Only the Owner can change the cost.
 
@@ -192,6 +192,20 @@ Owner, Manager and Warehouse / Stock can change it. This is for one product.
 - **"Stock is not counted: customers can order any number."** Only the Owner and the Manager can change this. Pack its open orders first ([chapter 3](03-products.md#start-counting-a-product-that-was-not-counted)). Then press **Count stock**, read the question and press **Count stock** again. Now press **Stock per location**, count the shelf and save the number. Was it never counted before? The shop shows it as out of stock until you do this.
 - **"The stock changed meanwhile"**: somebody packed or changed it just now. Check your number and save again. **"Someone else counted here first"** means the same. **"Not saved: the stock is being changed"**: try again in a moment.
 - **A kit or bundle** has no number of its own. Change the stock of its parts.
+
+## Brands
+
+Open **Catalogue** and press **Brands**. The list shows each brand's logo, web address, number of products, order, and if the shop shows it. Press a name to open the brand. Each card has its own **Save**.
+
+- **Brand**: name, web address, logo, website, order and **Show on the shop**. A lower order number comes first.
+- **Change the web address**: within a minute the old address leads to the new one, so old links keep working.
+- **Show on the shop** off: the brand's page is hidden. Its products stay on sale.
+- **The texts**: the intro, the text under the products, questions, series, badges, recommended products and what Google shows. English and Bangla are side by side. Without a Bangla intro the English one is shown.
+- **Delete this brand**: only when no product has it. Its old address then shows "page not found". To take a brand away for a while, switch off **Show on the shop** instead.
+
+If it says "Someone else changed this brand meanwhile", nothing was saved. Copy what you typed, press **Load again**, and make your change again.
+
+Content & SEO staff can change the texts, not the brand itself.
 
 ## Activity: who changed what
 

@@ -260,6 +260,7 @@ test("call for price on: warns that the cash price is deleted and asks first", a
   await expect(dialog).toContainText(
     "The cash price ৳18,500 is deleted, and so is the card price.",
   );
+  await expect(dialog).not.toContainText("special price");
   await shot(page, "cfp-on");
   await dialog.getByRole("button", { name: "Go back" }).click();
   await expect(toggle).not.toBeChecked();
@@ -273,6 +274,28 @@ test("call for price on: warns that the cash price is deleted and asks first", a
   // With call for price on there is no price or card price to change.
   await expect(prices(page).getByRole("button", { name: /^Change cash price/ })).toHaveCount(0);
   await expect(prices(page).getByRole("button", { name: /^Change card price/ })).toHaveCount(0);
+});
+
+test("call for price on: names the special prices it deletes too (issue 2450)", async ({
+  page,
+}) => {
+  await fakePost("/fake/pricing", { special: 1 });
+  await open(page, manager);
+  const toggle = prices(page).getByRole("switch", { name: "Call for price" });
+  await toggle.click();
+  const dialog = page.getByRole("dialog", { name: "Switch on call for price?" });
+  await expect(dialog).toContainText(
+    "Its special price, for example for a customer group or from a certain quantity, is deleted too.",
+  );
+  await dialog.getByRole("button", { name: "Go back" }).click();
+
+  // Only special prices: no cash price to name.
+  await fakePost("/fake/pricing", { shop: null, card: null, special: 3 });
+  await page.reload();
+  await toggle.click();
+  await expect(dialog).toContainText("Its 3 special prices");
+  await expect(dialog).not.toContainText("The cash price");
+  await shot(page, "cfp-on-special");
 });
 
 test("call for price off: asks for the new price in the same step", async ({ page }) => {
@@ -482,6 +505,35 @@ test("card price: empty is none, the server's limits are shown next to the field
   await page.keyboard.press("Enter");
   await expect(tile(page, "Card price")).toContainText("Not set");
   expect(await posted(pricing)).toEqual({ card_amount: null, call_for_price: false });
+});
+
+test("no minimum margin: below cost a manager is refused at once, the Owner gives a reason", async ({
+  page,
+}) => {
+  await fakePost("/fake/pricing", { pct: 0 });
+  const lower = async (amount: string) => {
+    await prices(page).getByRole("button", { name: "Change cash price" }).click();
+    await page.getByLabel("New cash price (whole taka)").fill(amount);
+    await page.keyboard.press("Enter");
+  };
+  await open(page, manager);
+  await lower("15999");
+  const refused = page
+    .getByRole("status")
+    .filter({ hasText: "Not saved: below the minimum margin" });
+  await expect(refused).toContainText("The lowest price that keeps the margin is ৳16,000.");
+  await expect(page.getByLabel(/^Reason/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save anyway" })).toHaveCount(0);
+
+  await open(page, owner);
+  await lower("15999");
+  await page.getByLabel(/^Reason/).fill("Clearing old stock");
+  await page.getByRole("button", { name: "Save with this reason" }).click();
+  await expect(tile(page, "Cash price")).toContainText("৳15,999");
+
+  await open(page, manager);
+  await lower("16000");
+  await expect(tile(page, "Cash price")).toContainText("৳16,000");
 });
 
 test("margin: below it a manager is refused, with the lowest price; the Owner gives a reason", async ({

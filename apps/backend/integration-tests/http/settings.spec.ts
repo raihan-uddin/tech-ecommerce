@@ -1,6 +1,8 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { loadClient } from "../../src/lib/client";
+import { loadNotifications } from "../../src/lib/notifications/gate";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { seedStore } from "../../src/lib/seed-store";
@@ -1030,31 +1032,54 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(front.data)).not.toContain("motion_multiplier");
       });
 
-      it("couriers: seeded empty; settings.edit sets https tracking templates (#624)", async () => {
+      it("couriers: seeded empty; the Owner sets https tracking templates (#624)", async () => {
         const container = getContainer();
         expect(await settings.getSetting("couriers")).toEqual({ tracking_url_templates: {} });
-        const developer = await staffUser(container, "developer", ["settings.edit"]);
+        const owner = await staffUser(container, "owner");
         const orders = await staffUser(container, "order_manager");
         const value = {
           tracking_url_templates: { pathao: "https://track.example.test/p?id={tracking_number}" },
         };
         expect((await postSetting("couriers", value, orders.headers)).status).toBe(403);
-        expect((await postSetting("couriers", value, developer.headers)).status).toBe(200);
+        expect((await postSetting("couriers", value, owner.headers)).status).toBe(200);
         expect(await settings.getSetting("couriers")).toEqual(value);
         const bad = await postSetting(
           "couriers",
           { tracking_url_templates: { pathao: "http://track.example.test/p" } },
-          developer.headers,
+          owner.headers,
         );
         expect(bad.status).toBe(400);
         const [entry] = await container
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "settings.couriers.update" });
-        // The audit log strips query strings from URLs (#663 A1).
+        // The audit log leaves out what comes after the "?" of a URL (#663 A1), and says so.
         expect(entry).toMatchObject({
-          actor_user_id: developer.user.id,
-          after: { tracking_url_templates: { pathao: "https://track.example.test/p" } },
+          actor_user_id: owner.user.id,
+          after: { tracking_url_templates: { pathao: "https://track.example.test/p?…" } },
         });
+      });
+
+      it("a saved link that the rules refuse today keeps nothing else from being saved", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const seo = await staffUser(container, "content_seo");
+        const old = (await settings.getSetting("business")) as Record<string, object>;
+        const saved = {
+          ...old,
+          social: { ...old.social, facebook: "https://a.test@example.test/" },
+        };
+        const [row] = await settings.listShopSettings({ key: "business" });
+        await settings.updateShopSettings({ id: row!.id, value: saved });
+        const highlights = [{ en: "Official warranty", bn: "" }];
+        expect((await postSetting("business", { ...saved, highlights }, seo.headers)).status).toBe(
+          200,
+        );
+        expect(await settings.getSetting("business")).toMatchObject({ social: saved.social });
+        const other = {
+          ...saved,
+          social: { ...old.social, facebook: "https://b.test@example.test/" },
+        };
+        expect((await postSetting("business", other, owner.headers)).status).toBe(400);
       });
 
       it("notifications (issue 368): settings.view reads, settings.edit writes, unknown variables are 400", async () => {
@@ -1107,6 +1132,97 @@ medusaIntegrationTestRunner({
         expect(entry).toMatchObject({ actor_user_id: developer.user.id, after: value });
         const front = await api.get("/store/settings/storefront", { headers: store });
         expect(front.data.storefront.notifications).toBeUndefined();
+      });
+
+      it("notifications: a typed web address is the shop's own, unless it is saved already", async () => {
+        const { headers } = await staffUser(getContainer(), "owner");
+        const value = (body: string, subject = "") => ({
+          templates: {
+            order_shipped: {
+              email: {
+                enabled: true,
+                subject: { en: "", bn: subject },
+                body: { en: body, bn: "" },
+              },
+              sms: { enabled: false, body: { en: "", bn: body } },
+            },
+          },
+        });
+        const save = (v: object) => postSetting("notifications", v, headers);
+        const { domains } = (await loadClient()) as unknown as { domains: string[] };
+        for (const host of domains) {
+          const own = `Your parcel: {tracking_url}. Help: https://${host}/contact or help@mail.test`;
+          expect((await save(value(own))).status).toBe(200);
+        }
+        const kept = await settings.getSetting("notifications");
+        for (const v of [value("Pay at https://other.test/pay"), value("Hi", "other.test")]) {
+          const res = await save(v);
+          expect(res.status).toBe(400);
+          expect(res.data.message).toMatch(
+            /^Nothing was saved: “(https:\/\/)?other\.test(\/pay)?” is not/,
+          );
+        }
+        expect(await settings.getSetting("notifications")).toEqual(kept);
+
+        // Saved before the rule: it is named, still sent, and the words around it can change.
+        const old = value("Pay at https://other.test/pay");
+        const [row] = await settings.listShopSettings({ key: "notifications" });
+        await settings.updateShopSettings({ id: row!.id, value: old });
+        const address = "https://other.test/pay";
+        expect((await getSetting("notifications", headers)).data).toEqual({
+          key: "notifications",
+          value: old,
+          other_addresses: [
+            { event: "order_shipped", channel: "email", address },
+            { event: "order_shipped", channel: "sms", address },
+          ],
+        });
+        expect(await loadNotifications(getContainer())).toEqual(old);
+        expect((await save(value("Please pay at https://other.test/pay"))).status).toBe(200);
+        expect((await save(value("Please pay at https://other.test/else"))).status).toBe(400);
+        expect((await save(value("Thank you"))).status).toBe(200);
+        expect((await getSetting("notifications", headers)).data.other_addresses).toEqual([]);
+      });
+
+      it("the shop's name and address: a typed web address is the shop's own, unless it is saved already", async () => {
+        const container = getContainer();
+        const { headers } = await staffUser(container, "owner");
+        const stores = container.resolve(Modules.STORE);
+        const [shop] = await stores.listStores({}, { take: 1 });
+        const { domains } = (await loadClient()) as unknown as { domains: string[] };
+        const rename = (name: string) =>
+          api.post(`/admin/stores/${shop!.id}`, { name }, { headers, validateStatus: () => true });
+        const address = "https://other.test/pay";
+        const refused = `Nothing was saved: “${address}” is not on the shop's own website.`;
+
+        expect((await rename(`Shop ${domains[0]}`)).status).toBe(200);
+        const bad = await rename(`Shop, pay at ${address}`);
+        expect([bad.status, bad.data.message]).toEqual([400, expect.stringContaining(refused)]);
+        expect((await stores.retrieveStore(shop!.id)).name).toBe(`Shop ${domains[0]}`);
+        await stores.updateStores(shop!.id, { name: `Old ${address}` });
+        expect((await rename(`New ${address}`)).status).toBe(200);
+        expect((await rename("Test shop")).status).toBe(200);
+
+        const business = (await settings.getSetting("business")) as {
+          address: Record<"en" | "bn", Record<string, string>>;
+        };
+        const street = (locale: "en" | "bn", text: string) => ({
+          ...business,
+          address: {
+            ...business.address,
+            [locale]: { ...business.address[locale], street: text },
+          },
+        });
+        const save = (value: object) => postSetting("business", value, headers);
+        for (const locale of ["en", "bn"] as const) {
+          const res = await save(street(locale, `Pay at ${address}`));
+          expect([res.status, res.data.message]).toEqual([400, expect.stringContaining(refused)]);
+        }
+        expect(await settings.getSetting("business")).toEqual(business);
+        const [row] = await settings.listShopSettings({ key: "business" });
+        await settings.updateShopSettings({ id: row!.id, value: street("en", `See ${address}`) });
+        expect((await save(street("en", `Look at ${address}`))).status).toBe(200);
+        expect((await save(street("en", "House 1, Road 2"))).status).toBe(200);
       });
 
       it("notifications (issue 368 review): reset and invite templates are Owner only and must keep the link", async () => {

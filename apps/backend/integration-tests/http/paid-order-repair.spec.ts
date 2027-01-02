@@ -21,6 +21,7 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { BKASH_KEYS, mockBkash } from "../helpers/bkash-mock";
 import { loadAllClients } from "../helpers/clients";
+import { withConnectionsLeft } from "../helpers/connections";
 import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
 import { orderNumbers } from "../helpers/order-numbers";
 import { mockSslcommerz, SSL_KEYS } from "../helpers/sslcommerz-mock";
@@ -273,7 +274,9 @@ medusaIntegrationTestRunner({
         expect(await finishPaidOrder(container, cart)).toBe("staff");
         await untouched();
         cart.pay();
-        expect(await finishPaidOrder(container, cart)).toBe("repaired");
+        expect(
+          await withConnectionsLeft(container, 1, () => finishPaidOrder(container, cart)),
+        ).toBe("repaired");
         await finished(cart);
       });
 
@@ -295,7 +298,9 @@ medusaIntegrationTestRunner({
         const cart = await open("sslcommerz");
         cart.pay();
         await stopAt(cart, container.resolve(Modules.ORDER), "addOrderTransactions");
-        expect(await finishPaidOrder(container, cart)).toBe("repaired");
+        expect(
+          await withConnectionsLeft(container, 1, () => finishPaidOrder(container, cart)),
+        ).toBe("repaired");
         await finished(cart);
       });
 
@@ -312,7 +317,9 @@ medusaIntegrationTestRunner({
             id!,
           );
           cart.pay();
-          expect(await finishPaidOrder(container, cart)).toBe("repaired");
+          expect(
+            await withConnectionsLeft(container, 1, () => finishPaidOrder(container, cart)),
+          ).toBe("repaired");
           await wait(20);
           while (listening.size) await Promise.all(listening);
           expect((await actions()).sort()).toEqual([
@@ -502,7 +509,9 @@ medusaIntegrationTestRunner({
           .updateProductVariants(cart.variantId, { manage_inventory: true });
         await stopAt(cart, inventory, "createReservationItems");
         cart.pay();
-        expect(await finishPaidOrder(container, cart)).toBe("repaired");
+        expect(
+          await withConnectionsLeft(container, 1, () => finishPaidOrder(container, cart)),
+        ).toBe("repaired");
         await finished(cart);
         const [entry] = await audit().listAuditEntries({ action: "order.finished_late" });
         expect(entry!.after).toMatchObject({
@@ -537,7 +546,9 @@ medusaIntegrationTestRunner({
         await rows(`update payment_session set status = 'pending'`);
         expect(await finishPaidOrder(container, cart)).toBe("staff");
         cart.pay();
-        expect(await finishPaidOrder(container, cart)).toBe("repaired");
+        expect(
+          await withConnectionsLeft(container, 1, () => finishPaidOrder(container, cart)),
+        ).toBe("repaired");
         await finished(cart);
       });
 
@@ -586,10 +597,12 @@ medusaIntegrationTestRunner({
           cart.pay();
           await rows(`update payment_session set status = 'error'`);
           const input = await asked(cart);
-          const [one, two] = await Promise.all([
-            savePaymentForOrder(container, input),
-            savePaymentForOrder(container, input),
-          ]);
+          const [one, two] = await withConnectionsLeft(container, 2, () =>
+            Promise.all([
+              savePaymentForOrder(container, input),
+              savePaymentForOrder(container, input),
+            ]),
+          );
           const { paymentId } = one as { paymentId: string };
           expect(paymentId).toMatch(/^pay_/);
           expect(two).toEqual(one);
@@ -612,6 +625,27 @@ medusaIntegrationTestRunner({
           expect(await rows(`select 1 from payment`)).toHaveLength(1);
           expect(await rows(`select 1 from refund`)).toHaveLength(0);
           expect(await finishPaidOrder(container, cart)).toBe("complete");
+        });
+
+        it("two orders at the same moment: one after the other, each saved once", async () => {
+          const inputs: { orderId: string; cartId: string; sessionId: string }[] = [];
+          const pays: (() => void)[] = [];
+          const mocks: (typeof ssl)[] = [];
+          for (let i = 0; i < 2; i++) {
+            const { pay, cartId, sessionId } = await sslStopped();
+            pays.push(pay);
+            mocks.push(ssl);
+            const [link] = await rows(`select order_id from order_cart where cart_id = ?`, cartId);
+            inputs.push({ orderId: link!.order_id!, cartId, sessionId });
+          }
+          pays.forEach((pay) => pay()); // at the newest mock, which answers now
+          await rows(`update payment_session set status = 'error'`);
+          const saved = await withConnectionsLeft(container, 2, () =>
+            Promise.all(inputs.map((input) => savePaymentForOrder(container, input))),
+          );
+          expect(saved).toEqual(inputs.map(() => ({ paymentId: expect.stringMatching(/^pay_/) })));
+          expect(await rows(`select 1 from payment`)).toHaveLength(2);
+          await mocks[0]!.close();
         });
 
         it("counted a moment after the saving, then the server stops: the job sends the messages, once", async () => {

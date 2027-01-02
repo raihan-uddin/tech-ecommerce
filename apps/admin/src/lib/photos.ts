@@ -42,6 +42,20 @@ export function photoProblem(file: { type: string; size: number }): "type" | "si
   return null;
 }
 
+/**
+ * The size the API allows, from its 413 `{code: "file_too_large", max_bytes}` (issue 2337); null
+ * for a 413 without it (the panel's own pass-through, a proxy).
+ */
+export function maxBytesOf(answer: string): number | null {
+  try {
+    const body = JSON.parse(answer) as { code?: unknown; max_bytes?: unknown } | null;
+    const max = body?.code === "file_too_large" ? body.max_bytes : null;
+    return typeof max === "number" && max > 0 ? max : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Why an upload or a save failed, in the card's words. `0` is no answer at all. */
 export type UploadFailure = "type" | "size" | ReturnType<typeof stateOf>;
 

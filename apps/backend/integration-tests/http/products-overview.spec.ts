@@ -716,9 +716,15 @@ medusaIntegrationTestRunner({
             const { pricing } = (
               await api.get(`/admin/variants/${v.id}/pricing`, { headers, ...ok })
             ).data;
-            // Every field of the pricing answer, with the same value; `amount` is `paid`.
-            const { variant_id, amount, ...same } = pricing as Record<string, unknown>;
+            // Every field of the pricing answer, with the same value; `amount` is `paid`. Only
+            // `special_prices` is left out: just the product screen asks for it (issue 2450).
+            const { variant_id, amount, special_prices, ...same } = pricing as Record<
+              string,
+              unknown
+            >;
             expect(variant_id).toBe(v.id);
+            expect(special_prices).toBe(0);
+            expect(v).not.toHaveProperty("special_prices");
             expect(v).toMatchObject({ ...same, paid: amount });
           }
         }

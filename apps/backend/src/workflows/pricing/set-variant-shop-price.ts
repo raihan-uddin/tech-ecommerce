@@ -10,6 +10,7 @@ import {
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import {
+  MAX_SHOP_PRICE,
   pricesToSave,
   readShopPrice,
   VARIANT_PRICE_FIELDS,
@@ -39,9 +40,6 @@ import { assertSaneCardAmount, CARD_MAX_FACTOR } from "./update-variant-price-in
 // same save: a whole taka above 0 checked against the new price customers pay, or null to remove
 // it. Written with call for price in one step, after the price; the audit entry then also says
 // `card_amount` before → after.
-
-/** The highest shop price staff can save (a typo guard: ৳10 crore). */
-export const MAX_SHOP_PRICE = 100_000_000;
 
 type Input = {
   variant_id: string;

@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { syncAccessGroup } from "../../../../lib/staff/cf-access";
+import { connectorChanges } from "../../../../lib/connector-changes";
 import { auditActor } from "../../../../lib/audit/actor";
 import { withConnectorLock } from "../../../../lib/connector-lock";
 import { connectorView, refreshStorefront } from "../../../../lib/integrations/admin";
@@ -14,7 +15,8 @@ import {
 import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
 import { connectorDef } from "../../../../modules/integrations/catalog";
 import type IntegrationsModuleService from "../../../../modules/integrations/service";
-import { prepareValues } from "../../../../modules/integrations/service";
+import { tellOwnersBefore } from "../../../../jobs/settings-notice";
+import { prepareValues, withPatch } from "../../../../modules/integrations/service";
 import { updateConnectorWorkflow } from "../../../../workflows/integrations/update-connector";
 
 /**
@@ -46,14 +48,34 @@ export async function POST(
   const slug = req.params.slug!;
   const def = connectorDef(slug);
   if (!def) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Unknown integration");
-  const { settings, secrets, errors } = prepareValues(slug, def, req.validatedBody.values);
-  if (errors.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, errors.join("; "));
+  const stored = await req.scope
+    .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+    .getRow(slug);
+  const { settings, secrets, errors } = prepareValues(
+    slug,
+    def,
+    req.validatedBody.values,
+    stored?.settings ?? {},
+  );
+  // One at a time, so that the admin can show it in বাংলা.
+  if (errors[0]) throw new MedusaError(MedusaError.Types.INVALID_DATA, errors[0]);
 
   // One change to a connector at a time; 409 "try again" when another one keeps it busy.
   await withConnectorLock(req.scope, slug, async () => {
     const row = await req.scope
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getRow(slug);
+    if (slug === "email") {
+      // Still over the connection and with the sender as they are: afterwards it may send nothing
+      // any more. Also for another sender name or reply-to, which the email service may refuse.
+      const before = row?.settings ?? {};
+      const after = withPatch(before, settings);
+      await tellOwnersBefore(
+        req.scope,
+        connectorChanges("email", before, after, Object.keys(secrets)),
+        auditActor(req).user_id,
+      );
+    }
     const save = () =>
       updateConnectorWorkflow(req.scope).run({
         input: { slug, settings, secrets, actor: auditActor(req) },

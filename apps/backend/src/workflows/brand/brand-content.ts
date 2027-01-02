@@ -73,7 +73,7 @@ const updateBrandContentStep = createStep(
         : {}),
       ...(description ? { description: introOf(description) } : {}),
     };
-    await brands(container).updateBrands(update);
+    const saved = await brands(container).updateBrands(update);
     const keys = Object.keys(changes);
     // The undo writes the saved content back over what this step left.
     const previous: Saved = {
@@ -87,6 +87,8 @@ const updateBrandContentStep = createStep(
     return new StepResponse(
       {
         handle: brand.handle,
+        // The next save's `expected_updated_at` (issue 394).
+        updated_at: saved.updated_at,
         before: contentSnapshot({ ...brand.content, description: brand.description }, keys),
         after: contentSnapshot(changes, keys),
       },
@@ -113,7 +115,11 @@ export const updateBrandContentWorkflow = createWorkflow(
       })),
     );
     return new WorkflowResponse(
-      transform({ result }, ({ result }) => ({ handle: result.handle, content: result.after })),
+      transform({ result }, ({ result }) => ({
+        handle: result.handle,
+        content: result.after,
+        updated_at: result.updated_at,
+      })),
     );
   },
 );

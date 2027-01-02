@@ -28,13 +28,29 @@ const nullable = <T extends z.ZodType>(t: T) => t.nullable().default(null);
 /** BD mobile: 01XXXXXXXXX (spaces/dashes allowed, optional +880 instead of the leading 0). */
 export const bdMobile = z
   .string()
+  .max(30)
   .refine((v) => /^(?:\+?880|0)1[3-9]\d{8}$/.test(v.replace(/[\s-]/g, "")), {
     message: "BD mobile number like 01XXXXXXXXX",
   });
 /** Any phone number (landline hotlines included). */
 const phone = z.string().regex(/^\+?[\d][\d\s-]{5,19}$/, "phone number");
-const email = nullable(z.email());
-const url = nullable(z.url());
+const email = nullable(z.email().max(254));
+/** "https://shop.com@other.com" leads to other.com. */
+const NAME_IN_LINK = "link without a name before an @";
+const noNameInLink = (v: string) => {
+  try {
+    const { username, password } = new URL(v);
+    return !username && !password;
+  } catch {
+    return true; // not a link at all: the check before this one says so
+  }
+};
+const url = nullable(
+  z
+    .url({ protocol: /^https?$/ })
+    .max(500)
+    .refine(noNameInLink, NAME_IN_LINK),
+);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM");
 
 const addressText = z.strictObject({
@@ -66,7 +82,10 @@ export const businessSettingsSchema = z.strictObject({
     .max(10),
   whatsapp: nullable(bdMobile),
   emails: z.strictObject({ info: email, sales: email, support: email }),
-  domain: z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, "domain like example.com"),
+  domain: z
+    .string()
+    .max(253)
+    .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, "domain like example.com"),
   // Address: text per language; country and map pin once (lead decision, 3 Dec 2026).
   address: z.strictObject({
     en: addressText,
@@ -146,7 +165,7 @@ export const stockSettingsSchema = z.strictObject({
 });
 
 export const pricingSettingsSchema = z.strictObject({
-  /** A price below cost plus this percent warns staff before saving (#753). 0 = warn below cost. */
+  /** Only the Owner saves a price below cost plus this percent (#2435). 0 = the cost is the limit. */
   min_margin_pct: z.number().int().min(0).max(99),
 });
 
@@ -372,7 +391,8 @@ const trackingUrlTemplate = z
   .max(500)
   .refine((v) => v.includes("{tracking_number}"), {
     message: "must be an https link containing {tracking_number}",
-  });
+  })
+  .refine(noNameInLink, NAME_IN_LINK);
 
 /** Tracking link per courier; empty until staff set them (we do not guess courier URLs). */
 export const couriersSettingsSchema = z.strictObject({
@@ -811,11 +831,64 @@ export function validateDelivery(value: unknown) {
     : { ok: false as const, error: z.prettifyError(result.error) };
 }
 
-/** Readable validation errors for an admin form. */
-export function validateSetting(key: string, value: unknown) {
-  const schema = SETTINGS_SCHEMAS[key as SettingKey];
-  if (!schema) return { ok: false as const, error: `Unknown setting: ${key}` };
+/** A value that passes, in the place of a saved one that the rules of today would refuse. */
+const STANDS_IN: Record<string, string | null> = {
+  "business.address.maps_url": null,
+  "business.social.facebook": null,
+  "business.social.youtube": null,
+  "business.social.instagram": null,
+  "business.social.tiktok": null,
+  "business.social.linkedin": null,
+  ...Object.fromEntries(
+    COURIER_SLUGS.map((slug) => [
+      `couriers.tracking_url_templates.${slug}`,
+      "https://example.com/{tracking_number}",
+    ]),
+  ),
+};
+type Fields = Record<PropertyKey, unknown>;
+const at = (value: unknown, path: readonly PropertyKey[]): unknown =>
+  path.reduce<unknown>(
+    (o, k) => (o && typeof o === "object" ? (o as Fields)[k] : undefined),
+    value,
+  );
+const put = (value: unknown, path: readonly PropertyKey[], to: unknown) => {
+  (at(value, path.slice(0, -1)) as Fields)[path.at(-1)!] = to;
+};
+
+/**
+ * The setting by its schema. A link that is saved already and comes back as it was is accepted,
+ * also when the rules for links are stricter today: it must not keep the rest from being saved.
+ */
+export function parseSetting<K extends SettingKey>(
+  key: K,
+  value: unknown,
+  saved?: unknown,
+): z.ZodSafeParseResult<ShopSettings[K]> {
+  const schema = SETTINGS_SCHEMAS[key] as unknown as z.ZodType<ShopSettings[K]>;
   const result = schema.safeParse(value);
+  if (result.success) return result;
+  const kept = result.error.issues
+    .map((i) => i.path)
+    .filter((path) => {
+      const now = at(value, path);
+      return (
+        [key, ...path].join(".") in STANDS_IN && typeof now === "string" && now === at(saved, path)
+      );
+    });
+  if (!kept.length) return result;
+  const copy = structuredClone(value);
+  for (const path of kept) put(copy, path, STANDS_IN[[key, ...path].join(".")]);
+  const rest = schema.safeParse(copy);
+  if (rest.success) for (const path of kept) put(rest.data, path, at(value, path));
+  return rest;
+}
+
+/** Readable validation errors for an admin form. */
+export function validateSetting(key: string, value: unknown, saved?: unknown) {
+  if (!Object.hasOwn(SETTINGS_SCHEMAS, key))
+    return { ok: false as const, error: `Unknown setting: ${key}` };
+  const result = parseSetting(key as SettingKey, value, saved);
   return result.success
     ? { ok: true as const, value: result.data }
     : { ok: false as const, error: z.prettifyError(result.error) };

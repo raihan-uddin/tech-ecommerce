@@ -65,6 +65,7 @@ function OrderActions({
   return (
     <div
       data-testid={bar ? "order-actions" : undefined}
+      data-order-actions={bar ? "" : undefined}
       className={
         bar
           ? "fixed inset-x-0 bottom-16 z-30 flex gap-3 border-t border-line-default bg-surface-card px-gutter py-2 md:hidden"

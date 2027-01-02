@@ -3,8 +3,16 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { adminFetch } from "../../lib/admin-fetch.ts";
+import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT } from "../../lib/messages.ts";
-import { categoryOptions, SECTION, suggestedCategories, type Category } from "../../lib/product.ts";
+import {
+  categoryOptions,
+  productPath,
+  SECTION,
+  suggestedCategories,
+  type Category,
+  type Product,
+} from "../../lib/product.ts";
 import { Combobox } from "../ui/index.ts";
 import { QueryView } from "../screen-state.tsx";
 import { Card } from "./card.tsx";
@@ -13,6 +21,9 @@ import { useProduct } from "./context.ts";
 const T = PRODUCT.categories;
 // The whole tree, to show each category under its parents.
 const LIST = "/admin/product-categories?fields=id,name,parent_category_id&limit=1000";
+
+const sameSet = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((id) => b.includes(id));
 
 /**
  * The categories as a multi picker with chips ("Parent › Child"), several allowed, saved as
@@ -45,11 +56,20 @@ export function CategoriesCard() {
   );
   const mutation = useMutation({
     mutationFn: async () => {
-      await save({ categories: chosen.map((id) => ({ id })) });
+      await save(async (now) => {
+        // The list replaces every category: one this card has not shown would be removed. Asked of
+        // the API, as Medusa leaves `updated_at` alone when only the categories change.
+        const { product: current } = await adminFetch<{ product: Product }>(
+          productPath(product.id, "id,updated_at,categories.id"),
+        );
+        const there = (current.categories ?? []).map((c) => c.id);
+        if (current.updated_at !== now || !sameSet(there, saved)) throw new ApiError(409);
+        return { categories: chosen.map((id) => ({ id })) };
+      });
       setSaved(chosen);
     },
   });
-  const changed = chosen.length !== saved.length || chosen.some((id) => !saved.includes(id));
+  const changed = !sameSet(chosen, saved);
 
   function pick(next: string[]) {
     setChosen(next);

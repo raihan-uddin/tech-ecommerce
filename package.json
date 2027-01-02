@@ -39,7 +39,11 @@
       "@medusajs/dashboard@2.25.5": "patches/@medusajs__dashboard@2.25.5.patch",
       "@medusajs/inventory@2.25.5": "patches/@medusajs__inventory@2.25.5.patch",
       "@medusajs/pricing@2.25.5": "patches/@medusajs__pricing@2.25.5.patch",
-      "@medusajs/user@2.25.5": "patches/@medusajs__user@2.25.5.patch"
+      "@medusajs/user@2.25.5": "patches/@medusajs__user@2.25.5.patch",
+      "@medusajs/customer@2.25.5": "patches/@medusajs__customer@2.25.5.patch",
+      "@medusajs/product@2.25.5": "patches/@medusajs__product@2.25.5.patch",
+      "@medusajs/sales-channel@2.25.5": "patches/@medusajs__sales-channel@2.25.5.patch",
+      "@medusajs/api-key@2.25.5": "patches/@medusajs__api-key@2.25.5.patch"
     }
   },
   "devDependencies": {

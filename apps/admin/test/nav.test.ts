@@ -4,6 +4,8 @@ import {
   oldAdminPage,
   paletteEntries,
   siteEditorHref,
+  cmsOn,
+  withContent,
   visibleRail,
   withFallbacks,
 } from "../src/lib/nav.ts";
@@ -90,6 +92,34 @@ describe("siteEditorHref", () => {
   });
 });
 
+describe("Content (CMS) in the rail (issue 590)", () => {
+  it("reads the CMS as on only when COMPOSE_PROFILES names cms", () => {
+    expect(cmsOn("storefront,cms,admin")).toBe(true);
+    expect(cmsOn(" cms ")).toBe(true);
+    for (const off of [undefined, "", "storefront,admin", "cmsx", "storefront,xcms", "cms-old"]) {
+      expect(cmsOn(off), String(off)).toBe(false);
+    }
+  });
+
+  it("adds the link after Site editor, only with the CMS on, a valid host and content.view", () => {
+    const rail = visibleRail([], ["content.view"]);
+    const ids = (items: { id: string }[]) => items.map((i) => i.id);
+    const on = withContent(rail, "shop.example", true, ["content.view"]);
+    const at = ids(on).indexOf("site-editor");
+    expect(on[at + 1]).toEqual({
+      id: "content",
+      label: "Content (CMS)",
+      href: "https://admin.shop.example/cms",
+      external: true,
+    });
+    // Site editor keeps its own page.
+    expect(on[at]!.href).toBe("/site-editor");
+    expect(ids(withContent(rail, "shop.example", false, ["content.view"]))).toEqual(ids(rail));
+    expect(ids(withContent(rail, "shop.example", true, ["orders.view"]))).toEqual(ids(rail));
+    expect(ids(withContent(rail, "shop.example/x", true, ["content.view"]))).toEqual(ids(rail));
+  });
+});
+
 describe("paletteEntries", () => {
   const ids = (perms: string[], hidden: string[] = []) =>
     paletteEntries(visibleRail(hidden), perms).map((e) => e.id);
@@ -104,10 +134,11 @@ describe("paletteEntries", () => {
 
   it("leaves out what a right or a hidden menu does not allow", () => {
     const viewer = ids(["catalogue.view"]);
-    expect(viewer).toContain("products");
+    expect(viewer).toEqual(expect.arrayContaining(["products", "brands"]));
     expect(viewer).not.toContain("new-product");
     expect(viewer).not.toContain("out-of-stock");
     expect(ids([])).not.toContain("products");
+    expect(ids([])).not.toContain("brands");
     expect(ids(["catalogue.view"], ["/products"])).not.toContain("products");
     expect(ids([], ["/order-queue"])).not.toContain("orders");
   });

@@ -1,6 +1,6 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProduct, DetailWidgetProps } from "@medusajs/framework/types";
-import { Button, Checkbox, Container, Input, Label, Text, toast, usePrompt } from "@medusajs/ui";
+import { Button, Checkbox, Container, Input, Label, Text, toast } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -59,7 +59,6 @@ function VariantLine({
 }) {
   const { t } = useLang();
   const qc = useQueryClient();
-  const prompt = usePrompt();
   const [text, setText] = useState("");
   const [removeRegion, setRemoveRegion] = useState(true);
   // The card price typed with a new price (null: the suggestion), or removed instead.
@@ -138,20 +137,10 @@ function VariantLine({
 
   const guardOn = typeof info?.cost_amount === "number" && info.min_margin_pct !== undefined;
   const tooLow = guardOn && belowMinMargin(amount, info.cost_amount, info.min_margin_pct);
-  // With a minimum margin the server decides, and the Owner goes on with a reason (issue 2435).
-  const confirmSave = async () => {
+  // The server decides about a price that is too low; the Owner goes on with a reason (issue 2435).
+  const savePrice = () => {
     if (save.isPending || infoQ.isLoading || typeof amount !== "number" || amount <= 0) return;
     if (cardBlocked) return;
-    if (tooLow && info!.min_margin_pct === 0) {
-      const lowest = lowestAllowedPrice(info!.cost_amount as number, info!.min_margin_pct);
-      const ok = await prompt({
-        title: t({ en: "Price is too low", bn: "দাম খুব কম" }),
-        description: t(lowText(info!.min_margin_pct!, lowest)),
-        confirmText: t({ en: "Save anyway", bn: "তবুও সেভ করুন" }),
-        cancelText: t({ en: "Go back", bn: "ফিরে যান" }),
-      });
-      if (!ok) return;
-    }
     save.mutate({ value: amount });
   };
 
@@ -236,7 +225,7 @@ function VariantLine({
                 save.reset();
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") void confirmSave();
+                if (e.key === "Enter") savePrice();
               }}
             />
             <Button
@@ -244,7 +233,7 @@ function VariantLine({
               className="shrink-0"
               disabled={typeof amount !== "number" || amount <= 0 || infoQ.isLoading || cardBlocked}
               isLoading={save.isPending}
-              onClick={() => void confirmSave()}
+              onClick={() => savePrice()}
             >
               {t({ en: "Save price", bn: "দাম সেভ করুন" })}
             </Button>
@@ -290,7 +279,7 @@ function VariantLine({
                 value={cardText ?? String(suggested)}
                 onChange={(e) => setCardText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") void confirmSave();
+                  if (e.key === "Enter") savePrice();
                 }}
               />
               {!removeCard && !cardFits && (

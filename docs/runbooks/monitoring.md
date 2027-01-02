@@ -86,6 +86,8 @@ An installation made before 24 Dec 2026 has only the first line. Add the second 
 
 **Many email stops by one staff member (issue 1738).** `[audit] ALERT: more than 30 email stops in an hour by staff=…` means that one staff sign-in tried to stop emails for more than 30 addresses in an hour; the rest were refused. It is logged once an hour for each staff member and mailed as above. Find who it is by the id in the Activity log and ask them; if it was not them, switch the account off ([incident.md](incident.md)). Which addresses were stopped is not kept in readable form.
 
+**Requests wait long for a database connection (`log-alerts.sh`).** Each backend process has 10 database connections. While a request has waited more than 5 seconds for one, it logs `[database] a request has waited more than 5 s for a connection: … waiting, … of 10 in use` at most once a minute, and the email names it at most once an hour. Look at what ran at that time: `docker logs --since 30m <project>-medusa-server-1 2>&1 | grep -B20 -A3 '\[database\]'`.
+
 What to do with an email about failed work:
 
 - Find the cause in the worker's log around that time: `docker logs --since 30m <project>-medusa-worker-1 2>&1 | grep -B3 -A3 "<event or job name>"` (each failed attempt is a warning with the error).

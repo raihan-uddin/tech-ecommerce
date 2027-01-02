@@ -3,6 +3,7 @@ import { listClients, loadClient, loadPalettes } from "../src/index.ts";
 import {
   bdMobile,
   businessSettingsSchema,
+  couriersSettingsSchema,
   defaultSettings,
   DEFAULT_ON_FLAGS,
   validateDelivery,
@@ -50,6 +51,30 @@ describe("shop settings schemas (#367)", () => {
     expect(bad({ legal: { ...base.legal, tin: "123" } })).toBe(true);
     expect(bad({ legal: { ...base.legal, bin: "1234567890123" } })).toBe(false);
     expect(bad({ social: { ...base.social, facebook: "not a url" } })).toBe(true);
+    for (const link of [
+      "https://facebook.com@example.com/",
+      "https://facebook.com:x@example.com/",
+      "https:\\\\facebook.com@example.com/",
+      "javascript:alert(1)",
+      `https://example.com/${"a".repeat(500)}`,
+    ]) {
+      expect([link, bad({ social: { ...base.social, facebook: link } })]).toEqual([link, true]);
+    }
+    expect(bad({ social: { ...base.social, tiktok: "https://www.tiktok.com/@shop" } })).toBe(false);
+    expect(
+      couriersSettingsSchema.safeParse({
+        tracking_url_templates: { pathao: "https://pathao.com@example.com/{tracking_number}" },
+      }).success,
+    ).toBe(false);
+    // Saved before these rules: accepted as it is, never another one, nor in another box.
+    const saved = { ...base, social: { ...base.social, facebook: "ftp://example.com/a" } };
+    const kept = validateSetting("business", { ...saved, short_name: "New" }, saved);
+    expect(kept.ok && kept.value).toMatchObject({ short_name: "New", social: saved.social });
+    expect(validateSetting("business", saved, base).ok).toBe(false);
+    const moved = { ...base.social, youtube: "ftp://example.com/a" };
+    expect(validateSetting("business", { ...saved, social: moved }, saved).ok).toBe(false);
+    expect(validateSetting("business", { ...saved, legal_name: "" }, saved).ok).toBe(false);
+    expect(bad({ hotline: `01832${" ".repeat(40)}298761` })).toBe(true);
     expect(bad({ highlights: Array(6).fill({ en: "x", bn: "" }) })).toBe(true);
     expect(bad({ extra: 1 })).toBe(true);
     expect(

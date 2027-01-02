@@ -55,6 +55,7 @@ function mount() {
           save: async () => {},
           send: async () => undefined as never,
           reload: async () => {},
+          refresh: async () => {},
           markDirty: () => {},
         }}
       >
@@ -209,6 +210,19 @@ describe("Sale card (review of PR 2412)", () => {
     expect(await screen.findByText(/Normal price ৳5,000/)).toBeInTheDocument();
     expect(screen.getByText(/Eid sale/)).toBeInTheDocument();
     expect(screen.queryByText(/Customers pay ৳5,000/)).toBeNull();
+  });
+
+  it("no minimum margin: a price below cost is named as that, without a percentage", async () => {
+    const answer = sale(900, "t1").sale;
+    const margin = { cost_amount: 1000, min_margin_pct: 0, lowest_allowed_amount: 1000 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(200, { sale: { ...answer, margin } })),
+    );
+    mount();
+    expect(
+      await screen.findByText(/Below the cost price. The lowest price without a loss is ৳1,000\./),
+    ).toBeInTheDocument();
   });
 
   // Issue 2437: the status line names what customers pay, also when a campaign is cheaper.

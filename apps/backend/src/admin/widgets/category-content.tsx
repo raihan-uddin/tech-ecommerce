@@ -300,8 +300,8 @@ const CategoryContentWidget = ({ data: category }: DetailWidgetProps<AdminProduc
         {section(
           { en: "Search engines (SEO)", bn: "সার্চ ইঞ্জিন (SEO)" },
           {
-            en: "Leave empty to use the category name and intro.",
-            bn: "ফাঁকা রাখলে ক্যাটাগরির নাম ও ভূমিকা ব্যবহার হবে।",
+            en: "Leave empty and the shop writes it, from the category name and its number of products.",
+            bn: "ফাঁকা রাখলে ওয়েবসাইট নিজেই লিখে নেয়, ক্যাটাগরির নাম ও পণ্যের সংখ্যা দিয়ে।",
           },
         )}
         <SeoFields
