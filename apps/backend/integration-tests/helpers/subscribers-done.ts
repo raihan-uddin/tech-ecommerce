@@ -1,4 +1,6 @@
 import path from "node:path";
+import type { DirtyProducts } from "../../src/lib/search/dirty";
+import type * as Gather from "../../src/lib/search/gather";
 
 type Subscriber = ((event: unknown) => Promise<unknown>) & { subscriberId?: string };
 type Bus = { subscribe(this: object, event: unknown, run: Subscriber, context?: object): object };
@@ -11,21 +13,37 @@ function busClass(): { prototype: Bus } {
   return require(path.join(path.dirname(bus), "services/event-bus-local.js")).default;
 }
 
-/** Longer than any subscriber needs; one that a test holds back on purpose must not stop the file. */
+/** Longer than any of this work needs; what a test holds back on purpose must not stop the file. */
 const LIMIT_MS = 5000;
+
+/** The subscribers at work. */
+const running = new Set<Promise<unknown>>();
+
+/** Products that wait for the end of a pause (the search server was down) are nobody's work now. */
+const NONE_WAIT = { waiting: async () => 0 } as DirtyProducts;
+
+/**
+ * Whether the search gatherer is at work or about to start. A subscriber only marks products; the
+ * gatherer writes them a moment later, on its own timer. Loaded here, not at the top: a spec's
+ * `jest.mock` must come before the app's files.
+ */
+async function gathering() {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see above
+  const { searchGathered } = require("../../src/lib/search/gather") as typeof Gather;
+  return !(await searchGathered(NONE_WAIT));
+}
 
 /**
  * Tests only (issue 2094). The event bus does not wait for its subscribers, and the test runner
- * replaces the database before each test: a subscriber of the test before, still at work, then lost
- * its connection, and now and then the next test failed in its preparation. The returned function
- * waits until no subscriber is at work.
+ * replaces the database before each test and takes the app down after the last one: work of a test
+ * that had ended then lost its database or its container, and now and then a test failed for it.
+ * `workDone` waits until no subscriber and no search gathering is at work.
  *
  * The shop is not affected: only the integration tests' setup calls this.
  */
 export function trackSubscribers() {
   const { prototype } = busClass();
   const { subscribe } = prototype;
-  const running = new Set<Promise<unknown>>();
   prototype.subscribe = function (event, run, context) {
     const tracked: Subscriber = (data) => {
       const job = (async () => run(data))();
@@ -38,17 +56,15 @@ export function trackSubscribers() {
     tracked.subscriberId = run.subscriberId;
     return subscribe.call(this, event, tracked, context);
   };
-  return async () => {
-    let late = false;
-    let timer: NodeJS.Timeout | undefined;
-    const limit = new Promise<void>((resolve) => {
-      timer = setTimeout(() => {
-        late = true;
-        resolve();
-      }, LIMIT_MS);
-    });
-    // Again: one subscriber's work can start another's.
-    while (running.size && !late) await Promise.race([limit, Promise.all(running)]);
-    clearTimeout(timer);
-  };
+}
+
+/**
+ * Runs after every test. A spec whose own `afterEach` takes away what the work needs (a mocked
+ * search server) calls it there first: that one runs before the shared one.
+ */
+export async function workDone() {
+  const end = Date.now() + LIMIT_MS;
+  // Again: one subscriber's work can start another's, or the gathering.
+  while ((running.size || (await gathering())) && Date.now() < end)
+    await new Promise((r) => setTimeout(r, 10));
 }
