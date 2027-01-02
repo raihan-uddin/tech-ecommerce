@@ -37,16 +37,17 @@ export function paidState(
 ) {
   const left = Number(money(balance));
   const all_refunded = held <= 0;
+  // Medusa says "captured" only when every collection is full. Its balance can then still miss
+  // money that did come in, so this never makes the order unpaid.
+  const paid = !all_refunded && (payment_status === "captured" || left <= 0);
   return {
-    // Medusa says "captured" only when every collection is full. Its balance can then still miss
-    // money that did come in, so this never makes the order unpaid.
-    paid: !all_refunded && (payment_status === "captured" || left <= 0),
+    paid,
     // A refund of more than the extra takes the rest off the order's total (creditFor in
     // lib/payments/order-refund.ts). When the product then comes back, its price goes off again.
     paid_too_much: Math.max(Math.min(Number(money(-left - credited)), held), 0),
     all_refunded,
-    payment_status:
-      payment_status === "partially_captured" && left === 0 ? "captured" : payment_status,
+    // Also with too much money: nobody may ask for the rest.
+    payment_status: payment_status === "partially_captured" && paid ? "captured" : payment_status,
   };
 }
 
