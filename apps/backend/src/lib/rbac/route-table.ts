@@ -1188,6 +1188,7 @@ export const ROUTE_TABLE: Rule[] = [
   // of their own for staff limited to one.
   { methods: ["GET"], path: "/admin/reorder-points", need: key("stock.view") },
   { methods: ["GET"], path: "/admin/reorder-points/report", need: key("stock.view") },
+  { methods: ["GET"], path: "/admin/insights/sales", need: key("reports.view") },
   { methods: ["GET"], path: "/admin/products/:id/reorder-points", need: key("stock.view") },
   {
     methods: ["POST"],
