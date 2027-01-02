@@ -117,6 +117,9 @@ medusaIntegrationTestRunner({
           "2026-12-23-builder-rules developer",
           "2026-12-23-builder-rules owner",
           "2026-12-25-support-access developer",
+          "2027-01-01-sales-reports accounts",
+          "2027-01-01-sales-reports manager",
+          "2027-01-01-sales-reports owner",
         ].sort(),
       );
       const entry = log.find((e) => e.entity_id === "writer")!;
