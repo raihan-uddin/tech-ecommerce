@@ -307,6 +307,13 @@ medusaIntegrationTestRunner({
         expect((await advance(all, 1000)).status).toBe(200);
         await refund(all);
         expect(await mark(all, 1)).toEqual([0, 409, "order_refunded"]);
+
+        // In parts that do not add up exactly in a computer.
+        const parts = await newOrder(1);
+        expect((await advance(parts)).status).toBe(200);
+        for (const amount of [2356.63, 2475.93, 247.44]) await refund(parts, amount);
+        expect(await shown(parts)).toMatchObject(NO_MONEY);
+        expect(await mark(parts, 1)).toEqual([0, 409, "order_refunded"]);
       });
 
       it("refunded first, then the product comes back: only what the shop still owes is too much", async () => {
@@ -339,6 +346,13 @@ medusaIntegrationTestRunner({
         await refund(part, 3000);
         expect(await shown(part)).toMatchObject({ queue: "paid", csv: "yes" });
         expect((await shown(part)).too_much).toBeUndefined();
+
+        // The rest as store credit: a line below 0, as Medusa's own refund form writes it.
+        const kept = await order(2000);
+        const line = { amount: -3000, reference: "refund", reference_id: kept };
+        await post(`/admin/orders/${kept}/credit-lines`, line);
+        expect(await shown(kept)).toMatchObject({ queue: "paid", csv: "yes" });
+        expect((await shown(kept)).too_much).toBeUndefined();
       });
 
       it("the same with a refund reason, a claim and an exchange for a cheaper one", async () => {
