@@ -23,6 +23,7 @@ To change the order later: **Categories → Edit ranking**.
 - **Move it or change its address:** the old addresses lead to the new ones by themselves.
 - **Hide it:** press **Edit** in the menu of the first box and set **Status** to **Inactive**. The category and everything under it then leave the shop. The old address shows "page not found" until you make it active again.
 - **Delete it:** do not delete a category that customers know. If you must, move its products to another category first. After deleting, add a redirect from the old address (see below). A category with sub-categories cannot be deleted.
+- **"This address is a page of the shop itself" or "A product already has this address":** a main category cannot have such an address, for example `warranty`. Type another one in **Handle**.
 
 ## Fill in a category
 

@@ -3,6 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { LIST_DEPTH_CAP, requestPath } from "../rbac/guard";
 import { matches, paramsOf } from "../rbac/route-table";
+import { categoryTree, placesUnder } from "../category-move";
 import { auditActor } from "./actor";
 import { auditRowsWithRetry, recordAuditWithRetry, type AuditInput } from "./record";
 
@@ -26,6 +27,8 @@ type Snapshot = {
   action: (ctx: Ctx) => string;
   entityId: (ctx: Ctx) => string | null;
   read: (container: MedusaContainer, ctx: Ctx) => Promise<unknown>;
+  /** No entry when nothing of what is read changed. */
+  onlyChanges?: boolean;
   /** Also keep the (masked, size-capped) request body in `after`, for batch writes. */
   withRequest?: boolean;
   /** A batch of several records: one entry for each, so each record's own log has it (#2443). */
@@ -345,6 +348,22 @@ export const SNAPSHOTS: Snapshot[] = [
     "amount",
     "captured_amount",
   ]),
+  {
+    path: "/admin/categories/:id/move", // issue 391: where it was, and where it is
+    entity_type: "product_category",
+    action: () => "category.move",
+    entityId: ({ params }) => params.id!,
+    // `rank` is its place among its siblings, as staff see it; the stored ranks can have gaps.
+    read: async (c, { params }) => {
+      const tree = await categoryTree(c);
+      const category = tree.find((one) => one.id === params.id);
+      if (!category) return null;
+      const { name, parent_category_id } = category;
+      const rank = placesUnder(tree, parent_category_id ?? null).siblings.indexOf(category.id);
+      return { name, parent_category_id, rank };
+    },
+    onlyChanges: true,
+  },
   {
     path: "/admin/tax-rates/:id",
     entity_type: "tax_rate",
@@ -683,6 +702,16 @@ export async function auditCoreWrites(
         .warn(`[audit] entry without its values: error=${err.name}`);
       return [{ ...identity(ctx), after: { _unstorable: true } }];
     });
+    const [only] = entries;
+    if (
+      found?.snap.onlyChanges &&
+      only &&
+      "before" in only &&
+      only.before &&
+      JSON.stringify(only.before) === JSON.stringify(only.after)
+    ) {
+      return;
+    }
     await auditRowsWithRetry(container, entries, undefined, onRetry);
   };
 
