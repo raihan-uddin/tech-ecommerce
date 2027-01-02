@@ -174,11 +174,12 @@ export function OrdersScreen({
     return (
       <div className="flex flex-col gap-4" aria-busy={queue.isFetching} onClick={onLinkClick}>
         <ResponsiveTable
-          className="md:rounded-3xl md:border md:border-line-default md:bg-surface-card md:px-2 md:pb-2 md:shadow-float"
+          className="lg:rounded-3xl lg:border lg:border-line-default lg:bg-surface-card lg:px-2 lg:pb-2 lg:shadow-float"
           caption={ORDERS.title}
           columns={columns(params.tab === "all", (id) => hrefFor({ order: id }))}
           rows={rows}
           rowKey={(r) => r.id}
+          from="lg"
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-body-sm text-fg-secondary">
@@ -270,7 +271,7 @@ function Main({ children }: { children: React.ReactNode }) {
   return <main className="flex flex-col gap-4.5">{children}</main>;
 }
 
-/** The queue's columns. On phones each row is a card: the order number and age lead it. */
+/** The queue's columns. Below lg each row is a card: the order number and age lead it. */
 function columns(showStage: boolean, hrefFor: (id: string) => string): Column<QueueRow>[] {
   const C = ORDERS.columns;
   const list: (Column<QueueRow> | null)[] = [
@@ -298,7 +299,7 @@ function columns(showStage: boolean, hrefFor: (id: string) => string): Column<Qu
                 {ORDERS.stockShort}
               </Pill>
             ) : null}
-            <span className="md:hidden">
+            <span className="lg:hidden">
               <Pill title={ORDERS.age.label(ageText(r.created_at))}>{ageText(r.created_at)}</Pill>
             </span>
           </span>
@@ -352,8 +353,10 @@ function columns(showStage: boolean, hrefFor: (id: string) => string): Column<Qu
     {
       key: "delivery",
       header: C.delivery,
-      // On phones B05's card is short: the courier line says enough.
+      // B05's card is short: the courier line says enough. So it does on a small laptop in the tab
+      // of all orders, which has the status column too.
       phone: "hide",
+      ...(showStage ? { wide: true as const } : {}),
       cell: (r) => <span className="whitespace-nowrap">{ORDERS.delivery[r.delivery]}</span>,
     },
     {
@@ -372,7 +375,7 @@ function columns(showStage: boolean, hrefFor: (id: string) => string): Column<Qu
       key: "age",
       header: C.age,
       align: "end",
-      // On phones the age sits next to the order number.
+      // On the card the age sits next to the order number.
       phone: "hide",
       cell: (r) => (
         <Pill title={ORDERS.age.label(ageText(r.created_at))}>{ageText(r.created_at)}</Pill>
