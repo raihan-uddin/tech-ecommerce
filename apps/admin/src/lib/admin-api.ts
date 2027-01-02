@@ -164,6 +164,8 @@ export const ALLOWED: readonly Route[] = [
   // one. Owner only, rate-limited and audited on the server.
   { methods: ["POST"], path: "/admin/customers/:customer/email-recovery" },
   { methods: ["GET"], path: "/admin/quotations" },
+  // Insights (issue 452): the sales report, `reports.view` (Owner, Manager and Accounts). Read only.
+  { methods: ["GET"], path: "/admin/insights/sales" },
   // Promotions (#2391): sale campaigns and flash deals are price lists (prices.view / .edit) ...
   { methods: ["GET", "POST"], path: "/admin/price-lists" },
   { methods: ["GET", "POST"], path: "/admin/price-lists/:price_list" },
