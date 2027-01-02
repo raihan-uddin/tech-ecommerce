@@ -319,13 +319,12 @@ const KNOWN_BN: Record<string, string> = {
   "This request is not open any more.": "এই অনুরোধটি আর চলমান নেই।",
   // src/lib/payments/open-sessions.ts
   "Switch this connection off and save first.": "আগে এই সংযোগটি বন্ধ করে সেভ করুন।",
-  // src/modules/integrations/catalog.ts; the server puts the box's key before them
-  "from_name: ✖ The sender name can have at most 70 characters.":
-    "প্রেরকের নাম সর্বোচ্চ 70 অক্ষরের হতে পারে।",
-  "from_name: ✖ Write the sender name in normal letters, without line breaks or hidden characters.":
+  // src/modules/integrations/catalog.ts
+  "The sender name can have at most 70 characters.": "প্রেরকের নাম সর্বোচ্চ 70 অক্ষরের হতে পারে।",
+  "Write the sender name in normal letters, without line breaks or hidden characters.":
     "প্রেরকের নাম সাধারণ অক্ষরে লিখুন; নতুন লাইন বা লুকানো অক্ষর দেওয়া যাবে না।",
-  "reply_to: ✖ This reply-to address is too long: at most 64 characters before the @, and 254 in all.":
-    "উত্তর পাঠানোর ইমেইল ঠিকানাটি বেশি বড়: @-এর আগে সর্বোচ্চ 64 অক্ষর, সব মিলিয়ে সর্বোচ্চ 254 অক্ষর।",
+  "The reply-to email is too long: at most 64 characters before the @, and 254 in all.":
+    "উত্তর পাঠানোর ইমেইল বেশি লম্বা: @-এর আগে সর্বোচ্চ 64 অক্ষর, সব মিলিয়ে সর্বোচ্চ 254 অক্ষর।",
   // src/api/admin/integrations/[slug]/secrets/[field]/route.ts
   "This connection is in use. Save a new key instead, or empty one of its required text boxes and save first.":
     "এই সংযোগটি চালু আছে। বদলে নতুন কী সেভ করুন, অথবা আগে একটি আবশ্যক লেখার ঘর ফাঁকা করে সেভ করুন।",
@@ -611,7 +610,11 @@ const DOOR_PART_BN: Record<string, string> = {
   "Backup battery": "ব্যাকআপ ব্যাটারি",
 };
 
-function knownBn(en: string): string | undefined {
+/** A connector's error has the box's key before it: our own sentences name the box themselves. */
+const withoutKey = (en: string) => en.replace(/^[a-z\d_]+: ✖ /, "");
+
+function knownBn(message: string): string | undefined {
+  const en = withoutKey(message);
   if (KNOWN_BN[en]) return KNOWN_BN[en];
   for (const [pattern, bn] of KNOWN_BN_WITH_VALUES) {
     const found = pattern.exec(en);
@@ -621,7 +624,10 @@ function knownBn(en: string): string | undefined {
 }
 
 /** A server message shown as it is, with its বাংলা when we know it. */
-export const knownText = (en: string): Text => ({ en, bn: knownBn(en) ?? en });
+export const knownText = (message: string): Text => {
+  const bn = knownBn(message);
+  return bn ? { en: withoutKey(message), bn } : { en: message, bn: message };
+};
 
 /**
  * The error in both languages for `t()`: known server messages and common statuses get বাংলা;
@@ -629,8 +635,8 @@ export const knownText = (en: string): Text => ({ en, bn: knownBn(en) ?? en });
  */
 export function errorText(err: unknown): Text {
   const en = errorMessage(err);
-  const known = knownBn(en);
-  if (known) return { en, bn: known };
+  const known = knownText(en);
+  if (known.bn !== en) return known;
   const status = err instanceof FetchError ? err.status : undefined;
   if (status === 401) return { en, bn: "আবার লগইন করুন।" };
   if (status === 403) return { en, bn: "আপনার রোলে এটি করা যায় না।" };

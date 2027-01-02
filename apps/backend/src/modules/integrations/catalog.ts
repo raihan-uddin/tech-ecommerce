@@ -15,20 +15,21 @@ export const GA4_ID = /^G-[A-Z0-9]{4,20}$/;
 /**
  * Brevo refuses a longer sender name, and then every email:
  * https://developers.brevo.com/reference/sendtransacemail ("sender": "Maximum length is 70
- * characters"). It also goes into a mail header: no line break or other control character.
+ * characters"). It also goes into a mail header: no line break or other control character,
+ * and none that nobody can see. U+200C and U+200D are allowed: Bangla is written with them.
  */
 const SENDER_NAME_MAX = 70;
-const HIDDEN = /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
+const HIDDEN = /[\p{Cc}\u200B\u2028\u2029\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/u;
 const VISIBLE = /(?![\p{Default_Ignorable_Code_Point}\u2800])[\p{L}\p{N}\p{P}\p{S}]/u;
 /** RFC 5321 (4.5.3.1): at most 64 characters before the "@" and 254 in all. */
 const fitsMail = (email: string) => email.length <= 254 && email.lastIndexOf("@") <= 64;
 
-// Their বাংলা is in `KNOWN_BN` (admin/lib/sdk.ts), with the box's key before them.
+// Their বাংলা is in `KNOWN_BN` (admin/lib/sdk.ts).
 export const SENDER_NAME_LONG = `The sender name can have at most ${SENDER_NAME_MAX} characters.`;
 export const SENDER_NAME_BAD =
   "Write the sender name in normal letters, without line breaks or hidden characters.";
 export const REPLY_TO_LONG =
-  "This reply-to address is too long: at most 64 characters before the @, and 254 in all.";
+  "The reply-to email is too long: at most 64 characters before the @, and 254 in all.";
 
 export type FieldDef = {
   key: string;

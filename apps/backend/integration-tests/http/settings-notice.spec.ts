@@ -327,6 +327,39 @@ medusaIntegrationTestRunner({
         expect(texts[0]).not.toMatch(/test-key/);
       });
 
+      it("another setting between two changes of one kind is told before the second, one time", async () => {
+        const emails = async (values: object) => {
+          const before = brevo.sent.length;
+          await connector("email", values);
+          return brevo.sent.slice(before).map((m) => m.text);
+        };
+        expect(await emails({ from_name: "One" })).toHaveLength(2);
+        await business({ hotline: "01711111111" });
+        const more = await emails({ from_email: "a@example.test" });
+        expect(more).toHaveLength(2);
+        expect(more[0]).toContain("→ 01711111111");
+        expect(more[0]).toContain("account details changed (this email was sent just before");
+        // Told already, and after that however often both are changed.
+        expect(await emails({ from_name: "Two" })).toEqual([]);
+        for (const n of [2, 3, 4]) {
+          await business({ hotline: `0171111111${n}` });
+          expect(await emails({ from_email: `a${n}@example.test` })).toEqual([]);
+        }
+        // Another kind of change still has its own, with all of it.
+        const keys = await emails({ api_key: "test-key-9-000000000000" });
+        expect(keys).toHaveLength(2);
+        expect(keys[0]).toContain("→ 01711111114");
+        expect(await run(31)).toBe(2); // and the job after the saves
+      });
+
+      it("a setting that the first email had makes no second one", async () => {
+        await business({ hotline: "01711111111" });
+        await connector("email", { from_name: "One" });
+        expect(brevo.sent[0]!.text).toContain("→ 01711111111");
+        await connector("email", { from_name: "Two" });
+        expect(brevo.sent).toHaveLength(2);
+      });
+
       it("a save never waits for the email service", async () => {
         brevo.down = true;
         await connector("email", { mode: "sandbox" });
@@ -413,6 +446,12 @@ medusaIntegrationTestRunner({
           400,
           "from_name: ✖ The sender name can have at most 70 characters.",
         ]);
+        // Two wrong boxes, one of them with two errors: one sentence, which has its বাংলা.
+        const [, both] = await post({
+          from_name: `${"x".repeat(71)}\u200B`,
+          reply_to: `${"a".repeat(65)}@example.test`,
+        });
+        expect(both).toBe("from_name: ✖ The sender name can have at most 70 characters.");
         expect(brevo.sent).toEqual([]);
         // Saved before the limit: it comes back as it is, and the other boxes are saved.
         const old = "x".repeat(100);

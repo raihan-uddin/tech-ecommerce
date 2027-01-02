@@ -57,7 +57,8 @@ export async function POST(
     req.validatedBody.values,
     stored?.settings ?? {},
   );
-  if (errors.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, errors.join("; "));
+  // One at a time, so that the admin can show it in বাংলা.
+  if (errors[0]) throw new MedusaError(MedusaError.Types.INVALID_DATA, errors[0]);
 
   // One change to a connector at a time; 409 "try again" when another one keeps it busy.
   await withConnectorLock(req.scope, slug, async () => {

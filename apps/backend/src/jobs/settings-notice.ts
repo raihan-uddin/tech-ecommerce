@@ -36,6 +36,8 @@ type Told = {
   /** The last one that really went out, and how far that was (`data.until`). */
   sent: Date | null;
   until: string | null;
+  /** The last one before a change to the email connector had all that was saved until then. */
+  coming: string | null;
   /** A failed one that `retry-failed-emails` still has. */
   waiting: boolean;
 };
@@ -49,6 +51,7 @@ async function toldBefore(container: MedusaContainer, template: string, now: Dat
     `select lower("to") as "to", max(created_at) as tried,
             max(created_at) filter (where went_out) as sent,
             max(data->>'until') filter (where went_out) as until,
+            max(data->'coming'->>'at') filter (where went_out) as coming,
             bool_or(status <> 'success' and created_at > ?
                     and coalesce((data->>'_attempts')::int, 1) < ?) as waiting
        from (select *, ${WENT_OUT} as went_out
@@ -64,6 +67,14 @@ async function toldBefore(container: MedusaContainer, template: string, now: Dat
     ],
   );
   return new Map(rows.map((r) => [r.to, r]));
+}
+
+async function isQueued(container: MedusaContainer, idempotency_key: string) {
+  const [stored] = await container
+    .resolve(Modules.NOTIFICATION)
+    // A real column that is missing from FilterableNotificationProps.
+    .listNotifications({ idempotency_key } as object, { take: 1 });
+  return !!stored;
 }
 
 /** Whether an email really reaches people now: the connector is set up, and not in test mode. */
@@ -92,7 +103,8 @@ const BEFORE_MS = 5000;
 /**
  * Right before a change to the email connector (`connectorChanges` in lib/connector-changes.ts) is
  * saved, the Owners hear of it over the connection as it is now, with all they were not told yet.
- * The same kind of change by the same person makes one email in half an hour. Never throws, and the
+ * The same kind of change by the same person makes one email in half an hour, and one more when the
+ * Owners have not heard of another setting yet. Never throws, and the
  * save goes on after BEFORE_MS whatever happens. The job tells them again after the save: the
  * connection as it was may have been failing.
  */
@@ -107,23 +119,36 @@ export async function tellOwnersBefore(
     if (!(await emailIsOn(container))) return;
     const told = await toldBefore(container, STAFF_SETTINGS_CHANGED, now);
     const turn = Math.floor(+now / GAP_MS);
-    // At most six emails in half an hour: with a weightier change, the details make no other one.
+    // At most seven emails in half an hour: with a weightier change, the details make no other one.
     const weighty = changes.filter((c) => !c.endsWith(":details"));
     const kind = (weighty.length ? weighty : changes).join();
+    const keyOf = (what: string, to: string) =>
+      `${STAFF_SETTINGS_CHANGED}:${what}:${by}:${turn}:${to.toLowerCase()}`;
     await Promise.all(
-      (await ownersOf(container)).map(({ email: to }) =>
-        queueEmail(container, {
+      (await ownersOf(container)).map(async ({ email: to }) => {
+        const last = told.get(to.toLowerCase());
+        const since = last?.until ?? new Date(+now - MONTH_MS).toISOString();
+        const more =
+          (await isQueued(container, keyOf(kind, to))) &&
+          (
+            await changedBetween(
+              container,
+              new Date(Math.max(+new Date(since), +new Date(last?.coming ?? 0))),
+              now,
+            )
+          ).some((r) => !r.part.startsWith("email:"));
+        await queueEmail(container, {
           to,
           template: STAFF_SETTINGS_CHANGED,
           ref: {
-            since: told.get(to.toLowerCase())?.until ?? new Date(+now - MONTH_MS).toISOString(),
+            since,
             until: untilOf(now),
             coming: { by, at: now.toISOString(), changes },
           },
-          idempotency_key: `${STAFF_SETTINGS_CHANGED}:${kind}:${by}:${turn}:${to.toLowerCase()}`,
+          idempotency_key: keyOf(more ? "more" : kind, to),
           trigger: "settings-notice",
-        }),
-      ),
+        });
+      }),
     );
   };
   let timer: NodeJS.Timeout | undefined;

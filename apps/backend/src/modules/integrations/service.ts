@@ -102,7 +102,8 @@ export function prepareValues(
     }
     const parsed = field.schema.safeParse(value);
     if (!parsed.success) {
-      errors.push(`${key}: ${z.prettifyError(parsed.error)}`);
+      // Only the first: the admin has the বাংলা of one sentence at a time.
+      errors.push(`${key}: ✖ ${parsed.error.issues[0]!.message}`);
       continue;
     }
     if (field.secret) secrets[key] = encryptField(slug, key, parsed.data);
