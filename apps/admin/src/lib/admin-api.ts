@@ -24,12 +24,16 @@ const ID: Record<string, RegExp> = {
   promotion: new RegExp(`^promo_${ULID}$`),
   campaign: new RegExp(`^procamp_${ULID}$`),
   brand: new RegExp(`^brand_${ULID}$`),
+  user: new RegExp(`^user_${ULID}$`),
+  invite: new RegExp(`^invite_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
 export const isProductId = (value: string): boolean => ID.product!.test(value);
 /** Whether `value` is an order id (the order drawer's address). */
 export const isOrderId = (value: string): boolean => ID.order!.test(value);
+/** Whether `value` is a brand id (the brand screen's address). */
+export const isBrandId = (value: string): boolean => ID.brand!.test(value);
 /** Whether `value` is a customer id (the customer screen's address). */
 export const isCustomerId = (value: string): boolean => ID.customer!.test(value);
 export const isPriceListId = (value: string): boolean => ID.price_list!.test(value);
@@ -75,8 +79,11 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/products-overview" },
   // POST: a brand or category added from a New product picker (issue 2360): `catalogue.edit`.
   { methods: ["GET", "POST"], path: "/admin/brands" },
-  // The name of the brand a list is filtered by (issue 2339): `catalogue.view`.
-  { methods: ["GET"], path: "/admin/brands/:brand" },
+  // One brand: its name for a list's filter (issue 2339, `catalogue.view`), and the Brands screen
+  // (issue 394): change it, and delete it while no product has it (`catalogue.edit`).
+  { methods: ["GET", "POST", "DELETE"], path: "/admin/brands/:brand" },
+  // The brand page's own texts: `catalogue.edit`, or `catalogue.edit_content` + `content.publish`.
+  { methods: ["POST"], path: "/admin/brands/:brand/content" },
   { methods: ["GET", "POST"], path: "/admin/product-categories" },
   // The list's bulk bar (issue 2360): publish or make draft. The route table checks each product
   // with productBatch, so prices and stock settings in the body still need their own rights.
@@ -134,6 +141,8 @@ export const ALLOWED: readonly Route[] = [
   // one. Owner only, rate-limited and audited on the server.
   { methods: ["POST"], path: "/admin/customers/:customer/email-recovery" },
   { methods: ["GET"], path: "/admin/quotations" },
+  // Insights (issue 452): the sales report, `reports.view` (Owner, Manager and Accounts). Read only.
+  { methods: ["GET"], path: "/admin/insights/sales" },
   // Promotions (#2391): sale campaigns and flash deals are price lists (prices.view / .edit) ...
   { methods: ["GET", "POST"], path: "/admin/price-lists" },
   { methods: ["GET", "POST"], path: "/admin/price-lists/:price_list" },
@@ -148,6 +157,25 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["POST"], path: "/admin/campaigns" },
   // GET: how many coupons share the dates (only then are they read-only here).
   { methods: ["GET", "POST"], path: "/admin/campaigns/:campaign" },
+  // Settings → Staff (issue 286, moved from the old admin). The same routes as its Roles & staff
+  // page, each checked and audited on the server: the list and the roles (`staff.manage` or
+  // `staff.invite_limited`), the locations a showroom or warehouse role needs (`stock.view`).
+  { methods: ["GET"], path: "/admin/staff" },
+  { methods: ["GET"], path: "/admin/roles" },
+  { methods: ["GET"], path: "/admin/stock-locations" },
+  // Invites: POST checks which role this person may give and where (invite limits, location
+  // scope). The waiting ones are Medusa's (token hidden by hideInviteToken); their link is asked
+  // for one invite at a time, under the same rule, and logged as staff.invite_link.
+  { methods: ["GET", "POST"], path: "/admin/staff/invites" },
+  { methods: ["POST"], path: "/admin/staff/invites/:invite/link" },
+  { methods: ["GET"], path: "/admin/invites" },
+  { methods: ["POST"], path: "/admin/invites/:invite/resend" },
+  { methods: ["DELETE"], path: "/admin/invites/:invite" },
+  // Role and on/off: the last-Owner lock and the limits are the route's; disable and enable are
+  // `staff.manage` only, and the Cloudflare Access staff sync follows them (issue 1416).
+  { methods: ["POST"], path: "/admin/users/:user/role" },
+  { methods: ["POST"], path: "/admin/users/:user/disable" },
+  { methods: ["POST"], path: "/admin/users/:user/enable" },
 ];
 
 /**

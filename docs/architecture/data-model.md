@@ -143,7 +143,7 @@ Link: `product` *—1 `brand` (many products, one brand). Brand is parsed from t
 
 `variant_price_info` is readable on product reads through a read-only link (`fields=+variants.price_info.*`). `variant_cost` deliberately has **no** module link, so it can never be pulled into a product read; only permission-checked routes read it through the module service.
 
-Margin is **computed**, never stored: `(cash_price − cost) / cash_price`. The minimum-margin guard value lives in `shop_settings` (`pricing.min_margin_pct`).
+Margin is **computed**, never stored: `(cash_price − cost) / cash_price`. The minimum-margin guard value lives in `shop_settings` (`pricing.min_margin_pct`; 0 or none: the cost price itself is the limit).
 
 ### 2.3 `attribute`: spec attributes and filter pages (#302, #310, #311, #548) · LAUNCH (`filter_page` post-launch)
 | Model | Field | Type | Notes |
@@ -418,6 +418,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `orders.edit` (confirm COD, cancel, notes, tracking no.) | ✔ | ✔ | ✔ | ✔ | | | | | | ✔ |
 | `orders.fulfil` (pack, ship, pickup) | ✔ | ✔ | ✔ | | ✔ | | | | | ✔ |
 | `refunds.create` (post-launch feature; Owner only until then) | ✔ | | | | | | | | | |
+| `reports.view` (Insights sales reports: orders, revenue, top products and brands; issue 452, owner 2 Jan 2027) | ✔ | ✔ | | | | ✔ | | | | |
 | `payments.mark_paid` (mark a COD / showroom payment as received; lead decision 3 Dec) | ✔ | ✔ | | | | ✔ | | | | |
 | `customers.view` | ✔ | ✔ | ✔ | ✔ | | ✔ | | | ✔ | ✔ |
 | `customers.export` | ✔ | ✔ | | | | ✔ | | | | |

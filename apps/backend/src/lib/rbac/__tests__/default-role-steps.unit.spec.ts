@@ -84,4 +84,27 @@ describe("planDefaultRoleChange", () => {
       skipped: [],
     });
   });
+
+  it("the sales reports step (issue 452) only adds, once, to Owner, Manager and Accounts", () => {
+    const { change } = jest.requireActual(join(DIR, "20270101-default-roles-sales-reports.ts")) as {
+      change: DefaultRoleChange;
+    };
+    expect(change.remove).toBeUndefined();
+    for (const role of ["owner", "manager", "accounts"]) {
+      const defaults = MATRIX.roles[role]!.permissions;
+      // A shop that took rights away by hand keeps them away; only reports.view is added.
+      expect(planDefaultRoleChange(change, role, ["orders.view"], defaults)).toEqual({
+        added: ["reports.view"],
+        removed: [],
+        skipped: [],
+      });
+      // A second run finds it there and changes nothing.
+      expect(planDefaultRoleChange(change, role, ["reports.view"], defaults)).toEqual({
+        added: [],
+        removed: [],
+        skipped: [],
+      });
+    }
+    expect(Object.keys(change.add ?? {}).sort()).toEqual(["accounts", "manager", "owner"]);
+  });
 });

@@ -211,6 +211,14 @@ export function groupPayments<T extends { code: PaymentCode }>(
 
 const MAX_NOTE = 500;
 const MAX_TEXT = 200;
+/**
+ * The most characters a field takes (`length`: a Bangla vowel sign counts too). Checked in the
+ * browser and again by this app's server action. Longer text is refused at its field ("long"),
+ * never cut (issue 2503).
+ */
+export const MAX_LENGTH = { name: 60, area: MAX_TEXT, line: MAX_TEXT } as const;
+/** The message arguments of a field's "long" error; text, so that no locale changes the digits. */
+export const tooLong = (field: string) => ({ max: String(MAX_LENGTH[field as "name"]) });
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type CheckoutField =
@@ -245,7 +253,7 @@ export type AnswerLost = (typeof MAY_EXIST)[number];
 export const answerLost = (state: { status: string; lost?: AnswerLost }): AnswerLost | undefined =>
   MAY_EXIST.find((s) => s === state.status) ?? state.lost;
 
-export type CheckoutErrors = Partial<Record<CheckoutField, "required" | "invalid">>;
+export type CheckoutErrors = Partial<Record<CheckoutField, "required" | "invalid" | "long">>;
 
 export interface CheckoutInput {
   locale: "en" | "bn";
@@ -270,9 +278,10 @@ const LINK =
  * Light checks on a full name (issue 1283), never a guess at fake names: 2–60 characters, at
  * least 2 letters in any script (Bangla vowel signs count), and no link. Expects `tidyName` text.
  */
-export function nameError(name: string): "required" | "invalid" | undefined {
+export function nameError(name: string): "required" | "invalid" | "long" | undefined {
   if (!name) return "required";
-  if (name.length < 2 || name.length > 60) return "invalid";
+  if (name.length > MAX_LENGTH.name) return "long";
+  if (name.length < 2) return "invalid";
   if ((name.match(/[\p{L}\p{M}]/gu) ?? []).length < 2) return "invalid";
   if (LINK.test(name)) return "invalid";
   return undefined;
@@ -297,7 +306,7 @@ export function parseCheckout(
     return typeof v === "string" ? v.trim().slice(0, max) : "";
   };
   const errors: CheckoutErrors = {};
-  const name = tidyName(text("name"));
+  const name = tidyName(text("name", Infinity));
   const badName = nameError(name);
   if (badName) errors.name = badName;
   const rawPhone = text("phone", 40);
@@ -314,13 +323,15 @@ export function parseCheckout(
   if (method === "delivery") {
     const division = text("address.division");
     const district = text("address.district");
-    const area = text("address.area");
-    const line = text("address.line");
+    const area = text("address.area", Infinity);
+    const line = text("address.line", Infinity);
     if (!division) errors.division = "required";
     if (!district) errors.district = "required";
     else if (division && !findPlace(division, district)) errors.district = "invalid";
     if (!area) errors.area = "required";
+    else if (area.length > MAX_LENGTH.area) errors.area = "long";
     if (!line) errors.line = "required";
+    else if (line.length > MAX_LENGTH.line) errors.line = "long";
     address = { division, district, area, line };
   }
   const note = text("note", MAX_NOTE + 1);

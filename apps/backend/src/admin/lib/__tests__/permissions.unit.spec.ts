@@ -1,4 +1,5 @@
 import {
+  addGroupsRedirect,
   editPricesRedirect,
   hasAll,
   hasAny,
@@ -44,6 +45,12 @@ describe("permission helpers", () => {
     );
     expect(editPricesRedirect("/products/prod_1/edit")).toBeNull();
     expect(editPricesRedirect("/price-lists/plist_1/prices")).toBeNull();
+  });
+  it("a direct load of a customer's Add groups page goes to the customer, other pages stay put", () => {
+    expect(addGroupsRedirect("/customers/cus_1/add-customer-groups")).toBe("/customers/cus_1");
+    expect(addGroupsRedirect("/customers/cus_1/add-customer-groups/")).toBe("/customers/cus_1");
+    expect(addGroupsRedirect("/customers/cus_1/edit")).toBeNull();
+    expect(addGroupsRedirect("/customer-groups/cusgroup_1/add-customers")).toBeNull();
   });
   it("a direct load of Settings or its Store page follows the landing, other pages stay put (#854)", () => {
     const noStore = ["/settings/store", "/settings/staff-roles"];

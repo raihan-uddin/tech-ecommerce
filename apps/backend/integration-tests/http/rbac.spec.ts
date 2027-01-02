@@ -58,6 +58,7 @@ const PROBES: Probe[] = [
   { key: "settings.view", method: "get", path: () => "/admin/tax-regions" },
   { key: "settings.edit", method: "post", path: () => "/admin/shipping-profiles", body: {} },
   { key: "theme.view", method: "get", path: () => "/admin/theme/options" },
+  { key: "reports.view", method: "get", path: () => "/admin/insights/sales" },
   // Saving the theme publishes it: both keys (an empty body is refused with 400 after the guard).
   {
     key: "theme.edit",
@@ -585,6 +586,78 @@ medusaIntegrationTestRunner({
             expect((await call("get", path, manager.headers)).status).toBe(403);
             expect((await call("get", path, owner.headers)).status).toBe(200);
           }
+        });
+
+        it("a customer's groups change only for the Owner, from both sides", async () => {
+          const container = getContainer();
+          const customers = container.resolve(Modules.CUSTOMER);
+          const customer = await customers.createCustomers({ email: "groups@shop.test" });
+          const group = await customers.createCustomerGroups({ name: "Dealers" });
+          const own = await rbac.createRoles({
+            key: "custom_phone_orders",
+            name: { en: "Phone orders", bn: "ফোন অর্ডার" },
+            description: { en: "", bn: "" },
+            base_role_key: "sales_showroom",
+          });
+          await rbac.createRolePermissions(
+            ["customers.view", "orders.create"].map((permission_key) => ({
+              role_id: own.id,
+              permission_key,
+            })),
+          );
+          const custom = await staffUser(container, "sales_showroom");
+          await rbac.setUserRole(custom.user.id, own.key);
+          const manager = await staffUser(container, "manager");
+          const owner = await staffUser(container, "owner");
+          const groupsOf = async () =>
+            (await customers.retrieveCustomer(customer.id, { relations: ["groups"] })).groups.map(
+              (g) => g.id,
+            );
+          const sides = [
+            [`/admin/customers/${customer.id}/customer-groups`, group.id],
+            [`/admin/customer-groups/${group.id}/customers`, customer.id],
+          ] as const;
+
+          for (const { headers } of [manager, custom]) {
+            for (const [path, id] of sides) {
+              expect((await call("post", path, headers, { add: [id] })).status).toBe(403);
+            }
+            // The rest of the customer stays theirs to edit.
+            const edit = await call("post", `/admin/customers/${customer.id}`, headers, {
+              company_name: "Rahim Traders",
+            });
+            expect(edit.status).toBe(200);
+          }
+          expect(await groupsOf()).toEqual([]);
+          for (const [path, id] of sides) {
+            expect((await call("post", path, owner.headers, { add: [id] })).status).toBe(200);
+            expect(await groupsOf()).toEqual([group.id]);
+            for (const { headers } of [manager, custom]) {
+              expect((await call("post", path, headers, { remove: [id] })).status).toBe(403);
+            }
+            expect(await groupsOf()).toEqual([group.id]);
+            expect((await call("post", path, owner.headers, { remove: [id] })).status).toBe(200);
+            expect(await groupsOf()).toEqual([]);
+          }
+        });
+
+        it("an API key is revoked at once: a time for later is refused", async () => {
+          const owner = await staffUser(getContainer(), "owner");
+          const made = await call("post", "/admin/api-keys", owner.headers, {
+            title: "Old shop",
+            type: "publishable",
+          });
+          const path = `/admin/api-keys/${made.data.api_key.id}`;
+          for (const revoke_in of [0, 3600]) {
+            const res = await call("post", `${path}/revoke`, owner.headers, { revoke_in });
+            expect(res.status).toBe(400);
+            expect(res.data.message).toContain("revoke_in");
+          }
+          const state = async () =>
+            (await call("get", path, owner.headers)).data.api_key.revoked_at as string | null;
+          expect(await state()).toBeNull();
+          expect((await call("post", `${path}/revoke`, owner.headers)).status).toBe(200);
+          expect(Date.parse((await state())!)).toBeLessThanOrEqual(Date.now());
         });
 
         it("H1: a deleted user's token stops working and their role is removed", async () => {

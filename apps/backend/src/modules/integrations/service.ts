@@ -58,6 +58,14 @@ export function allValues(row: ConnectorRow | null): Values {
   return { ...(row?.settings ?? {}), ...secrets };
 }
 
+/** The settings after a save; null = the box was emptied. */
+export function withPatch(before: Values, patch: Record<string, string | null>): Values {
+  const next = Object.entries({ ...before, ...patch }).filter(
+    (entry): entry is [string, string] => entry[1] !== null,
+  );
+  return Object.fromEntries(next);
+}
+
 export function isConfigured(def: ConnectorDef, values: Values): boolean {
   return def.fields.every((f) => !f.required || !!values[f.key]);
 }
@@ -65,9 +73,15 @@ export function isConfigured(def: ConnectorDef, values: Values): boolean {
 /**
  * Validates `{values}` from the admin screen and encrypts secrets, so plain secrets never leave
  * the request handler (not in workflow input, not in Redis). A blank secret means "keep"; a
- * blank non-secret field means "clear" (null).
+ * blank non-secret field means "clear" (null). A value that is as it was `stored` is accepted, also
+ * when the limits are stricter today: it must not keep the other boxes from being saved.
  */
-export function prepareValues(slug: string, def: ConnectorDef, values: Values) {
+export function prepareValues(
+  slug: string,
+  def: ConnectorDef,
+  values: Values,
+  stored: Values = {},
+) {
   const settings: Record<string, string | null> = {};
   const secrets: Envelopes = {};
   const errors: string[] = [];
@@ -82,9 +96,14 @@ export function prepareValues(slug: string, def: ConnectorDef, values: Values) {
       if (!field.secret) settings[key] = null;
       continue;
     }
+    if (!field.secret && value === stored[key]) {
+      settings[key] = value;
+      continue;
+    }
     const parsed = field.schema.safeParse(value);
     if (!parsed.success) {
-      errors.push(`${key}: ${z.prettifyError(parsed.error)}`);
+      // Only the first: the admin has the বাংলা of one sentence at a time.
+      errors.push(`${key}: ✖ ${parsed.error.issues[0]!.message}`);
       continue;
     }
     if (field.secret) secrets[key] = encryptField(slug, key, parsed.data);

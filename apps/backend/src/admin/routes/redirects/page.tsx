@@ -17,6 +17,7 @@ import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { ScrollTable } from "../../components/scroll-table";
 import { shortDay } from "../../lib/dates";
 import { useLang } from "../../lib/i18n";
+import { oneClick } from "../../lib/one-click";
 import { useReachablePage } from "../../lib/paging";
 import { usePermissions } from "../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -487,9 +488,9 @@ function MissingPages({ canEdit }: { canEdit: boolean }) {
                           size="small"
                           variant="secondary"
                           disabled={create.isPending}
-                          onClick={() =>
-                            create.mutate({ from_path: e.path, to_path: e.suggestion!.path })
-                          }
+                          onClick={oneClick(() =>
+                            create.mutate({ from_path: e.path, to_path: e.suggestion!.path }),
+                          )}
                         >
                           {t({ en: "Create 301", bn: "301 তৈরি করুন" })}
                         </Button>
@@ -498,7 +499,7 @@ function MissingPages({ canEdit }: { canEdit: boolean }) {
                         size="small"
                         variant="transparent"
                         disabled={create.isPending}
-                        onClick={() => create.mutate({ from_path: e.path, type: "410" })}
+                        onClick={oneClick(() => create.mutate({ from_path: e.path, type: "410" }))}
                       >
                         {t({ en: "Gone (410)", bn: "সরানো (410)" })}
                       </Button>
@@ -506,7 +507,7 @@ function MissingPages({ canEdit }: { canEdit: boolean }) {
                         size="small"
                         variant="transparent"
                         disabled={hide.isPending}
-                        onClick={() => hide.mutate(e.path)}
+                        onClick={oneClick(() => hide.mutate(e.path))}
                       >
                         {t({ en: "Hide", bn: "লুকান" })}
                       </Button>

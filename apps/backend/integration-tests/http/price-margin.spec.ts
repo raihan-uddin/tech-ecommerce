@@ -186,13 +186,6 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(log.data)).not.toContain(REASON);
       });
 
-      it("a minimum margin of 0: as before", async () => {
-        await setMinimum(0);
-        const path = `/admin/variants/${camera}/shop-price`;
-        expect(answer(await post(path, { amount: 700 }, manager))).toEqual(SAVED);
-        expect(answer(await post(path, { amount: 600 }, pricer))).toEqual(SAVED);
-      });
-
       it("quantity prices: a new or lower one below the margin; rows that were there are free", async () => {
         const path = `/admin/variants/${camera}/quantity-prices`;
         const tier = (min_quantity: number, amount: number) => ({ min_quantity, amount });
@@ -991,6 +984,125 @@ medusaIntegrationTestRunner({
         expect([on.status, priced.status].sort()).toEqual([200, 409]);
       });
 
+      // Cost 800 and no minimum margin: the cost itself is the limit.
+      describe.each(["0", "not set"])("a minimum margin of %s: not below cost", (minimum) => {
+        beforeEach(async () => {
+          if (minimum === "0") return setMinimum(0);
+          const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+          const [row] = await settings.listShopSettings({ key: "pricing" });
+          await settings.deleteShopSettings(row!.id);
+        });
+
+        type Save = (variant: string, amount: number) => Promise<[path: string, body: object]>;
+        const bdt = (amount: number) => [{ currency_code: "bdt", amount }];
+        const both = (variant: string, amount: number) => [
+          { id: variant, prices: bdt(amount) },
+          { id: variant === camera ? other : camera },
+        ];
+        const line = (variant_id: string, amount: number) => ({ variant_id, ...bdt(amount)[0] });
+        const list = (status: string, prices: object[]) => ({
+          title: "Eid",
+          description: "Eid",
+          type: "sale",
+          status,
+          prices,
+        });
+        const saved = async (body: object) => {
+          const res = await post("/admin/price-lists", body, owner);
+          expect(res.status).toBe(200);
+          return `/admin/price-lists/${res.data.price_list.id}`;
+        };
+        const entries: Record<string, Save> = {
+          "the Price box": async (v, amount) => [`/admin/variants/${v}/shop-price`, { amount }],
+          "bulk prices": async (v, amount) => [
+            `/admin/variants/${v}/quantity-prices`,
+            { tiers: [{ min_quantity: 10, amount }] },
+          ],
+          variant: async (v, amount) => [
+            `/admin/products/${productId}/variants/${v}`,
+            { prices: bdt(amount) },
+          ],
+          "variant batch": async (v, amount) => [
+            `/admin/products/${productId}/variants/batch`,
+            { update: [{ id: v, prices: bdt(amount) }] },
+          ],
+          product: async (v, amount) => [
+            `/admin/products/${productId}`,
+            { variants: both(v, amount) },
+          ],
+          "product batch": async (v, amount) => [
+            "/admin/products/batch",
+            { update: [{ id: productId, variants: both(v, amount) }] },
+          ],
+          "a price list made switched on": async (v, amount) => [
+            "/admin/price-lists",
+            list("active", [line(v, amount)]),
+          ],
+          "a price list switched on": async (v, amount) => [
+            await saved(list("draft", [line(v, amount)])),
+            { status: "active" },
+          ],
+          "a price in a list that is on": async (v, amount) => [
+            `${await saved(list("active", []))}/prices/batch`,
+            { create: [line(v, amount)] },
+          ],
+          "the kept price of a sold-out deal": async (v, amount) => [
+            await saved(list("active", [])),
+            { metadata: { flash_sold_out: { [productId]: [line(v, amount)] } } },
+          ],
+        };
+
+        it.each(Object.keys(entries))("%s", async (name) => {
+          const save = async (by: Headers, variant: string, amount: number, reason?: string) => {
+            const [path, body] = await entries[name]!(variant, amount);
+            return post(path, { ...body, ...(reason && { below_margin_reason: reason }) }, by);
+          };
+          // A role that sees no costs: one answer below and above it.
+          const hidden = await save(pricer, camera, 799);
+          expect(answer(hidden)).toEqual(HIDDEN);
+          expect((await save(pricer, camera, 1100)).data).toEqual(hidden.data);
+          // A manager: the cost itself, and any price without a known cost.
+          expect(answer(await save(manager, camera, 799))).toEqual(BELOW);
+          expect(answer(await save(manager, camera, 800))).toEqual(SAVED);
+          expect(answer(await save(manager, other, 1))).toEqual(SAVED);
+          expect(answer(await save(owner, camera, 799))).toEqual(BELOW);
+          expect((await save(manager, camera, 799, REASON)).status).toBe(403);
+          expect(answer(await save(owner, camera, 799, REASON))).toEqual(SAVED);
+        });
+
+        it.each(["/admin/products/import", "/admin/products/imports"])("%s", async (route) => {
+          /** The camera for `amount`, the variant without a cost price for 1. */
+          const confirm = async (amount: number, by: Headers, body: object = {}) =>
+            post(
+              await uploadCsv(
+                route,
+                [
+                  `${productId},dome,Dome camera,${camera},A,CAM-A,${amount}`,
+                  `${productId},dome,Dome camera,${other},B,CAM-B,1`,
+                ],
+                manager,
+              ),
+              body,
+              by,
+            );
+          const written = async (amount: number) => {
+            for (let i = 0; i < 100 && !(await amounts()).includes(amount); i++) {
+              await new Promise((r) => setTimeout(r, 100));
+            }
+            expect([await amounts(), await amounts(other)]).toEqual([[amount], [1]]);
+          };
+          const refused = await confirm(799, manager);
+          expect(answer(refused)).toEqual(BELOW);
+          expect(refused.data.problems).toMatchObject([{ kind: "margin", sku: "CAM-A" }]);
+          expect((await confirm(800, manager)).status).toBe(202);
+          await written(800);
+          expect(answer(await confirm(799, owner))).toEqual(BELOW);
+          expect((await confirm(799, owner, { below_margin_reason: REASON })).status).toBe(202);
+          await written(799);
+          await endWaitingImports(getContainer());
+        });
+      });
+
       /** Uploads a product file; gives the path that starts the import. */
       async function uploadCsv(route: string, rows: string[], headers: Headers) {
         const csv = [
@@ -1076,7 +1188,9 @@ medusaIntegrationTestRunner({
                 const { data } = await api.get(`/admin/audit?product_id=${id}`, {
                   headers: owner,
                 });
-                if (data.count === many) return data.entries[0].after?.below_margin_reason ?? null;
+                // The count and the entries are two queries: an entry can come in between.
+                if (data.count === many && data.entries.length === many)
+                  return data.entries[0].after?.below_margin_reason ?? null;
                 await new Promise((r) => setTimeout(r, 50));
               }
               throw new Error(`no ${many} entries`);

@@ -1,4 +1,5 @@
 import { z } from "@medusajs/framework/zod";
+import { ExpectedUpdatedAt } from "../../../lib/brand-stale-write";
 
 // Brands admin bodies (#299). description is {en, bn}; handle is the /brand/{handle} slug.
 
@@ -47,7 +48,9 @@ export const CreateBrandBody = z
   .strict();
 
 export const UpdateBrandBody = z
-  .object(fields)
+  .object({ ...fields, expected_updated_at: ExpectedUpdatedAt })
   .partial()
   .strict()
-  .refine((b) => Object.keys(b).length > 0, { message: "Send at least one field" });
+  .refine((b) => Object.keys(b).some((k) => k !== "expected_updated_at"), {
+    message: "Send at least one field",
+  });

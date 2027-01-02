@@ -15,9 +15,51 @@
   body {
     @apply bg-surface-page text-fg-primary font-sans text-body;
   }
+  /* A field that gets the focus is on screen with its label above it and its message under it,
+     two lines of it too (issue 2507). */
+  :is(input, select, textarea) {
+    scroll-margin-block: --spacing(8) --spacing(12);
+  }
   /* The mobile menu is a modal <dialog>: lock page scroll while it is open. */
   html:has(dialog[open]) {
     overflow: hidden;
+  }
+}
+
+/* A bar fixed at the bottom covers that part of the page: nothing that is scrolled to, or gets the
+   focus, stops behind it (issue 2507). The heights are those of the bars; the browser tests
+   compare them (expectRoomForBar). The bottom menu comes first: the others replace its room. */
+@media (width < 48rem) {
+  html:has([data-bottom-nav]) {
+    scroll-padding-bottom: --spacing(16.25);
+  }
+  /* These two are above the menu: the room is for both. */
+  html:has([data-order-actions]) {
+    scroll-padding-bottom: --spacing(31.25);
+  }
+  html:has([data-builder-phone-bar]) {
+    scroll-padding-bottom: --spacing(32.25);
+  }
+  html:has([data-checkout-sticky]) {
+    scroll-padding-bottom: --spacing(21);
+  }
+  html:has([data-sticky-cta]) {
+    scroll-padding-bottom: calc(--spacing(16) + max(--spacing(3), env(safe-area-inset-bottom)));
+  }
+}
+@media (width < 64rem) {
+  html:has([data-cart-sticky]) {
+    scroll-padding-bottom: --spacing(21);
+  }
+}
+@media (width >= 48rem) {
+  html:has([data-sticky-buy]) {
+    scroll-padding-bottom: --spacing(18);
+  }
+}
+@media (48rem <= width < 64rem) {
+  html:has([data-sticky-oos]) {
+    scroll-padding-bottom: calc(--spacing(15.5) + max(--spacing(6), env(safe-area-inset-bottom)));
   }
 }
 

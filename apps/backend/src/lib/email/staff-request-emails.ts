@@ -1,13 +1,18 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
+import { connectorParts } from "../connector-changes";
 import { renderLeadEmail, type LeadPackage } from "../builder-lead";
 import { renderContactEmail } from "../contact-message";
 import { placedAt, realOrderNumber } from "../order-number";
+import { activeOwnerIds } from "../rbac/owners";
 import { adminAppUrl } from "../staff/admin-url";
 import {
+  orderAlertRecipients,
   storeInfo,
+  type ChangeComing,
+  type OwnerEndedRef,
   type PaymentChecksRef,
   type StaffEntryRef,
   type TimeWindowRef,
@@ -15,15 +20,22 @@ import {
 import { shownReference } from "../payments/check-payments";
 import { GATEWAYS } from "../payments/gateways";
 import { stillOpen } from "../payments/payment-checks";
+import { emailChangeTold, settingsChange } from "../settings-notice";
 import { unfinishedBetween } from "../unfinished-orders";
 import {
+  renderAlertsStopped,
+  renderOwnerEnded,
   renderPaymentChecks,
   renderProductRequests,
+  renderSettingsChanged,
   renderUnfinishedOrders,
+  STAFF_ALERTS_STOPPED,
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
+  STAFF_OWNER_ENDED,
   STAFF_PAYMENT_CHECKS,
   STAFF_PRODUCT_REQUESTS,
+  STAFF_SETTINGS_CHANGED,
   STAFF_UNFINISHED_ORDERS,
 } from "./templates";
 
@@ -37,7 +49,9 @@ export class NothingToTell extends Error {}
 /** Products named in one product request email; the rest is a number. */
 const MAX_LISTED = 10;
 
-type Data = Partial<StaffEntryRef & TimeWindowRef & PaymentChecksRef>;
+type Data = Partial<
+  StaffEntryRef & TimeWindowRef & PaymentChecksRef & OwnerEndedRef & { coming: ChangeComing }
+>;
 type Message = { subject: string; html: string; text: string };
 
 const demandOf = (container: MedusaContainer) =>
@@ -127,13 +141,62 @@ async function paymentChecks(container: MedusaContainer, { check_ids }: Data): P
   });
 }
 
+async function settingsChanged(
+  container: MedusaContainer,
+  data: Data,
+  to: string,
+): Promise<Message> {
+  if (!data.since || !data.until) throw new Error("Email has no time window");
+  const { coming } = data;
+  // Up to the change itself. `until` stays a little earlier: a save that was being written then is
+  // in the next email.
+  const until = new Date(coming?.at ?? data.until);
+  const change = await settingsChange(container, new Date(data.since), until);
+  if (!change && !coming) throw new NothingToTell();
+  const [by] = coming?.by
+    ? await container
+        .resolve(Modules.USER)
+        .listUsers({ id: coming.by }, { select: ["id", "email"], withDeleted: true })
+    : [];
+  const first = change?.first ?? coming!.at;
+  const last = coming?.at ?? change!.last;
+  const when = (l: "en" | "bn") =>
+    [...new Set([placedAt(first, l), placedAt(last, l)])].join(" – ");
+  return renderSettingsChanged({
+    store: await storeInfo(container, "en"),
+    who: [...new Set([...(change?.who ?? []), ...(by ? [by.email] : [])])],
+    when: { en: when("en"), bn: when("bn") },
+    parts: [...connectorParts(coming?.changes ?? [], true), ...(change?.parts ?? [])],
+    last: !!coming,
+    again: !coming && (await emailChangeTold(container, to, new Date(data.since), until)),
+    url: adminAppUrl(process.env, "/settings/activity-log"),
+  });
+}
+
+/** Read again at each try: an address that is back on the list is not told. */
+async function alertsStopped(container: MedusaContainer, _: Data, to: string): Promise<Message> {
+  const list = await orderAlertRecipients(container);
+  if (list.some((e) => e.toLowerCase() === to.toLowerCase())) throw new NothingToTell();
+  return renderAlertsStopped({ store: await storeInfo(container, "en") });
+}
+
+/** Read again at each try: somebody who is an Owner again is not told. */
+async function ownerEnded(container: MedusaContainer, { user_id, how }: Data): Promise<Message> {
+  if (!user_id || !how) throw new Error("Email has no user_id");
+  if ((await activeOwnerIds(container)).includes(user_id)) throw new NothingToTell();
+  return renderOwnerEnded({ store: await storeInfo(container, "en"), how });
+}
+
 export const STAFF_REQUEST_EMAILS: Record<
   string,
-  (container: MedusaContainer, data: Data) => Promise<Message>
+  (container: MedusaContainer, data: Data, to: string) => Promise<Message>
 > = {
   [STAFF_CONTACT_MESSAGE]: contactMessage,
   [STAFF_BUILDER_LEAD]: builderLead,
   [STAFF_PRODUCT_REQUESTS]: productRequests,
   [STAFF_UNFINISHED_ORDERS]: unfinishedOrders,
   [STAFF_PAYMENT_CHECKS]: paymentChecks,
+  [STAFF_SETTINGS_CHANGED]: settingsChanged,
+  [STAFF_ALERTS_STOPPED]: alertsStopped,
+  [STAFF_OWNER_ENDED]: ownerEnded,
 };

@@ -516,7 +516,7 @@ const settingsRead: Need = {
 const OWNER_ONLY_TEMPLATES = ["password_reset", "staff_password_reset", "staff_invite"];
 
 /**
- * Setting writes: `tax` is Owner only (#627); a change to the password-reset or staff-invite
+ * Setting writes: `tax` (#627), `pricing`, `order_alerts` and `couriers` are Owner only; a change to the password-reset or staff-invite
  * notification templates is Owner only (#368); a `business` save that changes nothing but
  * `highlights` is also open to `content.publish` (Content & SEO); everything else settings.edit.
  */
@@ -524,6 +524,12 @@ const settingsWrite: Need = {
   check: async ({ params, body, scope }) => {
     const k = params.key?.toLowerCase();
     if (k === "tax") return OWNER;
+    // The minimum margin: only the Owner goes below it, so only the Owner sets it.
+    if (k === "pricing") return OWNER;
+    // The addresses that get the order emails, with the customer's details.
+    if (k === "order_alerts") return OWNER;
+    // The tracking links in the emails to customers.
+    if (k === "couriers") return OWNER;
     // Staff sign-in rules (lockout, session limits, password length; issue 288): Owner only.
     if (k === "staff_login") return OWNER;
     // The Package Builder rules have their own key (issue 566).
@@ -989,6 +995,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/categories/:id/attributes",
     need: key("catalogue.edit"),
   },
+  // A category's place in the tree (issue 391), as Medusa's own category update.
+  { methods: ["POST"], path: "/admin/categories/:id/move", need: key("catalogue.edit") },
   // Product count per category (issue 1160): catalogue data, read only.
   { methods: ["GET"], path: "/admin/categories/product-counts", need: key("catalogue.view") },
   // Page content in metadata (issues 303, 304, 309), checked with the storefront's read rules.
@@ -1178,6 +1186,7 @@ export const ROUTE_TABLE: Rule[] = [
   // of their own for staff limited to one.
   { methods: ["GET"], path: "/admin/reorder-points", need: key("stock.view") },
   { methods: ["GET"], path: "/admin/reorder-points/report", need: key("stock.view") },
+  { methods: ["GET"], path: "/admin/insights/sales", need: key("reports.view") },
   { methods: ["GET"], path: "/admin/products/:id/reorder-points", need: key("stock.view") },
   {
     methods: ["POST"],
@@ -1320,7 +1329,8 @@ export const ROUTE_TABLE: Rule[] = [
 
   // --- Prices ---
   ...resource("/admin/price-lists", key("prices.view"), key("prices.edit")),
-  ...resource("/admin/price-preferences", key("settings.view"), key("settings.edit")),
+  // Whether prices include VAT: the Owner's, as Settings → Tax.
+  ...resource("/admin/price-preferences", key("settings.view"), OWNER),
 
   // --- Stock ---
   { methods: ["POST"], path: "/admin/inventory-items/export", need: key("stock.view") },
@@ -1522,6 +1532,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/email-opt-outs",
     need: all("customers.view", "orders.create"),
   },
+  // A customer's groups: the same change as on /admin/customer-groups below, so the same right.
+  { methods: WRITE, path: "/admin/customers/:id/customer-groups", need: OWNER },
   // Phone and showroom orders need a customer record.
   ...resource("/admin/customers", key("customers.view"), key("orders.create")),
   ...resource("/admin/customer-groups", key("customers.view"), OWNER),
@@ -1536,6 +1548,10 @@ export const ROUTE_TABLE: Rule[] = [
   ...resource("/admin/tax-rates", key("settings.view"), TAX_BLOCKED),
   ...resource("/admin/tax-regions", key("settings.view"), TAX_BLOCKED),
   ...resource("/admin/tax-providers", key("settings.view"), key("settings.edit")),
+  // A region decides how VAT is counted: made and deleted by the Owner. A save of one, and the
+  // store's currencies below: lib/tax-setting-guard.ts.
+  { methods: ["POST"], path: "/admin/regions", need: OWNER },
+  { methods: ["DELETE"], path: "/admin/regions/:id", need: OWNER },
   { methods: WRITE, path: "/admin/regions/*", need: key("settings.edit") },
   { methods: WRITE, path: "/admin/stores/*", need: key("settings.edit") },
 

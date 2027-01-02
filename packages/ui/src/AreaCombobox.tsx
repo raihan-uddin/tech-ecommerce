@@ -202,7 +202,7 @@ export function AreaCombobox({
               hidden={!expanded}
               // A click on an option must not blur the field first.
               onMouseDown={(e) => e.preventDefault()}
-              className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 scroll-mb-4 overflow-y-auto overscroll-contain max-md:scroll-mb-24 rounded-input border border-line-default bg-surface-card py-1 shadow-dropdown"
+              className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 scroll-mb-4 overflow-y-auto overscroll-contain rounded-input border border-line-default bg-surface-card py-1 shadow-dropdown"
             >
               {expanded
                 ? [

@@ -395,6 +395,24 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("refuses the address of a page of the shop or of a category, but not one it has", async () => {
+        const product = getContainer().resolve(Modules.PRODUCT);
+        await product.createProductCategories({ name: "Cameras", handle: "cameras" } as never);
+        const problem = (row: number, value: string, by: string) =>
+          ({ kind: "address", row, value, product: `New ${value}`, by }) as never;
+        await refused(
+          [newRow("fine"), newRow("cart"), newRow("cameras")],
+          [problem(3, "cart", "page"), problem(4, "cameras", "category")],
+        );
+        const moved = { kind: "address", value: "search", product: "Dome / camera", by: "page" };
+        await refused(domeRows({ "Product Handle": "search" }), [{ row: 2, ...moved } as never]);
+
+        // From before the rule: its other fields can still be changed.
+        await product.updateProducts(dome.id, { handle: "search" });
+        const res = await upload(domeRows({ "Product Handle": "search" }));
+        expect([res.status, res.data.message]).toEqual([202, undefined]);
+      });
+
       it("refuses what is used already or twice in the file", async () => {
         await refused(
           [newRow("dome", { "Variant Sku": "CAM-A" })],
@@ -942,7 +960,7 @@ medusaIntegrationTestRunner({
         it("refuses a shortened number and a text with lost letters", async () => {
           const rows = [
             newRow("a", { "Variant Barcode": "8.80E+12" }),
-            newRow("b", { "Variant Barcode": "8.80E+12", "Variant Sku": "1.2e+15" }),
+            newRow("b1", { "Variant Barcode": "8.80E+12", "Variant Sku": "1.2e+15" }),
             newRow("9E+11", { "Variant Sku": "NEW-c", "Product Title": "C" }),
             // The rows of a product repeat its title: one problem.
             ...["One", "Two"].map((title) =>

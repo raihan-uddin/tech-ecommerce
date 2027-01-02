@@ -145,6 +145,7 @@
   "integration-tests/http/ready.spec.ts": 12,
   "integration-tests/http/redirects.spec.ts": 17,
   "integration-tests/http/redis-outage.spec.ts": 26,
+  "integration-tests/http/refund-limits.spec.ts": 120,
   "integration-tests/http/refund-once.spec.ts": 60,
   "integration-tests/http/region-gateways.spec.ts": 23,
   "integration-tests/http/reorder-points.spec.ts": 20,

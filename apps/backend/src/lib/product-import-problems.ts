@@ -86,6 +86,8 @@ export type ImportProblem =
       canBeEmpty: boolean;
     }
   | { kind: "profile"; product: string; profile: string }
+  /** The web address of a page of the shop itself, or of a main category (issue 391). */
+  | { kind: "address"; row?: number; value: string; product: string; by: "page" | "category" }
   | { kind: "used"; column: ImportColumn; value: string; product: string }
   | {
       kind: "twice";
@@ -328,6 +330,13 @@ export function importProblemText(p: ImportProblem): Pair {
         en: `"${p.product}" has the shipping profile "${p.profile}". Our checkout cannot take orders for it. Leave "Shipping Profile Id" empty in its rows.`,
         bn: `"${p.product}" পণ্যে "${p.profile}" নামের Shipping profile দেওয়া আছে। এতে আমাদের চেকআউট পণ্যটির অর্ডার নিতে পারবে না। এর সারিতে "Shipping Profile Id" কলামটি খালি রাখুন।`,
       };
+    case "address": {
+      const page = p.by === "page";
+      return {
+        en: `${rowEn(p)}"${p.product}": "${p.value}" under "Product Handle" is the web address of ${page ? "a page of the shop itself" : "a category"}. Type another one, for example "${p.value}-1".`,
+        bn: `${rowBn(p)}"${p.product}": "Product Handle" কলামের "${p.value}" ${page ? "দোকানের নিজের একটি পেজের" : "একটি ক্যাটাগরির"} ওয়েব ঠিকানা। অন্য একটি লিখুন, যেমন "${p.value}-1"।`,
+      };
+    }
     case "used":
       return {
         en: `"${p.value}" under "${p.column}" already belongs to another product in the shop: "${p.product}". Every product needs its own. Is it the same product? Then it is already in the shop: take its rows out of this file.`,
