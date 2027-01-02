@@ -43,7 +43,7 @@ export function paidState(
     paid: !all_refunded && (payment_status === "captured" || left <= 0),
     // A refund of more than the extra takes the rest off the order's total (creditFor in
     // lib/payments/order-refund.ts). When the product then comes back, its price goes off again.
-    paid_too_much: Math.max(Math.min(Number(money(-left - credited)), Number(money(held))), 0),
+    paid_too_much: Math.max(Math.min(Number(money(-left - credited)), held), 0),
     all_refunded,
     payment_status:
       payment_status === "partially_captured" && left === 0 ? "captured" : payment_status,
@@ -61,6 +61,8 @@ const DETAIL_FIELDS = [
   "payment_collections.payments.refunds.status",
   "credit_lines.amount",
   "credit_lines.reference",
+  "credit_lines.reference_id",
+  "returns.id",
 ];
 
 type Amount = { amount: unknown };
@@ -72,23 +74,38 @@ type PaymentRow = {
 };
 type Detail = Parameters<typeof balanceOf>[0] & {
   payment_collections?: { payments?: PaymentRow[] }[];
-  credit_lines?: (Amount & { reference?: string | null })[];
+  credit_lines?: CreditLine[];
 };
+type CreditLine = Amount & { reference?: string | null; reference_id?: string | null };
 
 const sum = (rows: Amount[]) => rows.reduce((n, r) => n + Number(r.amount), 0);
 
-/** Credit lines that are no refund's. Every other one is: its reference is the refund's reason. */
-const OTHER_CREDITS = new Set<unknown>([GIVEN_UP, CREDIT_REFERENCE, ARRIVED_REFERENCE]);
+/**
+ * The credit lines that refunds wrote (creditFor). Their reference is the refund reason's label, any
+ * text, so this leaves out the others: our own, known by what they name too (a return, or the staff
+ * member who gave up the delivery charge), and those below 0, which add to what the order costs, like
+ * the store credit of Medusa's own refund form.
+ * Limit: after a refund without a return, a product that is added, paid and taken off again is not
+ * shown as too much up to that refund. The order's books do not say what a refund was for.
+ */
+function refundCredits({ credit_lines, returns }: Pick<Detail, "credit_lines" | "returns">) {
+  const returnIds = new Set<unknown>(((returns ?? []) as { id?: string }[]).map((r) => r.id));
+  const ours = (c: CreditLine) =>
+    c.reference === GIVEN_UP
+      ? !c.reference_id || c.reference_id.startsWith("user_")
+      : [CREDIT_REFERENCE, ARRIVED_REFERENCE].includes(c.reference ?? "") &&
+        returnIds.has(c.reference_id);
+  return (credit_lines ?? []).filter((c) => Number(c.amount) > 0 && !ours(c));
+}
 
-function moneyOf(order: Detail) {
+export function moneyOf(order: Pick<Detail, "payment_collections" | "credit_lines" | "returns">) {
   const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
   const refunded = sum(
     payments.flatMap((p) => (p.refunds ?? []).filter((r) => r.status !== "failed")),
   );
-  const credits = (order.credit_lines ?? []).filter((c) => !OTHER_CREDITS.has(c.reference));
   return {
-    held: sum(payments.flatMap((p) => p.captures ?? [])) - refunded,
-    credited: Math.min(sum(credits), refunded),
+    held: Number(money(sum(payments.flatMap((p) => p.captures ?? [])) - refunded)),
+    credited: Math.min(sum(refundCredits(order)), refunded),
     /** The courier or the customer still has money of this order. */
     open: payments.some((p) => !p.captured_at && !p.canceled_at),
   };
