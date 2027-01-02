@@ -222,36 +222,162 @@ medusaIntegrationTestRunner({
         expect(await shown(exchanged)).toEqual(OWES);
       });
 
-      it("all of it refunded: not paid, unless the goods came back", async () => {
-        const refundAll = async (id: string) => {
-          const { payment_collections } = await payments(id);
-          for (const p of payment_collections.flatMap((c) => c.payments)) {
-            const amount = p.captures.reduce((sum, c) => sum + Number(c.amount), 0);
-            if (amount) await post(`/admin/payments/${p.id}/refund`, { amount });
-          }
-        };
+      /** Staff refund this much of the payment that has it, or all of every payment. */
+      const refund = async (id: string, part?: number) => {
+        const { payment_collections } = await payments(id);
+        const all = payment_collections
+          .flatMap((c) => c.payments)
+          .map((p) => ({ id: p.id, got: p.captures.reduce((sum, c) => sum + Number(c.amount), 0) }))
+          .filter((p) => p.got > 0);
+        const from = part ? [{ ...all.sort((a, b) => b.got - a.got)[0]!, got: part }] : all;
+        for (const p of from) await post(`/admin/payments/${p.id}/refund`, { amount: p.got });
+      };
+      const NO_MONEY = { queue: "no", csv: "no", page: "refunded" };
+
+      it("only the extra of an advance is refunded: paid, although Medusa says refunded", async () => {
+        const id = await newOrder(2);
+        expect((await advance(id, 6000)).status).toBe(200);
+        await edit(id, 1);
+        await refund(id, 920);
+        expect(await money(id)).toMatchObject({ owed: 0 });
+        expect(await shown(id)).toMatchObject({ queue: "paid", csv: "yes", page: "refunded" });
+      });
+
+      it("a little is given back on a paid order, without a return: paid, and not too much", async () => {
+        const id = await newOrder(1);
+        await sell(id, 1);
+        expect(await shown(id)).toEqual(PAID);
+        await refund(id, 100);
+        expect(await money(id)).toMatchObject({ owed: 0 });
+        const PART = { page: "partially_refunded", list: "partially_refunded" };
+        expect(await shown(id)).toEqual({ ...PAID, ...PART });
+      });
+
+      it("all of it refunded: never paid, also when goods came back", async () => {
         const unsent = await newOrder(1);
         expect((await advance(unsent)).status).toBe(200);
-        await refundAll(unsent);
-        expect(await shown(unsent)).toMatchObject({ queue: "no", csv: "no", page: "refunded" });
+        await refund(unsent);
+        expect(await shown(unsent)).toMatchObject(NO_MONEY);
+        await post(`/admin/orders/${unsent}/cancel`);
+        expect(await shown(unsent)).toMatchObject({ queue: "no", csv: "no" });
 
-        const back = await newOrder(1);
-        expect((await advance(back)).status).toBe(200);
-        await deliver(back, 1);
-        await bringBack(back, 1);
-        await refundAll(back);
-        expect(await shown(back)).toMatchObject({ queue: "paid", csv: "yes", page: "refunded" });
+        // One of two was sent and came back; the other can still be packed.
+        const half = await newOrder(2);
+        expect((await advance(half)).status).toBe(200);
+        await deliver(half, 1);
+        await bringBack(half, 1);
+        await refund(half);
+        expect(await shown(half)).toMatchObject(NO_MONEY);
 
-        // Medusa says "refunded" here too, but only what was too much went back.
+        // The new product of an exchange is not sent yet.
+        const exchanged = await newOrder(1);
+        expect((await advance(exchanged)).status).toBe(200);
+        await deliver(exchanged, 1);
+        const { back } = await exchange(exchanged, 1, 5000);
+        await shop.receive(back);
+        await refund(exchanged);
+        expect(await shown(exchanged)).toMatchObject(NO_MONEY);
+      });
+
+      it("Mark packed: stopped only when all the money went back", async () => {
+        const mark = async (id: string, quantity: number) => {
+          const row = (await api.get("/admin/order-queue?limit=200", opts())).data.orders.find(
+            (o: { id: string }) => o.id === id,
+          );
+          const res = await api.post(
+            `/admin/orders/${id}/fulfillments`,
+            { items: [{ id: await shop.itemOf(id), quantity }] },
+            { ...opts(), headers: { ...opts().headers, "x-order-queue": "1" } },
+          );
+          return [row.to_pack.length, res.status, res.data.code];
+        };
         const extra = await newOrder(2);
         expect((await advance(extra, 6000)).status).toBe(200);
         await edit(extra, 1);
-        const got = (await payments(extra)).payment_collections
-          .flatMap((c) => c.payments)
-          .find((p) => p.captures.length)!;
-        await post(`/admin/payments/${got.id}/refund`, { amount: 920 });
-        expect(await money(extra)).toMatchObject({ owed: 0 });
-        expect(await shown(extra)).toMatchObject({ queue: "paid", csv: "yes" });
+        await refund(extra, 920);
+        expect(await mark(extra, 1)).toEqual([1, 200, undefined]);
+
+        // The rest is cash on delivery.
+        const part = await newOrder(1);
+        expect((await advance(part, 1000)).status).toBe(200);
+        await refund(part, 400);
+        expect(await mark(part, 1)).toEqual([1, 200, undefined]);
+
+        const all = await newOrder(1);
+        expect((await advance(all, 1000)).status).toBe(200);
+        await refund(all);
+        expect(await mark(all, 1)).toEqual([0, 409, "order_refunded"]);
+      });
+
+      it("refunded first, then the product comes back: only what the shop still owes is too much", async () => {
+        /** Two products, paid and delivered; one comes back after `first` was refunded. */
+        const order = async (first?: number | "all") => {
+          const id = await newOrder(2);
+          expect((await advance(id)).status).toBe(200);
+          await deliver(id, 2);
+          const r = await shop.beginReturn(id, 1);
+          await post(`/admin/returns/${r.id}/request`);
+          if (first) await refund(id, first === "all" ? undefined : first);
+          // Before it is here the shop owes nothing.
+          expect((await shown(id)).too_much).toBeUndefined();
+          await shop.receive(r);
+          expect((await money(id)).owed).toBe(-5000);
+          return id;
+        };
+        const done = await order(5000);
+        expect(await shown(done)).toMatchObject({ queue: "paid", csv: "yes" });
+        expect((await shown(done)).too_much).toBeUndefined();
+
+        const all = await order("all");
+        expect(await shown(all)).toMatchObject(NO_MONEY);
+        expect((await shown(all)).too_much).toBeUndefined();
+
+        expect(await shown(await order())).toMatchObject(tooMuch(5000));
+
+        const part = await order(2000);
+        expect(await shown(part)).toMatchObject(tooMuch(3000));
+        await refund(part, 3000);
+        expect(await shown(part)).toMatchObject({ queue: "paid", csv: "yes" });
+        expect((await shown(part)).too_much).toBeUndefined();
+      });
+
+      it("the same with a refund reason, a claim and an exchange for a cheaper one", async () => {
+        const { refund_reason } = await post("/admin/refund-reasons", {
+          label: "Faulty product",
+          code: "faulty",
+        });
+        const paid = async () => {
+          const id = await newOrder(2);
+          expect((await advance(id)).status).toBe(200);
+          await deliver(id, 2);
+          return id;
+        };
+        const give = async (id: string, amount: number) => {
+          const payment = (await payments(id)).payment_collections
+            .flatMap((c) => c.payments)
+            .find((p) => p.captures.length)!;
+          await post(`/admin/payments/${payment.id}/refund`, {
+            amount,
+            refund_reason_id: refund_reason.id,
+          });
+        };
+        const claimed = await paid();
+        const items = [{ id: await shop.itemOf(claimed), quantity: 1 }];
+        const { claim } = await post("/admin/claims", { order_id: claimed, type: "refund" });
+        await post(`/admin/claims/${claim.id}/claim-items`, { items });
+        const { return: back } = await post(`/admin/claims/${claim.id}/inbound/items`, { items });
+        await post(`/admin/claims/${claim.id}/request`);
+        await give(claimed, 5000);
+        await shop.receive({ id: back.id, items });
+        expect((await money(claimed)).owed).toBe(-5000);
+        expect(await shown(claimed)).toMatchObject({ queue: "paid", csv: "yes" });
+
+        const cheaper = await paid();
+        const change = await exchange(cheaper, 1, 4000);
+        await give(cheaper, 1000);
+        await shop.receive(change.back);
+        expect(await shown(cheaper)).toMatchObject({ queue: "paid", csv: "yes" });
+        expect((await shown(cheaper)).too_much).toBeUndefined();
       });
 
       it("a cancelled order stays as it was", async () => {

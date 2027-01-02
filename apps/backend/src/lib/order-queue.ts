@@ -5,7 +5,7 @@ import { getOrderDetailWorkflow, getOrdersListWorkflow } from "@medusajs/medusa/
 import { COD_OUTCOMES, type CodOutcome } from "../workflows/orders/append-cod-call";
 import { courierName } from "./couriers";
 import { realOrderNumber } from "./order-number";
-import { addPaid } from "./order-paid";
+import { addPaid, type PaidOrder } from "./order-paid";
 import { overReturns } from "./order-return";
 import {
   getStoreStatus,
@@ -141,6 +141,7 @@ export type QueueOrder = {
   payment_status?: string | null;
   paid?: boolean;
   paid_too_much?: number;
+  all_refunded?: boolean;
   fulfillment_status?: string | null;
   metadata?: Record<string, unknown> | null;
   total: number;
@@ -177,12 +178,15 @@ const DELIVERY_BY_CODE: Record<string, QueueRow["delivery"]> = {
 /**
  * All the money went back and no parcel is packed or on its way (issue 2086): such an order is
  * not for "Mark packed", or goods could leave after the refund. Staff cancel it, or pack it from
- * the order page when it has to go out all the same. A part refund does not count. The
+ * the order page when it has to go out all the same. A part refund does not count: Medusa also
+ * says "refunded" when only a part of an advance went back, so `addPaid` runs before this. The
  * replacement of an exchange or claim is never caught: those need a delivered parcel, so their
  * order is not at Paid.
  */
-export const refundedBeforeSending = (order: StatusSource): boolean =>
-  order.payment_status === "refunded" && getStoreStatus(order) === "paid";
+export const refundedBeforeSending = (order: StatusSource & { all_refunded?: boolean }): boolean =>
+  order.payment_status === "refunded" &&
+  order.all_refunded !== false &&
+  getStoreStatus(order) === "paid";
 
 /** The order queue's "Mark packed" names itself with this header on the core fulfilment route. */
 export const QUEUE_PACK_HEADER = "x-order-queue";
@@ -204,6 +208,7 @@ export async function refuseQueuePackOfRefunded(
       fields: ["id", "canceled_at", "currency_code", "returns.status", "returns.canceled_at"],
     },
   });
+  await addPaid(req.scope, [result as PaidOrder]);
   if (!refundedBeforeSending(result as StatusSource)) return next();
   res.status(409).json({
     type: "not_allowed",
