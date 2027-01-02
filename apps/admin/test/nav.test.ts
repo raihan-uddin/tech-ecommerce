@@ -79,6 +79,16 @@ describe("Promotions (issue 2391)", () => {
   });
 });
 
+describe("Reviews & Q&A (issue 427)", () => {
+  it("is in the rail for a role that moderates, and follows the old admin's menu", () => {
+    const ids = (hidden: string[], rights: string[]) =>
+      visibleRail(hidden, rights).map((item) => item.id);
+    expect(ids([], ["reviews.moderate"])).toContain("reviews");
+    expect(ids([], ["content.publish", "customers.view"])).not.toContain("reviews");
+    expect(ids(["/reviews"], ["reviews.moderate"])).not.toContain("reviews");
+  });
+});
+
 describe("currentItem", () => {
   it("marks the item that matches the address most closely", () => {
     const items = visibleRail([], ["prices.view", "catalogue.view"]);

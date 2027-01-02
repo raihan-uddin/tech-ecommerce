@@ -79,6 +79,12 @@ export async function POST(
       if (!existing) throw e;
     }
   }
-  if (existing) review = await service.updateProductReviews({ id: existing.id, ...data });
+  if (existing) {
+    // Under the row's lock: an edit and a staff change of it run one after another (issue 427).
+    ({ row: review } = await service.changeReview(existing.id, undefined, () => ({
+      before: {},
+      change: data,
+    })));
+  }
   res.status(existing ? 200 : 201).json({ review: { ...reviewView(review!), status: "pending" } });
 }

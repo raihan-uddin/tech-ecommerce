@@ -57,6 +57,8 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   `tests/changes/price-margin.spec.ts`: a price below the minimum margin in the Price box, the Bulk
   prices card (only for a client with bulk prices) and a price list switched on: refused, and the
   Owner saves it with a reason, which a failed save does not lose (issue 2435).
+  `tests/changes/reviews.spec.ts`: Reviews & questions: ten approved together, an answer in the FAQ,
+  and a review or question changed meanwhile, EN and বাংলা (issues 326, 327, 427).
   `tests/changes/stop-emails.spec.ts`: the form under the customer list starts with nothing ticked.
   `tests/changes/customer-email-recovery.spec.ts`: the Owner's card for an account without an email
   (issue 2000).

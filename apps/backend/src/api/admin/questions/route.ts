@@ -23,6 +23,7 @@ export const QUESTION_FIELDS = [
   "answered_by",
   "show_in_faq",
   "created_at",
+  "updated_at",
 ] as const;
 
 /**

@@ -26,6 +26,9 @@ const ID: Record<string, RegExp> = {
   brand: new RegExp(`^brand_${ULID}$`),
   user: new RegExp(`^user_${ULID}$`),
   invite: new RegExp(`^invite_${ULID}$`),
+  review: new RegExp(`^prev_${ULID}$`),
+  question: new RegExp(`^pques_${ULID}$`),
+  review_block: new RegExp(`^rblk_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
@@ -176,6 +179,15 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["POST"], path: "/admin/users/:user/role" },
   { methods: ["POST"], path: "/admin/users/:user/disable" },
   { methods: ["POST"], path: "/admin/users/:user/enable" },
+  // Reviews & Q&A (issue 427): the old admin's page, same routes. `reviews.moderate`; DELETE also
+  // needs `content.publish`, and the block list `customers.view`. Each change is audited.
+  { methods: ["GET"], path: "/admin/reviews" },
+  { methods: ["POST", "DELETE"], path: "/admin/reviews/:review" },
+  { methods: ["POST"], path: "/admin/reviews/bulk/approve" },
+  { methods: ["GET"], path: "/admin/questions" },
+  { methods: ["POST", "DELETE"], path: "/admin/questions/:question" },
+  { methods: ["GET", "POST"], path: "/admin/review-blocks" },
+  { methods: ["DELETE"], path: "/admin/review-blocks/:review_block" },
 ];
 
 /**

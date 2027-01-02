@@ -36,7 +36,8 @@ The new admin is in English only for now.
 | Add a variant, **Sold by** metre or piece, **Our notes on this product**, PDF documents, door fields | Old admin ([chapter 3](03-products.md)) |
 | Remove a special price, for example of a customer group | Old admin ([chapter 3](03-products.md#change-a-price)) |
 | The Media library itself: upload, tags, delete | Old admin ([chapter 3](03-products.md#the-media-library)) |
-| Reviews, questions and customer requests | Old admin ([chapter 7](07-reviews-demand.md)) |
+| Reviews and questions | New admin: **Reviews & Q&A** |
+| Customer requests (**Demand**) | Old admin ([chapter 7](07-reviews-demand.md)) |
 | Change a customer, settings, staff, SEO Center | Old admin |
 
 Your role is the same in both. A menu, card or button that is missing is not for your role ([chapter 11](11-menu-by-role.md)).
@@ -192,6 +193,18 @@ Owner, Manager and Warehouse / Stock can change it. This is for one product.
 - **"Stock is not counted: customers can order any number."** Only the Owner and the Manager can change this. Pack its open orders first ([chapter 3](03-products.md#start-counting-a-product-that-was-not-counted)). Then press **Count stock**, read the question and press **Count stock** again. Now press **Stock per location**, count the shelf and save the number. Was it never counted before? The shop shows it as out of stock until you do this.
 - **"The stock changed meanwhile"**: somebody packed or changed it just now. Check your number and save again. **"Someone else counted here first"** means the same. **"Not saved: the stock is being changed"**: try again in a moment.
 - **A kit or bundle** has no number of its own. Change the stock of its parts.
+
+## Reviews and questions
+
+Open **Reviews & Q&A** in the menu. Needs the reviews permission. What to approve and what not: see [chapter 7](07-reviews-demand.md).
+
+- **Pending reviews**: **Approve** puts the review on the shop. **Hide** keeps it off the shop. **Reply publicly** opens a box for your reply; **Approve with this reply** then does both together. To approve up to 10 at once, tick them and press **Bulk approve**.
+- **Unanswered questions**: type the answer, choose the name under **Answer as** and press **Publish answer**.
+- **Published**: choose **Reviews** or **Questions**. Press **Edit reply** to change or remove a reply, or **Edit answer** to change an answer. **Hide** takes it off the shop.
+- **Hidden**: everything that was hidden, and what was rejected in the old admin. **Approve** (a review) or **Publish answer** (a question) puts it on the shop.
+- **Blocked customers**: press **Unblock** to let a customer write again. To block somebody, press **Block customer** on one of their reviews or questions. Do that **before** you delete them: afterwards there is nothing left to block from.
+
+If it says "This changed while you were writing", your text is not saved yet. Read the card again, then press **Go on with my text** and save, or press **Drop my text**. If it says "This left the list while you were writing", copy your text if you still need it, then press **Drop my text**.
 
 ## Brands
 
