@@ -2479,3 +2479,67 @@ export const APPS = {
   },
   noneHere: "No apps in this group.",
 } as const;
+
+/** Insights, the sales report (issue 452). */
+export const INSIGHTS = {
+  title: "Insights",
+  meta: (from: string, to: string, beforeFrom: string, beforeTo: string) =>
+    `${from} – ${to}, compared with ${beforeFrom} – ${beforeTo}`,
+  download: "Download CSV",
+  fileName: (from: string, to: string) => `sales-${from}-to-${to}.csv`,
+  filters: {
+    label: "Report period",
+    period: "Period",
+    periods: {
+      "7": "Last 7 days",
+      "30": "Last 30 days",
+      "90": "Last 90 days",
+      "365": "Last 12 months",
+      month: "This month",
+      last_month: "Last month",
+      custom: "Choose dates",
+    },
+    from: "From",
+    to: "To",
+    tooLong: (days: string) => `Choose at most ${days} days.`,
+    reversed: "The first day must come before the last.",
+  },
+  tiles: {
+    label: "Sales",
+    orders: "Orders",
+    revenue: "Revenue",
+    average: "Average order",
+  },
+  help: "Orders placed in the period, without cancelled ones. Revenue is what those orders total: products, delivery and fees, after discounts. Returns are not taken off.",
+  change: {
+    up: (pct: string, before: string) => `Up ${pct}% from ${before}`,
+    down: (pct: string, before: string) => `Down ${pct}% from ${before}`,
+    same: (before: string) => `Same as before (${before})`,
+    none: "Nothing in the period before",
+  },
+  status: {
+    title: "Orders by status",
+    help: "Every order placed in the period, cancelled ones too, at the stage it is at now.",
+    names: {
+      new: "New",
+      paid: "Paid",
+      packed: "Packed",
+      shipped: "Shipped",
+      delivered: "Delivered",
+      returns: "Returns",
+      cancelled: "Cancelled",
+    },
+  },
+  products: { title: "Top products", name: "Product", noName: "A product without a name" },
+  brands: { title: "Top brands", name: "Brand", noBrand: "No brand" },
+  units: "Units",
+  revenue: "Revenue",
+  emptyTop: "No products sold in this period.",
+  csv: {
+    section: "Figure",
+    period: "This period",
+    before: "Period before",
+    from: "From",
+    to: "To",
+  },
+} as const;
