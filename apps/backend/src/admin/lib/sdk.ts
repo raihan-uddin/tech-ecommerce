@@ -108,6 +108,11 @@ const KNOWN_BN: Record<string, string> = {
     "ফেরানো হয়নি: গ্রাহক এই অ্যাকাউন্ট থেকে অর্ডারটির রিটার্ন চেয়েছেন।",
   "Not moved: the guest customer record no longer exists.":
     "ফেরানো হয়নি: গেস্ট গ্রাহকের রেকর্ডটি আর নেই।",
+  // lib/category-write.ts, lib/brand-stale-write.ts
+  "Another save of the categories is still running. Try again in a moment.":
+    "ক্যাটাগরির আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
+  "Another save of this brand is still running. Try again in a moment.":
+    "এই ব্র্যান্ডের আরেকটি সেভ এখনো চলছে। একটু পরে আবার চেষ্টা করুন।",
   // The emailed link for an account without an email, and the guards on a customer's page (#2000).
   "Another account uses this email address.": "অন্য একটি অ্যাকাউন্টে এই ইমেইল ঠিকানা আছে।",
   "This account has an email. The customer can press “Forgot password?” on the login page of the shop.":
@@ -339,6 +344,12 @@ const KNOWN_BN: Record<string, string> = {
   "This request is not open any more.": "এই অনুরোধটি আর চলমান নেই।",
   // src/lib/payments/open-sessions.ts
   "Switch this connection off and save first.": "আগে এই সংযোগটি বন্ধ করে সেভ করুন।",
+  // src/modules/integrations/catalog.ts
+  "The sender name can have at most 70 characters.": "প্রেরকের নাম সর্বোচ্চ 70 অক্ষরের হতে পারে।",
+  "Write the sender name in normal letters, without line breaks or hidden characters.":
+    "প্রেরকের নাম সাধারণ অক্ষরে লিখুন; নতুন লাইন বা লুকানো অক্ষর দেওয়া যাবে না।",
+  "The reply-to email is too long: at most 64 characters before the @, and 254 in all.":
+    "উত্তর পাঠানোর ইমেইল বেশি লম্বা: @-এর আগে সর্বোচ্চ 64 অক্ষর, সব মিলিয়ে সর্বোচ্চ 254 অক্ষর।",
   // src/api/admin/integrations/[slug]/secrets/[field]/route.ts
   "This connection is in use. Save a new key instead, or empty one of its required text boxes and save first.":
     "এই সংযোগটি চালু আছে। বদলে নতুন কী সেভ করুন, অথবা আগে একটি আবশ্যক লেখার ঘর ফাঁকা করে সেভ করুন।",
@@ -527,15 +538,15 @@ const taka = (amount: string) =>
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   // shopTextRefused in lib/notifications/gate.ts
   [
-    /^Nothing was saved: “(.+)” is not on the shop's own website\. The shop's name and showroom address are in every email to customers, so a web address in them can only be the shop's own\. If you did not mean to write a web address, put a space after the full stop\.$/,
+    /^Nothing was saved: “(.+)” is not on the shop's own website\. The shop's name and showroom address are in every email to customers, so a web address in them can only be the shop's own\. If you did not mean to write a web address, put a space after the full stop\. If a word is stuck to the shop's own address, put a space between them\.$/,
     (address) =>
-      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। শপের নাম ও শোরুমের ঠিকানা গ্রাহকের প্রতিটি ইমেইলে যায়, তাই সেখানে শুধু শপের নিজের ওয়েব ঠিকানা দেওয়া যায়। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন।`,
+      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। শপের নাম ও শোরুমের ঠিকানা গ্রাহকের প্রতিটি ইমেইলে যায়, তাই সেখানে শুধু শপের নিজের ওয়েব ঠিকানা দেওয়া যায়। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন। শপের নিজের ঠিকানার সাথে অন্য লেখা লেগে থাকলে মাঝে একটি স্পেস দিন।`,
   ],
   // addressRefused in lib/notifications/gate.ts
   [
     /^Nothing was saved: “(.+)” is not on the shop's own website\. In a message to customers,/,
     (address) =>
-      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। গ্রাহককে পাঠানো মেসেজে শুধু শপের নিজের ওয়েব ঠিকানা দিন। অথবা “ভেরিয়েবল” লাইনে { } চিহ্নের ভেতরে _url দিয়ে শেষ হওয়া কোনো লিংক থাকলে সেটি দিন। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন।`,
+      `কিছু সেভ হয়নি: “${address}” শপের নিজের ওয়েবসাইটের ঠিকানা নয়। গ্রাহককে পাঠানো মেসেজে শুধু শপের নিজের ওয়েব ঠিকানা দিন। অথবা “ভেরিয়েবল” লাইনে { } চিহ্নের ভেতরে _url দিয়ে শেষ হওয়া কোনো লিংক থাকলে সেটি দিন। আপনি ওয়েব ঠিকানা লিখতে না চাইলে ডটের পরে একটি স্পেস দিন। শপের নিজের ঠিকানার সাথে অন্য লেখা লেগে থাকলে মাঝে একটি স্পেস দিন।`,
   ],
   // lib/erase-refusals.ts
   [
@@ -661,7 +672,11 @@ const DOOR_PART_BN: Record<string, string> = {
   "Backup battery": "ব্যাকআপ ব্যাটারি",
 };
 
-function knownBn(en: string): string | undefined {
+/** A connector's error has the box's key before it: our own sentences name the box themselves. */
+const withoutKey = (en: string) => en.replace(/^[a-z\d_]+: ✖ /, "");
+
+function knownBn(message: string): string | undefined {
+  const en = withoutKey(message);
   if (KNOWN_BN[en]) return KNOWN_BN[en];
   for (const [pattern, bn] of KNOWN_BN_WITH_VALUES) {
     const found = pattern.exec(en);
@@ -671,7 +686,10 @@ function knownBn(en: string): string | undefined {
 }
 
 /** A server message shown as it is, with its বাংলা when we know it. */
-export const knownText = (en: string): Text => ({ en, bn: knownBn(en) ?? en });
+export const knownText = (message: string): Text => {
+  const bn = knownBn(message);
+  return bn ? { en: withoutKey(message), bn } : { en: message, bn: message };
+};
 
 /**
  * The error in both languages for `t()`: known server messages and common statuses get বাংলা;
@@ -679,8 +697,8 @@ export const knownText = (en: string): Text => ({ en, bn: knownBn(en) ?? en });
  */
 export function errorText(err: unknown): Text {
   const en = errorMessage(err);
-  const known = knownBn(en);
-  if (known) return { en, bn: known };
+  const known = knownText(en);
+  if (known.bn !== en) return known;
   const status = err instanceof FetchError ? err.status : undefined;
   if (status === 401) return { en, bn: "আবার লগইন করুন।" };
   if (status === 403) return { en, bn: "আপনার রোলে এটি করা যায় না।" };

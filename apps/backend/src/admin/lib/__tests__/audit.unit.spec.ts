@@ -63,7 +63,8 @@ describe("diffRows", () => {
     ]);
   });
   it("handles created and deleted entries", () => {
-    expect(diffRows(null, { role: "writer" })).toEqual([
+    // The names of the changed parts are for the Owners' email only.
+    expect(diffRows(null, { role: "writer", _changed: ["role"] })).toEqual([
       { key: "role", before: "—", after: "writer" },
     ]);
     expect(diffRows({ disabled: false }, { disabled: true })).toEqual([

@@ -7,7 +7,9 @@ import {
   REVIEW_REQUEST,
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
+  STAFF_ALERTS_STOPPED,
   STAFF_PAYMENT_CHECKS,
+  STAFF_SETTINGS_CHANGED,
   STAFF_PRODUCT_REQUESTS,
   STAFF_UNFINISHED_ORDERS,
   TEMPLATES,
@@ -257,7 +259,9 @@ describe("retryDue", () => {
       STAFF_CONTACT_MESSAGE,
       STAFF_PRODUCT_REQUESTS,
       STAFF_UNFINISHED_ORDERS,
+      STAFF_ALERTS_STOPPED,
       STAFF_PAYMENT_CHECKS,
+      STAFF_SETTINGS_CHANGED,
     ])
       expect(id).not.toMatch(/reset|password|confirm|invite|sign-?in|login|otp|code|link/);
   });

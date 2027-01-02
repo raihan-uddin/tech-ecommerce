@@ -80,7 +80,9 @@ describe("text typed elsewhere, in an email", () => {
     expect(phoneOf("+880 1700-000001")).toBe("+880 1700-000001");
     expect(phoneOf("০১৭০০০০০০০১")).toBe("০১৭০০০০০০০১");
     expect(phoneOf("01711223344,01811223344")).toBe("01711223344 01811223344");
-    expect(phoneOf("01711223344 / 01811223344")).toBe("01711223344 01811223344");
+    for (const between of [" / ", "&", "।", "\n", "\u00a0", " or "]) {
+      expect(phoneOf(`01711223344${between}01811223344`)).toBe("01711223344 01811223344");
+    }
     expect(phoneOf("01700 https://other.com/pay")).toBe("01700");
     expect(phoneOf("other.com")).toBeNull();
     expect(phoneOf(null)).toBeNull();

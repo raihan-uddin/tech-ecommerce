@@ -101,8 +101,8 @@ describe("audit secrets mask (#294, security review M3)", () => {
         note: "see ?not a url",
       }),
     ).toEqual({
-      callback: "https://shop.example.test/cb",
-      thumbnail: "HTTPS://cdn.example.test/a.jpg",
+      callback: "https://shop.example.test/cb?…",
+      thumbnail: "HTTPS://cdn.example.test/a.jpg?…",
       note: "see ?not a url",
     });
   });

@@ -25,14 +25,21 @@ const ID: Record<string, RegExp> = {
   campaign: new RegExp(`^procamp_${ULID}$`),
   brand: new RegExp(`^brand_${ULID}$`),
   media: new RegExp(`^med_${ULID}$`),
+  category: new RegExp(`^pcat_${ULID}$`),
+  filter_page: new RegExp(`^fpage_${ULID}$`),
   user: new RegExp(`^user_${ULID}$`),
   invite: new RegExp(`^invite_${ULID}$`),
+  review: new RegExp(`^prev_${ULID}$`),
+  question: new RegExp(`^pques_${ULID}$`),
+  review_block: new RegExp(`^rblk_${ULID}$`),
 };
 
 /** Whether `value` is a product id, the same check the pass-through makes (a screen's address). */
 export const isProductId = (value: string): boolean => ID.product!.test(value);
 /** Whether `value` is an order id (the order drawer's address). */
 export const isOrderId = (value: string): boolean => ID.order!.test(value);
+/** Whether `value` is a brand id (the brand screen's address). */
+export const isBrandId = (value: string): boolean => ID.brand!.test(value);
 /** Whether `value` is a customer id (the customer screen's address). */
 export const isCustomerId = (value: string): boolean => ID.customer!.test(value);
 export const isPriceListId = (value: string): boolean => ID.price_list!.test(value);
@@ -78,9 +85,23 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["GET"], path: "/admin/products-overview" },
   // POST: a brand or category added from a New product picker (issue 2360): `catalogue.edit`.
   { methods: ["GET", "POST"], path: "/admin/brands" },
-  // The name of the brand a list is filtered by (issue 2339): `catalogue.view`.
-  { methods: ["GET"], path: "/admin/brands/:brand" },
+  // One brand: its name for a list's filter (issue 2339, `catalogue.view`), and the Brands screen
+  // (issue 394): change it, and delete it while no product has it (`catalogue.edit`).
+  { methods: ["GET", "POST", "DELETE"], path: "/admin/brands/:brand" },
+  // The brand page's own texts: `catalogue.edit`, or `catalogue.edit_content` + `content.publish`.
+  { methods: ["POST"], path: "/admin/brands/:brand/content" },
   { methods: ["GET", "POST"], path: "/admin/product-categories" },
+  // Categories & filters (issue 391): the tree with its counts, one category (name, address, shown),
+  // its page text, and its place. Changes `catalogue.edit`; the text and the filter pages also
+  // `catalogue.edit_content` with `content.publish`.
+  { methods: ["GET"], path: "/admin/categories/product-counts" },
+  { methods: ["GET", "POST"], path: "/admin/product-categories/:category" },
+  { methods: ["POST"], path: "/admin/categories/:category/content" },
+  { methods: ["POST"], path: "/admin/categories/:category/move" },
+  { methods: ["GET"], path: "/admin/attributes" },
+  { methods: ["POST"], path: "/admin/categories/:category/attributes" },
+  { methods: ["GET"], path: "/admin/filter-pages" },
+  { methods: ["POST"], path: "/admin/filter-pages/:filter_page" },
   // The list's bulk bar (issue 2360): publish or make draft. The route table checks each product
   // with productBatch, so prices and stock settings in the body still need their own rights.
   { methods: ["POST"], path: "/admin/products/batch", body: isStatusBatch },
@@ -129,6 +150,11 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["POST"], path: "/admin/orders/:order/notes" },
   // The order's invoice (issue 2406): a PDF, `orders.view`. The only path with a dot.
   { methods: ["GET"], path: "/admin/orders/:order/invoice.pdf", file: "application/pdf" },
+  // Shipments and courier performance (issue 581), `orders.view`: read only. The labels are a PDF
+  // of the chosen orders' parcels (each print is in the activity log).
+  { methods: ["GET"], path: "/admin/shipments" },
+  { methods: ["GET"], path: "/admin/shipments/performance" },
+  { methods: ["GET"], path: "/admin/parcel-labels", file: "application/pdf" },
   // Customers (issue 422): the list, one customer with its figures, orders, quotations and the
   // audit entries about it. Read only: changes are made in the old admin for now.
   { methods: ["GET"], path: "/admin/customers" },
@@ -171,6 +197,15 @@ export const ALLOWED: readonly Route[] = [
   { methods: ["POST"], path: "/admin/users/:user/role" },
   { methods: ["POST"], path: "/admin/users/:user/disable" },
   { methods: ["POST"], path: "/admin/users/:user/enable" },
+  // Reviews & Q&A (issue 427): the old admin's page, same routes. `reviews.moderate`; DELETE also
+  // needs `content.publish`, and the block list `customers.view`. Each change is audited.
+  { methods: ["GET"], path: "/admin/reviews" },
+  { methods: ["POST", "DELETE"], path: "/admin/reviews/:review" },
+  { methods: ["POST"], path: "/admin/reviews/bulk/approve" },
+  { methods: ["GET"], path: "/admin/questions" },
+  { methods: ["POST", "DELETE"], path: "/admin/questions/:question" },
+  { methods: ["GET", "POST"], path: "/admin/review-blocks" },
+  { methods: ["DELETE"], path: "/admin/review-blocks/:review_block" },
 ];
 
 /**

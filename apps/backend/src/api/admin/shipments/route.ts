@@ -6,6 +6,7 @@ import { can, LIST_DEPTH_CAP, staffAccess } from "../../../lib/rbac/guard";
 import {
   codToCollect,
   groupCounts,
+  isCounted,
   loadShipments,
   matchesCourier,
   SHIPMENT_TABS,
@@ -16,6 +17,7 @@ const day = z.string().refine((d) => !!dhakaDay(d), "date like 2026-12-10");
 const ShipmentsQuery = z.object({
   status: z.enum(SHIPMENT_TABS).default("all"),
   courier: z.string().trim().min(1).max(100).optional(),
+  counted: z.literal("1").optional(),
   from: day.optional(),
   to: day.optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -25,7 +27,8 @@ const ShipmentsQuery = z.object({
 /**
  * GET /admin/shipments (`orders.view`, #492): the parcels to deliver, last packed first.
  * Query: status (all | waiting | booked | on_the_way | on_hold | failed | returning | delivered),
- * courier (a courier code or name, or `none` = no courier yet), from, to (the days the parcel was
+ * courier (a courier code or name, or `none` = no courier yet), counted (`1` =
+ * only the parcels that GET /admin/shipments/performance counts), from, to (the days the parcel was
  * packed, YYYY-MM-DD, Dhaka), limit, offset.
  * → { shipments, count, counts (per status, for the other filters), cod (`total` taka the couriers
  *     still collect, `unsure` and `tests` parcels not in it, `own` the same for own delivery),
@@ -54,7 +57,9 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   }
   const location = can(access, "staff.manage") ? null : access.location_id;
   const { rows: all, capped } = await loadShipments(req.scope, query, location);
-  const filtered = all.filter((r) => matchesCourier(r, query.courier));
+  const filtered = all.filter(
+    (r) => matchesCourier(r, query.courier) && (!query.counted || isCounted(r)),
+  );
   const rows = query.status === "all" ? filtered : filtered.filter((r) => r.group === query.status);
   const contacts = can(access, "customers.view");
   res.json({

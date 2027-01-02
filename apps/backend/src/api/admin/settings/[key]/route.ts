@@ -93,7 +93,11 @@ export async function POST(
   res: MedusaResponse,
 ) {
   const key = settingKey(req);
-  const check = validateSetting(key, req.body?.value);
+  const saved =
+    key === "business" || key === "couriers"
+      ? await req.scope.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE).getSetting(key)
+      : undefined;
+  const check = validateSetting(key, req.body?.value, saved);
   if (!check.ok) {
     res.status(400).json({ type: "invalid_data", message: check.error });
     return;
@@ -112,9 +116,6 @@ export async function POST(
     }
   }
   if (key === "business") {
-    const saved = await req.scope
-      .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
-      .getSetting("business");
     const problem = await businessTextProblem(check.value, saved);
     if (problem) {
       res.status(400).json({ type: "invalid_data", message: problem });

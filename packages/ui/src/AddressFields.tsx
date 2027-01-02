@@ -161,7 +161,6 @@ export function AddressFields({
         className="md:col-span-3"
         label={labels.line}
         name={`${name}.line`}
-        maxLength={200}
         required={required}
         tabletDense={tabletDense}
         autoComplete="street-address"

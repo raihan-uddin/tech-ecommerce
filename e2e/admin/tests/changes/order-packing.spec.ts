@@ -11,7 +11,7 @@ import {
   stockAt,
   storeApi,
 } from "../../api.ts";
-import { staffState } from "../../staff.ts";
+import { doubleClick, staffState } from "../../staff.ts";
 
 // Packing by stock location (issue 1779), as the Owner on a phone: an order whose stock is
 // reserved at the second location is packed from there; the usual order shows nothing extra.
@@ -105,6 +105,57 @@ test("packs an order from the location that holds its stock", async ({ page, bro
     // The other specs run in a shop with one location that sells.
     await deleteLocation(owner, branch.id, orders);
   }
+});
+
+// The answers are played: the order only gives the page.
+test("a double-click packs one location, not the next one too (issue 2499)", async ({ page }) => {
+  const owner = await staffApi("owner");
+  const product = await createProduct(owner, {
+    sku: `E2E-PACK-2X-${Date.now()}`,
+    manageInventory: false,
+  });
+  const order = await placeOrder(owner, await storeApi(owner), product.variants[0]!.id);
+  const sent: string[] = [];
+  const all = [1, 2, 3].map((n) => ({ id: `e2e_${n}`, name: `Made-up branch ${n}` }));
+  await page.route(`**/admin/orders/${order.id}/packing-locations`, (route) => {
+    const locations = all
+      .filter((l) => !sent.includes(l.id))
+      .map((l) => ({ ...l, editable: true }));
+    return route.fulfill({
+      json: {
+        lines: locations.map((l) => ({
+          id: `line_${l.id}`,
+          title: "Made-up camera",
+          quantity: 1,
+          short: 0,
+          requires_shipping: true,
+          location_ids: [l.id],
+        })),
+        locations,
+        form_location_id: "e2e_form",
+        takes_reserved: false,
+        uses_reserved: false,
+        without_stock: [],
+      },
+    });
+  });
+  await page.route(`**/admin/orders/${order.id}/fulfillments`, (route) => {
+    sent.push((route.request().postDataJSON() as { location_id: string }).location_id);
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(`/app/orders/${order.id}`, { waitUntil: "domcontentloaded" });
+  const pack = page.getByRole("button", { name: /^Pack from / });
+  await expect(pack).toHaveCount(3);
+  // The second click comes when the next location's button is there and can be pressed.
+  await doubleClick(page, pack.first(), async () => {
+    await expect(pack).toHaveCount(2);
+    await expect(pack.first()).toBeEnabled();
+  });
+  await expect(pack).toHaveCount(2);
+  expect(sent).toEqual(["e2e_1"]);
+  await pack.first().click();
+  await expect(pack).toHaveCount(1);
+  expect(sent).toEqual(["e2e_1", "e2e_2"]);
 });
 
 // The steps the order page gives for a set with its parts at two locations, done as written.

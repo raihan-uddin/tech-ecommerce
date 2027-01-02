@@ -1,11 +1,20 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
+import { brandsRoute, resetBrands, touchBrand } from "./fake-brands.mjs";
 import {
   promotionsRoute,
   promotionsState,
   resetPromotions,
   setPromotionsFake,
 } from "./fake-promotions.mjs";
+import { resetShipments, setShipmentsFake, shipmentsRoute } from "./fake-shipments.mjs";
+import { resetReviews, reviewsFake, reviewsRoute } from "./fake-reviews.mjs";
+import {
+  categoriesRoute,
+  categoriesState,
+  resetCategories,
+  setCategoriesFake,
+} from "./fake-categories.mjs";
 
 const port = Number(process.env.PORT ?? 4011);
 const log = [];
@@ -957,8 +966,6 @@ const HOME_RIGHTS = {
   "/admin/unsettled-payments": "orders.view",
   "/admin/cod-cash": "payments.mark_paid",
   "/admin/system-status": "settings.view",
-  "/admin/reviews": "reviews.moderate",
-  "/admin/questions": "reviews.moderate",
   "/admin/demand/summary": "demand.view",
   "/admin/reorder-points/report": "stock.view",
   "/admin/audit": "audit.view",
@@ -1014,8 +1021,6 @@ function homeRoute(req, url) {
       deleted_locations_linked: [],
       private_files: 0,
     },
-    "/admin/reviews": { reviews: [], count: 3, limit: 1, offset: 0 },
-    "/admin/questions": { questions: [], count: 1, limit: 1, offset: 0 },
     "/admin/demand/summary": {
       alerts_active: 4,
       requests_open: 2,
@@ -1189,6 +1194,10 @@ const server = createServer(async (req, res) => {
     BRANDS.length = SEEDED.brands;
     CATEGORIES.length = SEEDED.categories;
     resetPromotions(); // Promotions (issue 2391)
+    resetShipments(); // Shipments (issue 581)
+    resetReviews(); // Reviews & Q&A (issue 427)
+    resetBrands(); // Brands (issue 394)
+    resetCategories(); // Categories & filters (issue 391)
     fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
     staffState = freshStaff(); // Settings → Staff
@@ -1207,6 +1216,9 @@ const server = createServer(async (req, res) => {
     return res.end(PNG);
   }
   if (req.method === "GET" && url.pathname === "/fake/state") return send(res, 200, product);
+  if (req.method === "GET" && url.pathname === "/fake/categories") {
+    return send(res, 200, categoriesState());
+  }
   if (req.method === "GET" && url.pathname === "/fake/promotions") {
     return send(res, 200, promotionsState());
   }
@@ -1236,9 +1248,25 @@ const server = createServer(async (req, res) => {
     me = JSON.parse(raw);
     return send(res, 204);
   }
+  if (req.method === "POST" && url.pathname === "/fake/shipments") {
+    setShipmentsFake(JSON.parse(raw));
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/brand-touch") {
+    touchBrand(JSON.parse(raw));
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/categories") {
+    setCategoriesFake(JSON.parse(raw || "{}"));
+    return send(res, 204);
+  }
   if (req.method === "POST" && url.pathname === "/fake/promotions") {
     setPromotionsFake(JSON.parse(raw || "{}"));
     return send(res, 204);
+  }
+  // Reviews & Q&A (issue 427): a colleague or the author changes a row, more rows, the writes so far.
+  if (url.pathname === "/fake/reviews") {
+    return send(res, 200, reviewsFake(req.method === "POST" ? JSON.parse(raw || "{}") : {}));
   }
   // Catalogue → Prices (issue 2319): its own catalogue, and a look at a variant's prices.
   if (req.method === "POST" && url.pathname === "/fake/prices") {
@@ -1416,6 +1444,8 @@ const server = createServer(async (req, res) => {
     uploads += 1;
     return send(res, 200, { files: [{ id: `file_${uploads}`, url: photo(`upload-${uploads}`) }] });
   }
+  const reviewsAnswer = reviewsRoute(req.method, url, body, me.permissions); // issue 427
+  if (reviewsAnswer) return send(res, ...reviewsAnswer);
   const homeAnswer = homeRoute(req, url); // Home, B01 (issue 2360)
   if (homeAnswer) return send(res, ...homeAnswer);
   const appsAnswer = appsRoute(req, url); // Apps & integrations (issue 576)
@@ -1435,6 +1465,10 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 200, { created: [], updated, deleted: { ids: [] } });
   }
+  const branded = brandsRoute(req, url, body ?? {}, me); // Brands (issue 394)
+  if (branded) return send(res, ...branded);
+  const categorised = categoriesRoute(req, url, body, me.permissions);
+  if (categorised) return send(res, categorised[0], categorised[1]);
   const promoted = promotionsRoute(req, url, body, { me, catalogue: products });
   if (promoted) return send(res, promoted[0], promoted[1]);
   const stocked = pricesOn && priceStockRoute(req, url, body); // Prices & stock (issue 2319)
@@ -1454,6 +1488,15 @@ const server = createServer(async (req, res) => {
     });
     return res.end(`%PDF-1.4\n% ${url.searchParams.get("locale")} ${order.display_id}\n%%EOF\n`);
   }
+  const parcels = shipmentsRoute(req, url, me); // Shipments and its labels (issue 581)
+  if (typeof parcels?.[1] === "string") {
+    res.writeHead(200, {
+      "content-type": "application/pdf",
+      "content-disposition": 'inline; filename="parcel-labels.pdf"',
+    });
+    return res.end(parcels[1]);
+  }
+  if (parcels) return send(res, ...parcels);
   const orderAnswer = orderWriteRoute(req, url, body) ?? ordersRoute(req, url); // Orders (2360, 2405)
   if (orderAnswer) return send(res, ...orderAnswer);
   const madeAnswer = newProductRoute(req, url, body); // Add a new product (issue 2318)

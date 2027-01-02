@@ -1,11 +1,10 @@
 import {
-  businessSettingsSchema,
   COURIER_SLUGS,
-  couriersSettingsSchema,
   deliverySettingsSchema,
   FEE_METHOD_CODES,
   orderAlertsSettingsSchema,
   paymentRules,
+  parseSetting,
   paymentsSettingsSchema,
   pricingSettingsSchema,
   quotationsSettingsSchema,
@@ -105,6 +104,10 @@ const SCHEMA_MESSAGES: Record<string, Text> = {
   "phone number": {
     en: "Enter a valid phone number (digits, spaces and dashes only)",
     bn: "সঠিক ফোন নম্বর দিন (শুধু সংখ্যা, স্পেস ও ড্যাশ)",
+  },
+  "link without a name before an @": {
+    en: "There is an @ before the website's name, so this link may open another website. Open the right page and copy its link again.",
+    bn: "ওয়েবসাইটের নামের আগে একটি @ আছে, তাই লিংকটি অন্য ওয়েবসাইট খুলতে পারে। সঠিক পেজটি খুলে তার লিংক আবার কপি করুন।",
   },
   "domain like example.com": {
     en: "Enter the domain only, like example.com",
@@ -222,9 +225,15 @@ export function businessToSave(b: BusinessSettings): BusinessSettings {
   return { ...b, opening_hours: b.opening_hours.filter((h) => !blankDay(h)) };
 }
 
-/** Field path → message, from the shared schema plus "closes after it opens". */
-export function businessErrors(b: BusinessSettings): Record<string, Text> {
-  const r = businessSettingsSchema.safeParse(b);
+/**
+ * Field path → message, from the shared schema plus "closes after it opens". A link that is as
+ * it was `saved` is no error, as on the server.
+ */
+export function businessErrors(
+  b: BusinessSettings,
+  saved?: BusinessSettings,
+): Record<string, Text> {
+  const r = parseSetting("business", b, saved);
   const e = r.success ? {} : issuesByPath(r.error.issues);
   // Untouched rows are dropped on save (businessToSave), so they are not errors.
   b.opening_hours?.forEach((h, i) => {
@@ -551,10 +560,18 @@ export function couriersValue(edits: Record<string, string>): Couriers {
   return { tracking_url_templates } as Couriers;
 }
 
-/** Courier code → true when its link breaks the server's rule (https, has {tracking_number}). */
-export function courierErrors(value: Couriers): Record<string, true> {
-  const r = couriersSettingsSchema.safeParse(value);
-  const out: Record<string, true> = {};
-  if (!r.success) for (const i of r.error.issues) out[String(i.path[1] ?? i.path[0])] = true;
+const COURIER_LINK: Text = {
+  en: "Use an https link that contains {tracking_number}.",
+  bn: "https লিংক দিন, যার মধ্যে {tracking_number} আছে।",
+};
+
+/** Courier code → what is wrong with its link by the server's rule. */
+export function courierErrors(value: Couriers, saved?: Couriers): Record<string, Text> {
+  const r = parseSetting("couriers", value, saved);
+  const out: Record<string, Text> = {};
+  for (const i of r.success ? [] : r.error.issues) {
+    const own = SCHEMA_MESSAGES[i.message] ?? (i.code === "too_big" ? issueText(i) : undefined);
+    out[String(i.path[1] ?? i.path[0])] ??= own ?? COURIER_LINK;
+  }
   return out;
 }

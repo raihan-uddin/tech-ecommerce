@@ -13,6 +13,7 @@ import {
   type UnknownId,
   type VariantName,
 } from "./product-import-problems";
+import { refusedProducts } from "./category-handle";
 import { shopShippingProfileId } from "./shop-shipping-profile";
 
 // The check of a whole product CSV file before anything is written (issues 1964, 1985, 1986).
@@ -327,6 +328,22 @@ async function taken(container: MedusaContainer, all: FileProduct[]): Promise<Im
       variantField("barcode", "Variant Barcode"),
     ])
   ).flat();
+}
+
+/** Products at the address of a page of the shop itself or of a main category (issue 391). */
+async function addresses(
+  container: MedusaContainer,
+  all: FileProduct[],
+  titleOf: (p: FileProduct) => string,
+  read?: FileRows,
+): Promise<ImportProblem[]> {
+  const wanted = all.flatMap((p) => (p.handle ? [{ ...p, handle: p.handle }] : []));
+  return (await refusedProducts(container, wanted)).map(({ product: p, by }) => {
+    const row = read?.rows.find((r) =>
+      p.id ? r.id === p.id : !r.id && r.handle === p.handle,
+    )?.row;
+    return { kind: "address", ...(row && { row }), value: p.handle, product: titleOf(p), by };
+  });
 }
 
 /** Currency and region of a price column, read as Medusa does. */
@@ -675,6 +692,7 @@ export async function checkProductImport(
       container,
       all.filter((p) => !p.id || shop.has(p.id)),
     )),
+    ...(await addresses(container, all, titleOf, read)),
     ...(await lost(container, update, shop, read)),
     ...(await links(container, all, shop, titleOf)),
     ...(await unknownAndOptions(container, all, shop, titleOf, read)),

@@ -888,6 +888,8 @@ export const ROUTE_TABLE: Rule[] = [
   // Shipments (#492). The route leaves the phone out without customers.view and keeps
   // location-limited staff to the parcels packed at their own location.
   { methods: ["GET"], path: "/admin/shipments", need: key("orders.view") },
+  // Figures per courier over the same parcels (issue 581): no money, no customer.
+  { methods: ["GET"], path: "/admin/shipments/performance", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
   // Online money that no order counts (issue 518): seen by whoever sees orders; staff count it
@@ -1021,6 +1023,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/categories/:id/attributes",
     need: key("catalogue.edit"),
   },
+  // A category's place in the tree (issue 391), as Medusa's own category update.
+  { methods: ["POST"], path: "/admin/categories/:id/move", need: key("catalogue.edit") },
   // Product count per category (issue 1160): catalogue data, read only.
   { methods: ["GET"], path: "/admin/categories/product-counts", need: key("catalogue.view") },
   // Page content in metadata (issues 303, 304, 309), checked with the storefront's read rules.

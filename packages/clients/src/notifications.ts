@@ -332,6 +332,22 @@ export function otherAddresses(template: string, hosts: readonly string[]): stri
   });
 }
 
+/** In one word, as typed or as an app reads it. */
+const hasAddress = (word: string) => FIRST_ADDRESS.test(plain(word)) || FIRST_ADDRESS.test(word);
+
+/** `word` with a space in every address, and for every "@". */
+function withSpaces(word: string): string {
+  let out = word.replaceAll("@", " ");
+  for (let i = 0; i < 3 && FIRST_ADDRESS.test(out); i++) {
+    out = out.replace(ALL_ADDRESSES, (address: string, ...rest) => {
+      const { scheme, name } = rest.at(-1) as Record<string, string | undefined>;
+      if (scheme) return scheme.replace(":", ": ");
+      return name ? name.replace(BEFORE_ENDING, ". ") : address.replace(/\.(?=\d+$)/, ". ");
+    });
+  }
+  return out;
+}
+
 /**
  * A text from somebody else, written so that no app makes a link of a part of it: a space after
  * the full stop or colon that makes an address ("S.M.Karim" → "S.M. Karim"), and instead of an "@"
@@ -340,17 +356,13 @@ export function otherAddresses(template: string, hosts: readonly string[]): stri
 export function unlinked(text: string): string {
   return text.replace(/(?:\S|\uFEFF)+/g, (word) => {
     const visible = word.replace(/[\uE000\uE001]/g, "").replace(INVISIBLE, "");
-    let out = [plain(visible), visible].find((form) => FIRST_ADDRESS.test(form));
-    if (!out) return word;
-    out = out.replaceAll("@", " ");
-    for (let i = 0; i < 3 && FIRST_ADDRESS.test(out); i++) {
-      out = out.replace(ALL_ADDRESSES, (address: string, ...rest) => {
-        const { scheme, name } = rest.at(-1) as Record<string, string | undefined>;
-        if (scheme) return scheme.replace(":", ": ");
-        return name ? name.replace(BEFORE_ENDING, ". ") : address.replace(/\.(?=\d+$)/, ". ");
-      });
-    }
-    return FIRST_ADDRESS.test(out) ? out.replace(/[.:/\\@]+/g, " ") : out;
+    if (!hasAddress(visible)) return word;
+    // Only the signs of an address in their plain form: "½" stays "½".
+    const signs = visible.replace(/\P{ASCII}/gu, (c) => (/[.:/\\@]/.test(plain(c)) ? plain(c) : c));
+    const spaced = withSpaces(signs);
+    if (!hasAddress(spaced)) return spaced;
+    const out = withSpaces(plain(visible));
+    return hasAddress(out) ? out.replace(/[.:/\\@]+/g, " ") : out;
   });
 }
 

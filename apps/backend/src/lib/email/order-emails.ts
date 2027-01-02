@@ -44,7 +44,10 @@ import type {
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
   STAFF_PRODUCT_REQUESTS,
+  STAFF_ALERTS_STOPPED,
+  STAFF_OWNER_ENDED,
   STAFF_PAYMENT_CHECKS,
+  STAFF_SETTINGS_CHANGED,
   STAFF_UNFINISHED_ORDERS,
   TemplateId,
 } from "./templates";
@@ -373,6 +376,10 @@ export type PriceAlertRef = { price_alert_id: string; locale: Locale };
 export type StaffEntryRef = { entry_id: string };
 /** Staff email about what came in during [since, until), ISO times. */
 export type TimeWindowRef = { since: string; until: string };
+/** A change to the email service that is about to be saved: who (user id), when and what kind. */
+export type ChangeComing = { by: string | null; at: string; changes: string[] };
+/** Email to somebody who was an Owner until now. */
+export type OwnerEndedRef = { user_id: string; how: "role" | "off" };
 /** Staff email about payments the shop could not settle (issue 521): rows of `payment_check`. */
 export type PaymentChecksRef = { check_ids: string[] };
 
@@ -385,11 +392,17 @@ export type QueuedEmail = {
   | { template: TemplateId | typeof REVIEW_REQUEST; ref: EmailRef }
   | { template: typeof BACK_IN_STOCK; ref: StockAlertRef }
   | { template: typeof PRICE_DROP; ref: PriceAlertRef }
-  | { template: typeof STAFF_CONTACT_MESSAGE | typeof STAFF_BUILDER_LEAD; ref: StaffEntryRef }
+  | {
+      template:
+        typeof STAFF_CONTACT_MESSAGE | typeof STAFF_BUILDER_LEAD | typeof STAFF_ALERTS_STOPPED;
+      ref: StaffEntryRef;
+    }
   | {
       template: typeof STAFF_PRODUCT_REQUESTS | typeof STAFF_UNFINISHED_ORDERS;
       ref: TimeWindowRef;
     }
+  | { template: typeof STAFF_SETTINGS_CHANGED; ref: TimeWindowRef & { coming?: ChangeComing } }
+  | { template: typeof STAFF_OWNER_ENDED; ref: OwnerEndedRef }
   | { template: typeof STAFF_PAYMENT_CHECKS; ref: PaymentChecksRef }
 );
 
@@ -413,6 +426,16 @@ export function queuedAgain(
       : row.external_id === OUTDATED_ID;
   return again ? { _attempts: attempts + 1, _sending: null } : null;
 }
+
+/** What the `entry_id` of a staff email is the id of. */
+const ENTRY_TYPE: Record<
+  typeof STAFF_BUILDER_LEAD | typeof STAFF_CONTACT_MESSAGE | typeof STAFF_ALERTS_STOPPED,
+  string
+> = {
+  "staff-builder-lead": "builder_lead",
+  "staff-contact-message": "contact_ticket",
+  "staff-order-alerts-stopped": "audit_entry",
+};
 
 /** Queues one email. Never throws: a failure is stored on the notification and retried later. */
 export async function queueEmail(container: MedusaContainer, email: QueuedEmail) {
@@ -464,10 +487,11 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
                 : "entry_id" in email.ref
                   ? {
                       resource_id: email.ref.entry_id,
-                      resource_type:
-                        email.template === "staff-builder-lead" ? "builder_lead" : "contact_ticket",
+                      resource_type: ENTRY_TYPE[email.template as keyof typeof ENTRY_TYPE],
                     }
-                  : {}),
+                  : "user_id" in email.ref
+                    ? { resource_id: email.ref.user_id, resource_type: "user" }
+                    : {}),
         });
       }
     } catch (err) {

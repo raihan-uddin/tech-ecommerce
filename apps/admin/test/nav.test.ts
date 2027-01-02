@@ -73,6 +73,16 @@ describe("Promotions (issue 2391)", () => {
   });
 });
 
+describe("Reviews & Q&A (issue 427)", () => {
+  it("is in the rail for a role that moderates, and follows the old admin's menu", () => {
+    const ids = (hidden: string[], rights: string[]) =>
+      visibleRail(hidden, rights).map((item) => item.id);
+    expect(ids([], ["reviews.moderate"])).toContain("reviews");
+    expect(ids([], ["content.publish", "customers.view"])).not.toContain("reviews");
+    expect(ids(["/reviews"], ["reviews.moderate"])).not.toContain("reviews");
+  });
+});
+
 describe("currentItem", () => {
   it("marks the item that matches the address most closely", () => {
     const items = visibleRail([], ["prices.view", "catalogue.view"]);
@@ -134,12 +144,20 @@ describe("paletteEntries", () => {
 
   it("leaves out what a right or a hidden menu does not allow", () => {
     const viewer = ids(["catalogue.view"]);
-    expect(viewer).toContain("products");
+    expect(viewer).toEqual(expect.arrayContaining(["products", "brands", "categories"]));
     expect(viewer).not.toContain("new-product");
     expect(viewer).not.toContain("out-of-stock");
     expect(ids([])).not.toContain("products");
+    expect(ids([])).not.toContain("brands");
+    expect(ids([])).not.toContain("categories");
     expect(ids(["catalogue.view"], ["/products"])).not.toContain("products");
     expect(ids([], ["/order-queue"])).not.toContain("orders");
+    const parcels = ["shipments", "courier-performance"];
+    expect(ids(["orders.view"])).toEqual(expect.arrayContaining(parcels));
+    for (const id of parcels) {
+      expect(ids([])).not.toContain(id);
+      expect(ids(["orders.view"], ["/order-queue"])).not.toContain(id);
+    }
   });
 });
 

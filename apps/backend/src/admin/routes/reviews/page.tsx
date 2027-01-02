@@ -16,7 +16,7 @@ import {
   usePrompt,
 } from "@medusajs/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { shortDate } from "../../lib/dates";
@@ -24,13 +24,22 @@ import { productHref } from "../../lib/demand";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { useReachablePage } from "../../lib/paging";
 import { usePermissions } from "../../lib/permissions";
-import { useUnansweredQuestions } from "../../lib/reviews";
+import {
+  CHANGED_TEXT,
+  isReviewChanged,
+  pressProps,
+  stillTicked,
+  useHeld,
+  useSettling,
+  useUnansweredQuestions,
+} from "../../lib/reviews";
 import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
 
 // Reviews and questions moderation (issue 903). Customer text is printed as plain text (React
 // escapes it); nothing here renders HTML or turns a link clickable. Issue 326 adds the bulk
 // approve bar, Hide, Delete, Block customer and the blocked customers tab; issue 327 "Answer as",
-// "Show in product FAQ" and the count of unanswered questions.
+// "Show in product FAQ" and the count of unanswered questions. Issue 427: every save sends the
+// version of the row that was read, so one changed meanwhile is refused, and typed text is kept.
 
 type Product = {
   product_id: string;
@@ -48,6 +57,7 @@ type Review = Product & {
   status: "pending" | "approved" | "rejected" | "hidden";
   reply: string | null;
   created_at: string;
+  updated_at: string;
 };
 type Question = Product & {
   id: string;
@@ -59,9 +69,19 @@ type Question = Product & {
   answered_by: string | null;
   show_in_faq: boolean;
   created_at: string;
+  updated_at: string;
 };
 /** The names an answer saved now can get (issue 1736); `staff` null = none that can be shown. */
 type AnswerNames = { shop: Pair; staff: string | null };
+
+/** One save of a row: the version it was read at, and what the row does with the answer. */
+type Save = {
+  version: string;
+  body: Record<string, unknown>;
+  done: () => void;
+  /** Changed meanwhile, nothing saved; the list has been read again. */
+  refused: () => void;
+};
 
 type Block = { id: string; customer_id: string; customer_name: string | null; created_at: string };
 
@@ -133,29 +153,42 @@ function Pager(props: { count: number; offset: number; setOffset: (n: number) =>
 
 /** One review or question: the customer's text, the staff text box and the actions. */
 function Row(props: {
-  row: Product & { id: string; author_name: string | null; status: string; created_at: string };
+  row: Product & {
+    id: string;
+    author_name: string | null;
+    status: string;
+    created_at: string;
+    updated_at: string;
+  };
+  /** It left the list while text was being typed for it: only the text is still of use. */
+  gone: boolean;
+  /** Unsaved text begins (true) or ends. */
+  hold: (typed: boolean) => void;
   heading?: string;
   text: string;
   staffText: string | null;
   staffLabel: Pair;
   /** The status the green button sets. */
   accept: { status: string; label: Pair; needsText: boolean };
-  save: (body: Record<string, unknown>) => void;
+  save: (save: Save) => void;
   /** Deletes for good; absent for a role that may not. */
-  remove?: () => void;
+  remove?: (save: Omit<Save, "body">) => void;
   /** Blocks the author; absent for a role that may not. */
   block?: () => void;
   /** The bulk-approve tick box; absent when the row cannot be ticked. */
   select?: { checked: boolean; disabled: boolean; toggle: (on: boolean) => void };
   /** Controls of one kind of row, between the text box and the buttons. */
-  extra?: React.ReactNode;
+  extra?: (save: (body: Record<string, unknown>, settled?: () => void) => void) => React.ReactNode;
   /** Something besides the text waits to be saved with it: "Save text" is offered. */
   dirty?: boolean;
   saving: boolean;
+  /** The rows have just changed (`useSettling`). */
+  settling: boolean;
 }) {
   const { lang, t } = useLang();
   const prompt = usePrompt();
-  const { row, accept } = props;
+  const { row, accept, settling } = props;
+  const field = accept.needsText ? "answer" : "reply";
   const confirm = async (title: Pair, description: Pair, confirmText: Pair, run: () => void) => {
     const ok = await prompt({
       title: t(title),
@@ -165,10 +198,51 @@ function Row(props: {
     });
     if (ok) run();
   };
-  const [draft, setDraft] = useState(props.staffText ?? "");
-  const text = draft.trim();
-  const changed = text !== (props.staffText ?? "");
-  const field = accept.needsText ? "answer" : "reply";
+  // What is typed, and the version of the row it was typed for; null = nothing typed.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [base, setBase] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false);
+  const text = (draft ?? props.staffText ?? "").trim();
+  const changed = draft !== null && text !== (props.staffText ?? "");
+  const { hold } = props;
+  useEffect(() => hold(changed), [changed]);
+  const drop = () => {
+    setDraft(null);
+    setBase(null);
+    setRefused(false);
+  };
+  const answer = (drops: boolean): Omit<Save, "body"> => ({
+    version: base ?? row.updated_at,
+    done: () => {
+      if (drops) drop();
+      else setBase(null);
+    },
+    refused: () => {
+      setBase(null);
+      setRefused(true);
+    },
+  });
+  const save = (body: Record<string, unknown>, settled?: () => void) => {
+    const then = answer("status" in body || field in body);
+    const both = (run: () => void) => () => {
+      run();
+      settled?.();
+    };
+    props.save({ ...then, body, done: both(then.done), refused: both(then.refused) });
+  };
+  /** Takes the row off the page; unsaved text on it would be lost, so that is asked first. */
+  const close = (status: string) => {
+    if (!changed) return save({ status });
+    void confirm(
+      { en: "Drop what you typed?", bn: "যা লিখেছেন তা বাদ দেবেন?" },
+      {
+        en: "Your text is not saved and will be lost.",
+        bn: "আপনার লেখা সেভ করা হয়নি, তা হারিয়ে যাবে।",
+      },
+      { en: "Drop it", bn: "বাদ দিন" },
+      () => save({ status }),
+    );
+  };
   const href = productHref(row.product_id);
   const status = STATUS[row.status]!;
   return (
@@ -221,98 +295,127 @@ function Row(props: {
         placeholder={t(props.staffLabel)}
         rows={2}
         maxLength={STAFF_TEXT_MAX}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        value={draft ?? props.staffText ?? ""}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setBase(base ?? row.updated_at);
+        }}
       />
-      {props.extra}
-      <div className="flex flex-wrap gap-2">
-        {row.status !== accept.status ? (
-          <Button
-            size="small"
-            disabled={props.saving || (accept.needsText && !text)}
-            onClick={() =>
-              props.save({ status: accept.status, ...(changed ? { [field]: text || null } : {}) })
-            }
-          >
-            {t(row.status === "hidden" ? { en: "Show again", bn: "আবার দেখান" } : accept.label)}
+      {/* After a refusal the box still holds the typed text: this is the text saved by then. */}
+      {refused && changed && props.staffText ? (
+        <Text size="small" className="whitespace-pre-wrap break-words" data-testid="saved-now">
+          {t({ en: "The saved text is now:", bn: "সেভ করা লেখাটি এখন এরকম:" })} {props.staffText}
+        </Text>
+      ) : null}
+      {props.gone ? (
+        <div className="flex flex-wrap items-center gap-2" role="alert">
+          <Text size="small" className="text-ui-fg-error">
+            {t({
+              en: "This left the list meanwhile, so your text is not saved. Copy it if you still need it.",
+              bn: "এর মধ্যে এটি তালিকা থেকে চলে গেছে, তাই আপনার লেখা সেভ হয়নি। দরকার হলে কপি করে রাখুন।",
+            })}
+          </Text>
+          <Button size="small" variant="secondary" onClick={drop}>
+            {t({ en: "Drop my text", bn: "আমার লেখা বাদ দিন" })}
           </Button>
-        ) : null}
-        {row.status === accept.status || !accept.needsText ? (
-          <Button
-            size="small"
-            variant="secondary"
-            disabled={props.saving || (!changed && !props.dirty) || (accept.needsText && !text)}
-            onClick={() => props.save({ [field]: text || null })}
-          >
-            {t({ en: "Save text", bn: "লেখা সেভ করুন" })}
-          </Button>
-        ) : null}
-        {row.status === accept.status ? (
-          <Button
-            size="small"
-            variant="secondary"
-            disabled={props.saving}
-            onClick={() => props.save({ status: "hidden" })}
-          >
-            {t({ en: "Hide", bn: "লুকান" })}
-          </Button>
-        ) : null}
-        {row.status === "pending" || row.status === accept.status ? (
-          <Button
-            size="small"
-            variant="danger"
-            disabled={props.saving}
-            onClick={() => props.save({ status: "rejected" })}
-          >
-            {t({ en: "Reject", bn: "বাতিল করুন" })}
-          </Button>
-        ) : null}
-        {props.remove ? (
-          <Button
-            size="small"
-            variant="danger"
-            disabled={props.saving}
-            onClick={() =>
-              confirm(
-                { en: "Delete this for good?", bn: "এটি স্থায়ীভাবে মুছে ফেলবেন?" },
-                {
-                  en: "It leaves the shop and this list, and cannot be brought back. To take it off the page and keep it, use Hide.",
-                  bn: "এটি শপ ও এই তালিকা থেকে চলে যাবে, আর ফেরানো যাবে না। পেজ থেকে সরিয়ে রেখে দিতে চাইলে “লুকান” ব্যবহার করুন।",
-                },
-                { en: "Delete", bn: "মুছে ফেলুন" },
-                props.remove!,
-              )
-            }
-          >
-            {t({ en: "Delete", bn: "মুছে ফেলুন" })}
-          </Button>
-        ) : null}
-        {props.block && !row.author_blocked ? (
-          <Button
-            size="small"
-            variant="transparent"
-            disabled={props.saving}
-            onClick={() =>
-              confirm(
-                { en: "Block this customer?", bn: "এই গ্রাহককে ব্লক করবেন?" },
-                {
-                  en: "They can no longer write reviews or ask questions. What they already sent stays here. You can unblock them under Blocked customers.",
-                  bn: "তিনি আর রিভিউ লিখতে বা প্রশ্ন করতে পারবেন না। আগে যা পাঠিয়েছেন তা এখানে থাকবে। “ব্লক করা গ্রাহক” থেকে ব্লক তুলে নেওয়া যায়।",
-                },
-                { en: "Block", bn: "ব্লক করুন" },
-                props.block!,
-              )
-            }
-          >
-            {t({ en: "Block customer", bn: "গ্রাহককে ব্লক করুন" })}
-          </Button>
-        ) : null}
-      </div>
+        </div>
+      ) : (
+        <>
+          {props.extra?.(save)}
+          <div className="flex flex-wrap gap-2">
+            {row.status !== accept.status ? (
+              <Button
+                size="small"
+                disabled={props.saving || (accept.needsText && !text)}
+                {...pressProps(settling, () =>
+                  save({ status: accept.status, ...(changed ? { [field]: text || null } : {}) }),
+                )}
+              >
+                {t(row.status === "hidden" ? { en: "Show again", bn: "আবার দেখান" } : accept.label)}
+              </Button>
+            ) : null}
+            {row.status === accept.status || !accept.needsText ? (
+              <Button
+                size="small"
+                variant="secondary"
+                disabled={props.saving || (!changed && !props.dirty) || (accept.needsText && !text)}
+                {...pressProps(settling, () => save({ [field]: text || null }))}
+              >
+                {t({ en: "Save text", bn: "লেখা সেভ করুন" })}
+              </Button>
+            ) : null}
+            {row.status === accept.status ? (
+              <Button
+                size="small"
+                variant="secondary"
+                disabled={props.saving}
+                {...pressProps(settling, () => close("hidden"))}
+              >
+                {t({ en: "Hide", bn: "লুকান" })}
+              </Button>
+            ) : null}
+            {row.status === "pending" || row.status === accept.status ? (
+              <Button
+                size="small"
+                variant="danger"
+                disabled={props.saving}
+                {...pressProps(settling, () => close("rejected"))}
+              >
+                {t({ en: "Reject", bn: "বাতিল করুন" })}
+              </Button>
+            ) : null}
+            {props.remove ? (
+              <Button
+                size="small"
+                variant="danger"
+                disabled={props.saving}
+                {...pressProps(
+                  settling,
+                  () =>
+                    void confirm(
+                      { en: "Delete this for good?", bn: "এটি স্থায়ীভাবে মুছে ফেলবেন?" },
+                      {
+                        en: "It leaves the shop and this list, and cannot be brought back. To take it off the page and keep it, use Hide.",
+                        bn: "এটি শপ ও এই তালিকা থেকে চলে যাবে, আর ফেরানো যাবে না। পেজ থেকে সরিয়ে রেখে দিতে চাইলে “লুকান” ব্যবহার করুন।",
+                      },
+                      { en: "Delete", bn: "মুছে ফেলুন" },
+                      () => props.remove!(answer(true)),
+                    ),
+                )}
+              >
+                {t({ en: "Delete", bn: "মুছে ফেলুন" })}
+              </Button>
+            ) : null}
+            {props.block && !row.author_blocked ? (
+              <Button
+                size="small"
+                variant="transparent"
+                disabled={props.saving}
+                {...pressProps(
+                  settling,
+                  () =>
+                    void confirm(
+                      { en: "Block this customer?", bn: "এই গ্রাহককে ব্লক করবেন?" },
+                      {
+                        en: "They can no longer write reviews or ask questions. What they already sent stays here. You can unblock them under Blocked customers.",
+                        bn: "তিনি আর রিভিউ লিখতে বা প্রশ্ন করতে পারবেন না। আগে যা পাঠিয়েছেন তা এখানে থাকবে। “ব্লক করা গ্রাহক” থেকে ব্লক তুলে নেওয়া যায়।",
+                      },
+                      { en: "Block", bn: "ব্লক করুন" },
+                      props.block!,
+                    ),
+                )}
+              >
+                {t({ en: "Block customer", bn: "গ্রাহককে ব্লক করুন" })}
+              </Button>
+            ) : null}
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
-function useList<T>(kind: "reviews" | "questions") {
+function useList<T extends { id: string; updated_at: string }>(kind: "reviews" | "questions") {
   const { t } = useLang();
   const { can } = usePermissions();
   const qc = useQueryClient();
@@ -334,22 +437,34 @@ function useList<T>(kind: "reviews" | "questions") {
   });
   // Its last row gone (deleted, moved): back to the last page that has rows (issue 2085).
   useReachablePage(offset, q.data?.count, PAGE, setOffset);
+  const reload = () => qc.invalidateQueries({ queryKey: ["moderation", kind] });
+  const failed = async (e: unknown, refused: () => void) => {
+    if (!isReviewChanged(e)) return void toast.error(t(errorText(e)));
+    toast.error(t(CHANGED_TEXT[kind]));
+    await reload();
+    refused();
+  };
   const update = useMutation({
-    mutationFn: (v: { id: string; body: Record<string, unknown> }) =>
-      apiPost(`/admin/${kind}/${v.id}`, v.body),
-    onSuccess: () => {
+    mutationFn: ({ id, body, version }: Save & { id: string }) =>
+      apiPost(`/admin/${kind}/${id}`, { ...body, expected_version: version }),
+    onSuccess: async (_, { body, done }) => {
       toast.success(t({ en: "Saved", bn: "সেভ হয়েছে" }));
-      qc.invalidateQueries({ queryKey: ["moderation", kind] });
+      // A row that may leave the list now has nothing unsaved left.
+      if ("status" in body) done();
+      await reload();
+      done();
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    onError: (e, { refused }) => failed(e, refused),
   });
   const remove = useMutation({
-    mutationFn: (id: string) => apiDelete(`/admin/${kind}/${id}`),
-    onSuccess: () => {
+    mutationFn: ({ id, version }: Omit<Save, "body"> & { id: string }) =>
+      apiDelete(`/admin/${kind}/${id}?expected_version=${encodeURIComponent(version)}`),
+    onSuccess: async (_, { done }) => {
       toast.success(t({ en: "Deleted", bn: "মুছে ফেলা হয়েছে" }));
-      qc.invalidateQueries({ queryKey: ["moderation", kind] });
+      done();
+      await reload();
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    onError: (e, { refused }) => failed(e, refused),
   });
   // A block shows on the customer's reviews and questions alike, and in the blocked tab.
   const block = useMutation({
@@ -361,25 +476,35 @@ function useList<T>(kind: "reviews" | "questions") {
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
+  const rows = q.data?.[kind] ?? [];
+  const { release, ...held } = useHeld<T>(rows);
+  const settling = useSettling(rows);
   return {
     q,
-    rows: q.data?.[kind] ?? [],
+    rows,
+    ...held,
     answerNames: q.data?.answer_names,
     update,
     saving: update.isPending || remove.isPending || block.isPending,
+    settling,
     // The server decides (route table); these only hide what a role cannot do.
-    remove: can("content.publish") ? (id: string) => remove.mutate(id) : undefined,
+    remove: can("content.publish") ? remove.mutate : undefined,
     block: can("customers.view") ? (id: string) => block.mutate(id) : undefined,
     offset,
-    setOffset,
+    setOffset: (n: number) => {
+      release();
+      setOffset(n);
+    },
     filters: {
       status,
       search,
       setStatus: (s: string) => {
+        release();
         setStatusValue(s);
         setOffset(0);
       },
       setSearch: (s: string) => {
+        release();
         setSearchValue(s);
         setOffset(0);
       },
@@ -400,22 +525,33 @@ function ReviewList() {
   const { t } = useLang();
   const qc = useQueryClient();
   const list = useList<Review>("reviews");
-  // Ticked reviews, of the ones on screen that are not approved yet (at most 10).
-  const [ticked, setTicked] = useState<string[]>([]);
-  const open = list.rows.filter((r) => r.status !== "approved").map((r) => r.id);
-  const selected = ticked.filter((id) => open.includes(id));
+  // Ticked reviews with their version, of the ones on screen that are not approved yet (at most
+  // 10). One that changed since it was ticked has to be read, and ticked, again.
+  const [ticked, setTicked] = useState<Record<string, string>>({});
+  const open = list.rows.filter((r) => r.status !== "approved");
+  const selected = stillTicked(ticked, open);
+  const count = Object.keys(selected).length;
   const firstOpen = open.slice(0, BULK_MAX);
-  const allTicked = firstOpen.length > 0 && firstOpen.every((id) => selected.includes(id));
+  const allTicked = firstOpen.length > 0 && firstOpen.every((r) => selected[r.id]);
   const approve = useMutation({
-    mutationFn: (ids: string[]) =>
-      apiPost<{ approved: number; results: { id: string; ok: boolean }[] }>(
+    mutationFn: (versions: Record<string, string>) =>
+      apiPost<{ approved: number; results: { id: string; ok: boolean; code?: string }[] }>(
         "/admin/reviews/bulk/approve",
-        { ids },
+        { ids: Object.keys(versions), expected_versions: versions },
       ),
-    onSuccess: ({ approved, results }) => {
-      const failed = results.length - approved;
+    onSuccess: ({ approved, results }, versions) => {
+      const changed = results.filter((r) => r.code === "review_changed").length;
+      const failed = results.length - approved - changed;
       if (approved) {
         toast.success(t({ en: `${approved} approved`, bn: `${approved}টি অনুমোদিত` }));
+      }
+      if (changed) {
+        toast.error(
+          t({
+            en: `${changed} not approved: changed meanwhile. Read them again, then decide.`,
+            bn: `${changed}টি অনুমোদন করা হয়নি: এর মধ্যে বদলানো হয়েছে। আবার পড়ে দেখুন, তারপর সিদ্ধান্ত নিন।`,
+          }),
+        );
       }
       if (failed) {
         toast.error(
@@ -425,8 +561,14 @@ function ReviewList() {
           }),
         );
       }
-      setTicked(results.filter((r) => !r.ok).map((r) => r.id));
-      qc.invalidateQueries({ queryKey: ["moderation", "reviews"] });
+      setTicked(
+        Object.fromEntries(
+          results
+            .filter((r) => !r.ok && r.code !== "review_changed")
+            .map((r) => [r.id, versions[r.id]!]),
+        ),
+      );
+      return qc.invalidateQueries({ queryKey: ["moderation", "reviews"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -440,7 +582,11 @@ function ReviewList() {
             id="reviews-select-all"
             checked={allTicked}
             disabled={busy}
-            onCheckedChange={(v) => setTicked(v === true ? firstOpen : [])}
+            onCheckedChange={(v) =>
+              setTicked(
+                v === true ? Object.fromEntries(firstOpen.map((r) => [r.id, r.updated_at])) : {},
+              )
+            }
           />
           <Label htmlFor="reviews-select-all" size="small">
             {t({
@@ -450,24 +596,27 @@ function ReviewList() {
           </Label>
           <Button
             size="small"
-            disabled={busy || !selected.length}
-            onClick={() => approve.mutate(selected)}
+            disabled={busy || !count}
+            {...pressProps(list.settling, () => approve.mutate(selected))}
           >
             {t({
-              en: `Approve selected (${selected.length})`,
-              bn: `নির্বাচিতগুলো অনুমোদন করুন (${selected.length})`,
+              en: `Approve selected (${count})`,
+              bn: `নির্বাচিতগুলো অনুমোদন করুন (${count})`,
             })}
           </Button>
         </div>
       ) : null}
       {list.q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(list.q.error))}</Text>
-      ) : (
+      ) : null}
+      {list.q.isError && !list.q.data ? null : (
         <div className="divide-y">
-          {list.rows.map((r) => (
+          {list.shown.map(({ row: r, gone }) => (
             <Row
-              key={`${r.id}:${r.reply ?? ""}`}
+              key={r.id}
               row={r}
+              gone={gone}
+              hold={(typed) => list.hold(r.id, typed ? r : null)}
               heading={`${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)} ${r.rating}/5${r.title ? ` · ${r.title}` : ""}`}
               text={r.text}
               staffText={r.reply}
@@ -481,22 +630,27 @@ function ReviewList() {
                 needsText: false,
               }}
               saving={busy}
-              save={(body) => list.update.mutate({ id: r.id, body })}
-              remove={list.remove && (() => list.remove!(r.id))}
+              settling={list.settling}
+              save={(save) => list.update.mutate({ id: r.id, ...save })}
+              remove={list.remove && ((save) => list.remove!({ id: r.id, ...save }))}
               block={list.block && (() => list.block!(r.id))}
               select={
-                r.status === "approved"
+                gone || r.status === "approved"
                   ? undefined
                   : {
-                      checked: selected.includes(r.id),
-                      disabled: busy || (!selected.includes(r.id) && selected.length >= BULK_MAX),
-                      toggle: (on) =>
-                        setTicked(on ? [...selected, r.id] : selected.filter((id) => id !== r.id)),
+                      checked: !!selected[r.id],
+                      disabled: busy || (!selected[r.id] && count >= BULK_MAX),
+                      toggle: (on) => {
+                        const next = { ...selected };
+                        if (on) next[r.id] = r.updated_at;
+                        else delete next[r.id];
+                        setTicked(next);
+                      },
                     }
               }
             />
           ))}
-          <Empty show={list.q.isSuccess && !list.q.data?.count} />
+          <Empty show={list.q.isSuccess && !list.q.data?.count && !list.shown.length} />
         </div>
       )}
       <Pager count={list.q.data?.count ?? 0} offset={list.offset} setOffset={list.setOffset} />
@@ -511,15 +665,21 @@ function ReviewList() {
  */
 function QuestionRow(props: {
   question: Question;
+  gone: boolean;
+  hold: (typed: boolean) => void;
   names?: AnswerNames;
   saving: boolean;
-  save: (body: Record<string, unknown>) => void;
-  remove?: () => void;
+  /** The rows have just changed (`useSettling`). */
+  settling: boolean;
+  save: (save: Save) => void;
+  remove?: (save: Omit<Save, "body">) => void;
   block?: () => void;
 }) {
   const { t } = useLang();
   const { question: r } = props;
-  const [answerAs, setAnswerAs] = useState(r.answered_by ? "staff" : "shop");
+  // What is picked until it is saved; null = nothing picked.
+  const [picked, setPicked] = useState<string | null>(null);
+  const answerAs = picked ?? (r.answered_by ? "staff" : "shop");
   const published = r.status === "published";
   // "My name" chosen on an answer that is saved under the shop's name: it waits for Save text.
   const nameWaits = !!r.answer && !r.answered_by && answerAs === "staff";
@@ -528,6 +688,8 @@ function QuestionRow(props: {
   return (
     <Row
       row={r}
+      gone={props.gone}
+      hold={props.hold}
       dirty={nameWaits}
       text={r.question}
       staffText={r.answer}
@@ -538,11 +700,30 @@ function QuestionRow(props: {
         needsText: true,
       }}
       saving={props.saving}
+      settling={props.settling}
       // The name goes with the answer it is given for.
-      save={(body) => props.save("answer" in body ? { ...body, answer_as: answerAs } : body)}
+      save={(save) =>
+        props.save(
+          "answer" in save.body
+            ? {
+                ...save,
+                body: { ...save.body, answer_as: answerAs },
+                done: () => {
+                  save.done();
+                  setPicked(null);
+                },
+                // The text stays with the name it was written under, whoever answered meanwhile.
+                refused: () => {
+                  save.refused();
+                  setPicked(answerAs);
+                },
+              }
+            : save,
+        )
+      }
       remove={props.remove}
       block={props.block}
-      extra={
+      extra={(save) => (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <Label htmlFor={`answer-as-${r.id}`} size="small">
@@ -553,10 +734,12 @@ function QuestionRow(props: {
               value={answerAs}
               disabled={props.saving}
               onValueChange={(v) => {
-                setAnswerAs(v);
+                setPicked(v);
                 // Back to the shop's name: saved at once. Your own name goes on with the answer
                 // you save, never onto an answer as it stands.
-                if (r.answer && r.answered_by && v === "shop") props.save({ answer_as: v });
+                if (r.answer && r.answered_by && v === "shop") {
+                  save({ answer_as: v }, () => setPicked(null));
+                }
               }}
             >
               <Select.Trigger id={`answer-as-${r.id}`} className="w-44">
@@ -604,14 +787,17 @@ function QuestionRow(props: {
               id={`faq-${r.id}`}
               checked={r.show_in_faq}
               disabled={props.saving || !published}
-              onCheckedChange={(v) => props.save({ show_in_faq: v })}
+              aria-disabled={props.settling || undefined}
+              onCheckedChange={(v) => {
+                if (!props.settling) save({ show_in_faq: v });
+              }}
             />
             <Label htmlFor={`faq-${r.id}`} size="small">
               {t({ en: "Show in product FAQ", bn: "পণ্যের FAQ-তে দেখান" })}
             </Label>
           </div>
         </div>
-      }
+      )}
     />
   );
 }
@@ -624,20 +810,24 @@ function QuestionList() {
       <Filters statuses={["pending", "published", "rejected", "hidden"]} {...list.filters} />
       {list.q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(list.q.error))}</Text>
-      ) : (
+      ) : null}
+      {list.q.isError && !list.q.data ? null : (
         <div className="divide-y">
-          {list.rows.map((r) => (
+          {list.shown.map(({ row: r, gone }) => (
             <QuestionRow
-              key={`${r.id}:${r.answer ?? ""}:${r.answered_by ?? ""}`}
+              key={r.id}
               question={r}
+              gone={gone}
+              hold={(typed) => list.hold(r.id, typed ? r : null)}
               names={list.answerNames}
               saving={list.saving}
-              save={(body) => list.update.mutate({ id: r.id, body })}
-              remove={list.remove && (() => list.remove!(r.id))}
+              settling={list.settling}
+              save={(save) => list.update.mutate({ id: r.id, ...save })}
+              remove={list.remove && ((save) => list.remove!({ id: r.id, ...save }))}
               block={list.block && (() => list.block!(r.id))}
             />
           ))}
-          <Empty show={list.q.isSuccess && !list.q.data?.count} />
+          <Empty show={list.q.isSuccess && !list.q.data?.count && !list.shown.length} />
         </div>
       )}
       <Pager count={list.q.data?.count ?? 0} offset={list.offset} setOffset={list.setOffset} />

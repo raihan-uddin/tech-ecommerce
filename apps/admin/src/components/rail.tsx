@@ -3,6 +3,7 @@
 import { Drawer, cx } from "@technova/ui";
 import {
   IconBolt,
+  IconChat,
   IconEdit,
   IconFileText,
   IconGift,
@@ -34,6 +35,7 @@ export const ICONS: Record<string, ComponentType<IconProps>> = {
   content: IconFileText,
   seo: IconSearch,
   customers: IconUsers,
+  reviews: IconChat,
   insights: IconMonitor,
   apps: IconPlug,
   settings: IconWrench,

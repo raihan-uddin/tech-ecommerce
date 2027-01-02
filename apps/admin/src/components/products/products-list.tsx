@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { isProductId } from "../../lib/admin-api.ts";
 import { adminFetch } from "../../lib/admin-fetch.ts";
 import { ApiError } from "../../lib/api-state.ts";
-import { NEW_PRODUCT, PRODUCT, PRODUCTS } from "../../lib/messages.ts";
+import { BRANDS, CATEGORIES, NEW_PRODUCT, PRODUCT, PRODUCTS } from "../../lib/messages.ts";
 import { canCreateProducts } from "../../lib/new-product.ts";
 import { categoryOptions } from "../../lib/product.ts";
 import {
@@ -358,11 +358,19 @@ export function ProductsList({
             : null
         }
         actions={
-          canCreateProducts(permissions) ? (
-            <a href="/catalogue/products/new" className={pillClass("primary")}>
-              {NEW_PRODUCT.add}
+          <>
+            <a href="/catalogue/categories" className={pillClass("secondary")}>
+              {CATEGORIES.title}
             </a>
-          ) : null
+            <a href="/catalogue/brands" className={pillClass("secondary")}>
+              {BRANDS.title}
+            </a>
+            {canCreateProducts(permissions) ? (
+              <a href="/catalogue/products/new" className={pillClass("primary")}>
+                {NEW_PRODUCT.add}
+              </a>
+            ) : null}
+          </>
         }
       />
 

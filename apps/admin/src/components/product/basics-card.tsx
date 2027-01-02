@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
+import { charCount } from "@technova/clients/content-rules";
 import { useId, useRef, useState, type Ref } from "react";
 import { ApiError } from "../../lib/api-state.ts";
 import { PRODUCT } from "../../lib/messages.ts";
@@ -100,6 +101,7 @@ export function BasicsCard() {
         ref={fields.title}
         value={form.title}
         required
+        counter={charCount}
         maxLength={NAME_MAX}
         disabled={!rights.text}
         onValueChange={(v) => change("title", v)}
@@ -116,6 +118,7 @@ export function BasicsCard() {
         ref={fields.description}
         value={form.description}
         minRows={4}
+        counter={charCount}
         maxLength={DESCRIPTION_MAX}
         disabled={!rights.text}
         onValueChange={(v) => change("description", v)}

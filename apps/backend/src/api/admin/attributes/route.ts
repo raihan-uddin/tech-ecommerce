@@ -42,7 +42,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   }
   const links = await service.listCategoryAttributes(
     { category_id: categoryId },
-    { select: ["attribute_id", "rank", "is_facet", "display"], order: { rank: "ASC" } },
+    { select: ["attribute_id", "rank", "is_facet", "display"], order: { rank: "ASC", id: "ASC" } },
   );
   const defs = links.length
     ? await service.listAttributes(

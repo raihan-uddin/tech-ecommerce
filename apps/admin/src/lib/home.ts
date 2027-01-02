@@ -178,8 +178,10 @@ export function attentionRows(
 ): HomeItem[] {
   const A = HOME.attention;
   const rows: HomeItem[] = [];
-  const add = (item: Omit<HomeItem, "link">, path: `/${string}`) => {
-    if (item.count > 0) rows.push({ ...item, link: old(path) });
+  const add = (item: Omit<HomeItem, "link">, path: `/${string}` | Link) => {
+    if (item.count > 0) {
+      rows.push({ ...item, link: typeof path === "string" ? old(path) : path });
+    }
   };
   const u = input.unsettled;
   if (u) {
@@ -209,7 +211,8 @@ export function attentionRows(
         count: (reviews ?? 0) + (questions ?? 0),
         tone: "info",
       },
-      "/reviews",
+      // Its own screen (issue 427), on the tab where something waits.
+      { href: reviews ? "/reviews" : "/reviews?tab=unanswered" },
     );
   }
   const d = input.demand;
