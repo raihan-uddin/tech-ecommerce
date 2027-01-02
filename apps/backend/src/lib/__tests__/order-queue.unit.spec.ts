@@ -441,7 +441,7 @@ describe("order queue filters and counts (#342)", () => {
     const refunded = { payment_status: "partially_refunded", paid: false, paid_too_much: 0 };
     expect(money(refunded)).toEqual([false, 0, "no"]);
     const over = { payment_status: "captured", paid: true, paid_too_much: 920 };
-    expect(money(over)).toEqual([true, 920, "too much"]);
+    expect(money(over)).toEqual([true, 920, "too much: 920"]);
   });
 
   it("counts one status per order", () => {

@@ -201,7 +201,7 @@ function PaymentCell({ row }: { row: QueueRow }) {
         <Badge size="2xsmall" color="orange">
           {t({
             en: `Paid ${formatTaka(row.paid_too_much)} too much`,
-            bn: `${formatTaka(row.paid_too_much)} বেশি দেওয়া হয়েছে`,
+            bn: `গ্রাহক ${formatTaka(row.paid_too_much)} বেশি দিয়েছেন`,
           })}
         </Badge>
       )}

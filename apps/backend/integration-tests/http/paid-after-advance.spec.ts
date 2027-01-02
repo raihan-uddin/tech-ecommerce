@@ -22,7 +22,11 @@ medusaIntegrationTestRunner({
         page: "partially_captured",
         list: "partially_captured",
       };
-      const TOO_MUCH = { queue: "too much", csv: "too much" };
+      const tooMuch = (extra: number) => ({
+        queue: "too much",
+        csv: `too much: ${extra}`,
+        too_much: extra,
+      });
 
       /** What every screen that says "paid" reads. */
       const shown = async (id: string) => {
@@ -146,9 +150,7 @@ medusaIntegrationTestRunner({
           expect((await advance(id, amount)).status).toBe(200);
           await edit(id, 1);
           expect(await money(id)).toMatchObject({ owed: -extra, recorded: amount });
-          await unchanged(id, async () =>
-            expect(await shown(id)).toMatchObject({ ...TOO_MUCH, too_much: extra }),
-          );
+          await unchanged(id, async () => expect(await shown(id)).toMatchObject(tooMuch(extra)));
         }
       });
 
@@ -174,7 +176,7 @@ medusaIntegrationTestRunner({
         expect(await shown(id)).toEqual(PAID);
         await bringBack(id, 1);
         expect(await money(id)).toMatchObject({ owed: -5000 });
-        expect(await shown(id)).toMatchObject({ ...TOO_MUCH, too_much: 5000 });
+        expect(await shown(id)).toMatchObject(tooMuch(5000));
         const cash = (await payments(id)).payment_collections
           .flatMap((c) => c.payments)
           .find((p) => Number(p.captures[0]?.amount) === 9080)!;
@@ -195,6 +197,61 @@ medusaIntegrationTestRunner({
         await shop.receive(back);
         expect((await money(id)).owed).toBe(0);
         expect(await shown(id)).toMatchObject({ queue: "paid", csv: "yes" });
+      });
+
+      it("the courier still has the cash and a piece is to come back: not paid", async () => {
+        const waiting = async () => {
+          const id = await newOrder(2);
+          expect((await advance(id, 5080)).status).toBe(200);
+          await deliver(id, 2);
+          expect(await money(id)).toMatchObject({ owed: 5000, open: [5000] });
+          expect(await shown(id)).toEqual(OWES);
+          return id;
+        };
+        const claimed = await waiting();
+        const line = (await graph<{ items: { id: string }[] }>(["items.id"], claimed)).items[0]!.id;
+        const { claim } = await post("/admin/claims", { order_id: claimed, type: "refund" });
+        const items = [{ id: line, quantity: 1 }];
+        await post(`/admin/claims/${claim.id}/claim-items`, { items });
+        await post(`/admin/claims/${claim.id}/inbound/items`, { items });
+        await post(`/admin/claims/${claim.id}/request`);
+        expect(await shown(claimed)).toEqual(OWES);
+
+        const exchanged = await waiting();
+        await exchange(exchanged, 1, 0);
+        expect(await shown(exchanged)).toEqual(OWES);
+      });
+
+      it("all of it refunded: not paid, unless the goods came back", async () => {
+        const refundAll = async (id: string) => {
+          const { payment_collections } = await payments(id);
+          for (const p of payment_collections.flatMap((c) => c.payments)) {
+            const amount = p.captures.reduce((sum, c) => sum + Number(c.amount), 0);
+            if (amount) await post(`/admin/payments/${p.id}/refund`, { amount });
+          }
+        };
+        const unsent = await newOrder(1);
+        expect((await advance(unsent)).status).toBe(200);
+        await refundAll(unsent);
+        expect(await shown(unsent)).toMatchObject({ queue: "no", csv: "no", page: "refunded" });
+
+        const back = await newOrder(1);
+        expect((await advance(back)).status).toBe(200);
+        await deliver(back, 1);
+        await bringBack(back, 1);
+        await refundAll(back);
+        expect(await shown(back)).toMatchObject({ queue: "paid", csv: "yes", page: "refunded" });
+
+        // Medusa says "refunded" here too, but only what was too much went back.
+        const extra = await newOrder(2);
+        expect((await advance(extra, 6000)).status).toBe(200);
+        await edit(extra, 1);
+        const got = (await payments(extra)).payment_collections
+          .flatMap((c) => c.payments)
+          .find((p) => p.captures.length)!;
+        await post(`/admin/payments/${got.id}/refund`, { amount: 920 });
+        expect(await money(extra)).toMatchObject({ owed: 0 });
+        expect(await shown(extra)).toMatchObject({ queue: "paid", csv: "yes" });
       });
 
       it("a cancelled order stays as it was", async () => {

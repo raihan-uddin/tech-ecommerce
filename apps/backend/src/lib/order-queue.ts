@@ -451,7 +451,7 @@ export function queueCsv(rows: QueueRow[]): string {
       r.items.map((i) => `${i.quantity} x ${i.title}`).join("; "),
       r.total,
       r.payment,
-      r.paid_too_much ? "too much" : r.paid ? "yes" : "no",
+      r.paid_too_much ? `too much: ${r.paid_too_much}` : r.paid ? "yes" : "no",
       r.cod_call,
       r.delivery,
       r.courier,

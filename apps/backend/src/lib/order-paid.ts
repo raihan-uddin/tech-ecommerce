@@ -37,10 +37,47 @@ export function paidState(payment_status: string, balance: number) {
   };
 }
 
-/** What `balanceOf` reads. Without the order's `total`: with it Medusa works the balance out anew. */
-const BALANCE_FIELDS = PARCEL_COD_FIELDS.filter(
-  (f) => !/^(fulfillments|payment_collections)\./.test(f),
+/**
+ * What `balanceOf` reads, and the payments. Without the order's `total`: with it Medusa works the
+ * balance out anew.
+ */
+const DETAIL_FIELDS = PARCEL_COD_FIELDS.filter(
+  (f) => !/^(fulfillments|payment_collections\.payment_sessions)\./.test(f),
 );
+
+type Detail = Parameters<typeof balanceOf>[0] & {
+  payment_collections?: { payments?: PaymentRow[] }[];
+};
+type PaymentRow = {
+  captured_at?: unknown;
+  canceled_at?: unknown;
+  captures?: { amount: unknown }[];
+  refunds?: { amount: unknown }[];
+};
+const sum = (rows?: { amount: unknown }[]) =>
+  (rows ?? []).reduce((n, r) => n + Number(r.amount), 0);
+
+/**
+ * What is left to pay when an exchange or a claim is on its way: the customer does not owe what
+ * comes back. Not while a payment is open: the courier or the customer still has that money.
+ */
+function leftToPay(order: Detail, stored: number) {
+  const open = (order.payment_collections ?? [])
+    .flatMap((c) => c.payments ?? [])
+    .some((p) => !p.captured_at && !p.canceled_at);
+  // Too much only once the old product is here.
+  return open ? stored : Math.max(balanceOf(order), 0);
+}
+
+/** All the money went back and no product did: nobody reads that as "paid". */
+function givenUp(order: Detail) {
+  const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
+  const kept = payments.reduce((n, p) => n + sum(p.captures) - sum(p.refunds), 0);
+  const cameBack = (order.returns ?? []).some((r) =>
+    ["received", "partially_received"].includes(r.status),
+  );
+  return Number(money(kept)) <= 0 && !cameBack;
+}
 
 /** Puts `paid`, `paid_too_much` and the right `payment_status` on orders that Medusa read. */
 export async function addPaid(container: MedusaContainer, orders: PaidOrder[]): Promise<void> {
@@ -50,7 +87,7 @@ export async function addPaid(container: MedusaContainer, orders: PaidOrder[]): 
     if (!from.length) return [];
     const filters = { id: from.map((o) => o.id) };
     const { data } = await query.graph({ entity: "order", fields, filters });
-    return data as unknown as (Stored & Parameters<typeof balanceOf>[0])[];
+    return data as unknown as (Stored & Detail)[];
   };
   const balance = new Map(
     (await read(["id", "status", "canceled_at", "summary.*"], received))
@@ -58,15 +95,21 @@ export async function addPaid(container: MedusaContainer, orders: PaidOrder[]): 
       .filter((o) => o.status !== "canceled" && !o.canceled_at)
       .map((o) => [o.id, Number(o.summary?.pending_difference ?? NaN)]),
   );
-  // An exchange on its way: the customer does not owe what comes back.
-  const owing = received.filter((o) => o.payment_status !== "captured" && balance.get(o.id)! > 0);
-  for (const o of await read(BALANCE_FIELDS, owing)) {
-    // Too much only once the old product is here.
-    balance.set(o.id, Math.max(balanceOf(o), 0));
+  const look = received.filter(
+    (o) =>
+      o.payment_status === "refunded" ||
+      (o.payment_status !== "captured" && balance.get(o.id)! > 0),
+  );
+  const refunded = new Set<string>();
+  for (const o of await read(DETAIL_FIELDS, look)) {
+    const stored = balance.get(o.id) ?? NaN;
+    if (stored > 0) balance.set(o.id, leftToPay(o, stored));
+    if (givenUp(o)) refunded.add(o.id);
   }
   for (const o of received) {
     const left = balance.get(o.id) ?? NaN;
     if (!Number.isNaN(left)) Object.assign(o, paidState(o.payment_status!, left));
+    if (refunded.has(o.id)) o.paid = false;
   }
 }
 
