@@ -59,7 +59,8 @@ export const RAIL: readonly RailItem[] = [
     href: "/customers",
     menu: "/customers",
   },
-  { id: "insights", label: "Insights", href: "/insights" },
+  // The sales report (issue 452): Owner, Manager and Accounts, as on the API.
+  { id: "insights", label: "Insights", href: "/insights", permissions: ["reports.view"] },
   {
     id: "apps",
     label: "Apps",
@@ -178,6 +179,16 @@ const EXTRAS: readonly Extra[] = [
     id: "products",
     label: A.products,
     href: "/catalogue",
+    section: A.catalogue,
+    kind: "page",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.view"],
+  },
+  {
+    id: "brands",
+    label: A.brands,
+    href: "/catalogue/brands",
     section: A.catalogue,
     kind: "page",
     icon: "catalogue",

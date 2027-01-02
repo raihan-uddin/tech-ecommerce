@@ -826,6 +826,209 @@ export const PRODUCTS = {
   },
 } as const;
 
+/** Catalogue → Brands: the list and one brand (issue 394, the look of A04 143:2). */
+export const BRANDS = {
+  title: "Brands",
+  intro: "Shown on product pages, in the brand filter and on each brand's own page.",
+  summary: (count: string) => (count === "1" ? "1 brand" : `${count} brands`),
+  add: "Add brand",
+  back: "Back to brands",
+  products: "Products",
+  search: "Search",
+  searchHelp: "Name or web address",
+  clear: "Clear search",
+  columns: {
+    brand: "Brand",
+    handle: "Web address",
+    products: "Products",
+    order: "Order",
+    status: "On the shop",
+  },
+  noLogo: "No logo",
+  shown: "Shown",
+  hidden: "Hidden",
+  empty: {
+    title: "No brands yet",
+    description: "Brands appear here once they are added or imported.",
+  },
+  noMatch: {
+    title: "No brands match",
+    description: "Try another name or web address.",
+  },
+  paging: {
+    label: "Pages",
+    previous: "Previous page",
+    next: "Next page",
+    page: "Page",
+    showing: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
+  },
+  notFound: {
+    title: "Brand not found",
+    description: "It may have been deleted, or the link is not right.",
+  },
+  readOnly: "Your role can see this brand but not change it.",
+  textOnly: "Your role can change the texts of this brand's page, not the brand itself.",
+  view: "View on the shop",
+  newTab: " (opens in a new tab)",
+  /** Load again fills every card: this page's cards are one record with one version. */
+  changed: {
+    title: "Someone else changed this brand meanwhile",
+    body: "Nothing was saved. Load again shows their change, but everything typed on this page and not saved yet is then lost: copy it first if you need it.",
+    action: "Load again",
+  },
+  busy: { title: "Another save is still running.", body: "Try again in a moment." },
+  fixFirst: "Fix the fields marked in red, then save.",
+  details: {
+    title: "Brand",
+    newTitle: "New brand",
+    newMeta: "The texts of its page come next, after you add it.",
+    name: "Name",
+    handle: "Web address",
+    handleHelp: (handle: string) => `The brand's page: /brand/${handle || "…"}`,
+    handleChanged: (from: string, to: string) =>
+      `When you save, /brand/${from} leads to /brand/${to}, and so do its filter pages (a category's address followed by /${from}). This works within a minute; old links and Google results then keep working.`,
+    logo: "Logo",
+    logoHelp:
+      "JPEG, PNG, WebP, AVIF or GIF, at most 5 MB. A wide logo on a white or transparent background looks best.",
+    logoAlt: "Brand logo",
+    upload: "Upload a logo",
+    replace: "Replace the logo",
+    removeLogo: "Remove",
+    uploading: (percent: number) => `Uploading ${percent}%`,
+    uploaded: "Uploaded. Save to use it.",
+    uploadFailed: {
+      type: "Not an image we take: use JPEG, PNG, WebP, AVIF or GIF.",
+      size: "Too big: at most 5 MB.",
+      forbidden: "Your role does not allow adding images.",
+      conflict: "It could not be uploaded. Try again.",
+      unavailable: "The shop's server does not answer. Try again in a moment.",
+      error: "It could not be uploaded. Try again; if it keeps happening, tell our support.",
+      session: "Your session has ended.",
+    },
+    website: "Maker's website (optional)",
+    rank: "Order",
+    rankHelp: "A lower number comes first. Brands with the same number go by name.",
+    active: "Show on the shop",
+    activeHelp: "Off: the brand's page and its filter pages are hidden. Its products stay on sale.",
+    create: "Add brand",
+    created: (name: string) => `${name} is added. Now write its page.`,
+    errors: {
+      name: "Enter a name.",
+      name_long: (max: number) => `Too long: at most ${max} characters.`,
+      handle:
+        "Use small letters a–z, numbers and single dashes, for example acme-vision (at most 100).",
+      website: "Start with https:// or http://, for example https://www.example.com.",
+      rank: "Write a whole number from 0 to 1,000,000.",
+      taken: "Another brand already has this name or web address. Choose another one.",
+      addressTaken: "Another brand already has this web address. Choose another one.",
+    },
+  },
+  text: {
+    help: (handle: string) =>
+      `What shoppers and Google read on /brand/${handle}. Plain text only. A language you leave empty shows nothing in that language, except in the intro, the series and the search texts (SEO): each of those says what is shown instead. Write only what you can back up: no “best price” or warranty promises the brand does not give.`,
+    english: "English",
+    bangla: "বাংলা",
+    in: (label: string, language: string) => `${label} (${language})`,
+  },
+  introCard: {
+    title: "Intro",
+    help: "A few lines under the brand's name. Without a Bangla intro the English one is shown.",
+    label: "Intro",
+  },
+  bottom: {
+    title: "Text under the products",
+    help: "A heading and a longer text, such as why shoppers pick this brand. Each language needs both, or neither.",
+    heading: "Heading",
+    text: "Text",
+  },
+  faqs: {
+    title: "Questions and answers",
+    help: (max: number) =>
+      `Up to ${max}, shown under the products. A question needs its answer in the same language.`,
+    row: (n: number) => `Question ${n}`,
+    question: "Question",
+    answer: "Answer",
+    add: "Add a question",
+    remove: (n: number) => `Remove question ${n}`,
+    none: "No questions yet.",
+  },
+  badges: {
+    title: "Badges",
+    help: "Shown at the top of the brand's page. Switch on only what is true for your shop.",
+    partner: "Official partner",
+    partnerHelp: (name: string) => `“Official ${name} partner”`,
+    genuine: "Genuine products",
+    genuineHelp: (name: string) => `“Genuine ${name} products in Bangladesh”`,
+  },
+  series: {
+    title: "Series",
+    help: (max: number) =>
+      `Up to ${max} buttons under the categories. Each opens a page of this shop: a filtered category (/cctv-camera?attr_series=pro) or a search (/search?q=pro). Without a Bangla name the English one is shown.`,
+    row: (n: number) => `Series ${n}`,
+    name: "Name",
+    link: "Link",
+    add: "Add a series",
+    remove: (n: number) => `Remove series ${n}`,
+    none: "No series yet.",
+  },
+  best: {
+    title: "Recommended products",
+    help: "The page shows this brand's best-sellers of the last 30 days. When too few were sold it shows these products instead, in this order (to move one, remove it and add it again). At most five are shown, and only those in stock. Empty: nothing is shown then.",
+    label: "Find a product of this brand",
+    placeholder: "Type a product's name",
+    noMatch: "No product of this brand that is on sale matches.",
+    loadError: "The products could not be read. Try again in a moment.",
+    more: "Only the first ones are shown: type to find the others.",
+    refused: "One of these is not a product of this brand any more. Remove it and save again.",
+  },
+  seo: {
+    title: "Search appearance (SEO)",
+    help: "Empty: the brand's name, its number of products and its categories are used. Google shows about 60 characters of a title and 155 of a description.",
+    titleLabel: "Search title",
+    descriptionLabel: "Search description",
+    image: "Sharing image link",
+    imageHelp: "Shown when the page is shared on Facebook or WhatsApp.",
+  },
+  problems: {
+    too_long: (max: number) => `Too long: at most ${max} characters.`,
+    too_many: (max: number) => `At most ${max}.`,
+    html: "Plain text only: remove the HTML tags.",
+    both: "Write both, or leave both empty: the shop shows them only together.",
+    og_image: "Use an https:// link, or a path on this shop such as /media/photo.jpg.",
+    series_link:
+      "Use a page of this shop, such as /cctv-camera?attr_series=pro or /search?q=pro, without /bn or #.",
+    series_label: "Write the English name: the button needs it.",
+    check: "Check this value.",
+  },
+  productsCard: {
+    title: "Products",
+    count: (n: number) =>
+      n === 0
+        ? "No product has this brand yet, so its page is not on the shop."
+        : n === 1
+          ? "1 product"
+          : `${n} products`,
+    see: "See its products",
+    help: "A product gets its brand on its own page, in the card Brand.",
+  },
+  remove: {
+    title: "Delete this brand",
+    inUse: (n: number) =>
+      `${n === 1 ? "1 product still has" : `${n} products still have`} this brand, so it cannot be deleted. Give ${n === 1 ? "it" : "them"} another brand first, or switch off “Show on the shop” to hide the brand.`,
+    free: "No product has this brand, so it can be deleted.",
+    button: "Delete brand",
+    confirmTitle: (name: string) => `Delete ${name}?`,
+    confirmBody: (handle: string) =>
+      `Its page /brand/${handle}, its filter pages and all its texts go away. Old links to them then show “page not found”: nothing leads them to another page. You cannot undo this here.`,
+    confirm: "Delete",
+    cancel: "Keep it",
+    done: (name: string) => `${name} is deleted.`,
+    refused: "Not deleted: a product has this brand now. Give it another brand first.",
+    failed: "Not deleted. Try again in a moment; if it keeps happening, tell our support.",
+    forbidden: "Your role does not allow deleting a brand.",
+  },
+} as const;
+
 /** Customers: the list and one customer (issue 422, B11 150:2292). Read-only for now. */
 export const CUSTOMERS = {
   title: "Customers",
@@ -1022,6 +1225,7 @@ export const SHELL = {
     actions: {
       catalogue: "Catalogue",
       products: "Products",
+      brands: "Brands",
       newProduct: "Add product",
       noPrice: "Find products with no price",
       drafts: "Show draft products",
@@ -2197,6 +2401,12 @@ export const STAFF_ROLES = {
     body: "They are signed out everywhere at once and cannot use the admin until switched on again. Invites they sent that are still pending are cancelled, and their two-factor setup is removed (they set it up again if switched back on).",
     confirm: "Switch off",
   },
+  cancelInviteAsk: {
+    title: (email: string) => `Cancel the invite for ${email}?`,
+    body: "Its link stops working at once. To let this person in later, send a new invite.",
+    confirm: "Cancel invite",
+    keep: "Keep it",
+  },
   done: {
     invited: (email: string) => `Invite sent to ${email}.`,
     noEmail:
@@ -2268,4 +2478,68 @@ export const APPS = {
     description: "Your role cannot see the shop's integrations. Ask the Owner if you need them.",
   },
   noneHere: "No apps in this group.",
+} as const;
+
+/** Insights, the sales report (issue 452). */
+export const INSIGHTS = {
+  title: "Insights",
+  meta: (from: string, to: string, beforeFrom: string, beforeTo: string) =>
+    `${from} – ${to}, compared with ${beforeFrom} – ${beforeTo}`,
+  download: "Download CSV",
+  fileName: (from: string, to: string) => `sales-${from}-to-${to}.csv`,
+  filters: {
+    label: "Report period",
+    period: "Period",
+    periods: {
+      "7": "Last 7 days",
+      "30": "Last 30 days",
+      "90": "Last 90 days",
+      "365": "Last 12 months",
+      month: "This month",
+      last_month: "Last month",
+      custom: "Choose dates",
+    },
+    from: "From",
+    to: "To",
+    tooLong: (days: string) => `Choose at most ${days} days.`,
+    reversed: "The first day must come before the last.",
+  },
+  tiles: {
+    label: "Sales",
+    orders: "Orders",
+    revenue: "Revenue",
+    average: "Average order",
+  },
+  help: "Orders placed in the period, without cancelled ones. Revenue is what those orders total: products, delivery and fees, after discounts. Returns are not taken off.",
+  change: {
+    up: (pct: string, before: string) => `Up ${pct}% from ${before}`,
+    down: (pct: string, before: string) => `Down ${pct}% from ${before}`,
+    same: (before: string) => `Same as before (${before})`,
+    none: "Nothing in the period before",
+  },
+  status: {
+    title: "Orders by status",
+    help: "Every order placed in the period, cancelled ones too, at the stage it is at now.",
+    names: {
+      new: "New",
+      paid: "Paid",
+      packed: "Packed",
+      shipped: "Shipped",
+      delivered: "Delivered",
+      returns: "Returns",
+      cancelled: "Cancelled",
+    },
+  },
+  products: { title: "Top products", name: "Product", noName: "A product without a name" },
+  brands: { title: "Top brands", name: "Brand", noBrand: "No brand" },
+  units: "Units",
+  revenue: "Revenue",
+  emptyTop: "No products sold in this period.",
+  csv: {
+    section: "Figure",
+    period: "This period",
+    before: "Period before",
+    from: "From",
+    to: "To",
+  },
 } as const;

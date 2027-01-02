@@ -44,6 +44,13 @@ describe("parseAddress", () => {
     });
   });
 
+  it("runs of spaces in the name become one, as at checkout (issue 2507)", () => {
+    expect(parseAddress(form({ ...valid, name: " রহিমা \u00a0  বেগম " }))).toMatchObject({
+      ok: true,
+      value: { name: "রহিমা বেগম" },
+    });
+  });
+
   it("reports every missing field, a bad number and a district of another division", () => {
     expect(parseAddress(form({}))).toEqual({
       ok: false,
@@ -59,6 +66,21 @@ describe("parseAddress", () => {
     expect(parseAddress(form({ ...valid, phone: "0171", "address.division": "dhaka" }))).toEqual({
       ok: false,
       errors: { phone: "invalid", district: "invalid" },
+    });
+  });
+
+  it("longer than the checkout takes: refused at its field, never cut (issue 2503)", () => {
+    const name = "রহিমা ".repeat(10).trim();
+    const text = "বাড়ি ".repeat(30).trimEnd().padEnd(200, "১");
+    const most = { name: `${name}র`, "address.area": text, "address.line": text };
+    expect(parseAddress(form({ ...valid, ...most }))).toMatchObject({
+      ok: true,
+      value: { name: `${name}র`, area: text, line: text },
+    });
+    const over = Object.fromEntries(Object.entries(most).map(([k, v]) => [k, `${v}া`]));
+    expect(parseAddress(form({ ...valid, ...over }))).toEqual({
+      ok: false,
+      errors: { name: "long", area: "long", line: "long" },
     });
   });
 
