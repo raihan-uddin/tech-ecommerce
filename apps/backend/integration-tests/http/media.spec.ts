@@ -566,7 +566,26 @@ medusaIntegrationTestRunner({
         it("two adds from the library", async () => {
           const adds = await afterPhotoRead(
             getContainer(),
+            id,
             () => attach(b.id),
+            () => attach(d.id),
+          );
+          expect(adds.map((r) => r.status)).toEqual([200, 200]);
+          expect((await productImages(id)).urls).toEqual([A, b.url, d.url]);
+        });
+
+        it("two adds, after a background job read the product: the first add still goes first", async () => {
+          const job = () =>
+            getContainer()
+              .resolve(Modules.PRODUCT)
+              .listProducts({ id }, { select: ["id"], relations: ["categories"] });
+          const adds = await afterPhotoRead(
+            getContainer(),
+            id,
+            async () => {
+              await job();
+              return attach(b.id);
+            },
             () => attach(d.id),
           );
           expect(adds.map((r) => r.status)).toEqual([200, 200]);
@@ -575,7 +594,7 @@ medusaIntegrationTestRunner({
 
         it("an add, and a save of the product's photos: the save is refused, not lost", async () => {
           const save = await makeSave();
-          const [added, saved] = await afterPhotoRead(getContainer(), () => attach(b.id), save);
+          const [added, saved] = await afterPhotoRead(getContainer(), id, () => attach(b.id), save);
           expect([added.status, saved.status, saved.data.code]).toEqual([
             200,
             409,
@@ -591,6 +610,7 @@ medusaIntegrationTestRunner({
           const owner = await staffUser(getContainer(), "owner");
           const [added, saved] = await afterPhotoRead(
             getContainer(),
+            id,
             () => attach(b.id),
             (): Promise<Answer> =>
               api.post(
