@@ -1849,8 +1849,8 @@ function PaidTooMuchSection({ amount }: { amount: number }) {
     <div lang={lang} className="px-6 py-4" data-testid="paid-too-much">
       <Text weight="plus">
         {t({
-          en: `The customer has paid ${taka} more than the order costs. Nothing is refunded by itself: the Owner decides what to do with the extra money.`,
-          bn: `গ্রাহক অর্ডারের দামের চেয়ে ${taka} বেশি দিয়েছেন। কোনো টাকা নিজে থেকে রিফান্ড হয় না: বাড়তি টাকার কী হবে, তা মালিক ঠিক করবেন।`,
+          en: `The customer has paid ${taka} more than the order's total. Nothing is refunded by itself. Tell the Owner, who decides what to do with the extra money.`,
+          bn: `গ্রাহক অর্ডারের মোট টাকার চেয়ে ${taka} বেশি দিয়েছেন। কোনো টাকা নিজে থেকে রিফান্ড হয় না। মালিককে জানান: বাড়তি টাকার কী হবে, তা তিনি ঠিক করবেন।`,
         })}
       </Text>
     </div>

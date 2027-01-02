@@ -8,7 +8,7 @@ Where: **Orders → Order queue**. Orders show newest first. The status moves li
 
 A cash on delivery (COD) order goes from **New** to **Packed**, **Shipped** and **Delivered** while the money is still open. That is normal. The cash is recorded last, after the delivery.
 
-The list shows **✓ paid** when nothing is left to pay, also when an advance was recorded and a product was added later. **Paid ৳… too much** means that the customer paid more than the order costs now, for example because a product was taken off or came back. Nothing is refunded by itself: tell the Owner, who decides.
+The list shows **✓ paid** when nothing is left to pay, also when an advance was recorded and a product was added later. **Paid ৳… too much** means that the customer paid more than the order's total now, for example because a product was taken off or came back. Nothing is refunded by itself: tell the Owner, who decides.
 
 ## Who does what
 
