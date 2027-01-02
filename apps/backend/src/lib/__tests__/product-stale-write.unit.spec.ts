@@ -1,10 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { EventEmitter } from "events";
-import {
-  checkProductBrand,
-  checkProductStaleWrite,
-  PRODUCT_CHANGED_MESSAGE,
-} from "../product-stale-write";
+import { PRODUCT_CHANGED_MESSAGE } from "../price-margin-text";
+import { checkProductBrand, checkProductStaleWrite } from "../product-stale-write";
 
 const NOW = new Date("2026-12-31T10:00:00.123Z");
 

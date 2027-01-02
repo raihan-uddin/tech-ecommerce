@@ -7,7 +7,7 @@ import { reopenPicks } from "./builder/quote";
 import { EvaluateBody } from "./builder/validators";
 import { sendStaffEntry } from "./contact-message";
 import { formatPrice } from "./email/format";
-import { escapeHtml, STAFF_BUILDER_LEAD } from "./email/templates";
+import { escapeHtml, STAFF_BUILDER_LEAD, WRITTEN_BY_VISITOR } from "./email/templates";
 import { storedLines, type StoredLine } from "./quotation";
 import { DEMAND_MODULE } from "../modules/demand";
 import { LEAD_KINDS } from "../modules/demand/models/demand";
@@ -157,7 +157,7 @@ export function renderLeadEmail(
     : ["No package attached."];
   const text =
     `${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\n` +
-    (b.note ? `${b.note}\n\n` : "") +
+    (b.note ? `${WRITTEN_BY_VISITOR.join("\n")}\n\n${b.note}\n\n` : "") +
     `Package:\n${lines.join("\n")}\n`;
   const html =
     `<p><b>New Package Builder request</b></p><table>` +
@@ -165,7 +165,9 @@ export function renderLeadEmail(
       .map(([k, v]) => `<tr><td><b>${escapeHtml(k)}</b></td><td>${escapeHtml(v)}</td></tr>`)
       .join("") +
     `</table>` +
-    (b.note ? `<p style="white-space:pre-wrap">${escapeHtml(b.note)}</p>` : "") +
+    (b.note
+      ? `<p><b>${WRITTEN_BY_VISITOR.join("<br>")}</b></p><p style="white-space:pre-wrap">${escapeHtml(b.note)}</p>`
+      : "") +
     `<p><b>Package</b></p><ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`;
   // No name in the subject, as in the contact form's email.
   return { subject: `${KIND_LABEL[b.kind]} ${number}`, text, html };

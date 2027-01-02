@@ -45,6 +45,8 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   `tests/changes/product-price.spec.ts`: the Price box on the product page: a new price saved
   there with a conflicting "Price Bangladesh" removed and audited, read-only for Accounts, and the
   warning on a published product without a price (issue 2303).
+  `tests/changes/product-photos.spec.ts`: two people who change one product's photos on Medusa's own
+  screens, and one person who makes several changes (issue 2482).
   `tests/changes/promotion-problem.spec.ts`: the notice on a promotion saved in another currency; the
   server's answer is played in the browser (issue 2051).
   `tests/changes/promotion-subcategories.spec.ts`: a promotion's page names the subcategories its

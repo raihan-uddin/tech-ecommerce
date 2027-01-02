@@ -135,7 +135,7 @@ medusaIntegrationTestRunner({
           {
             items: hand.lines,
             labels: [{ tracking_number: "HAND-1", tracking_url: "", label_url: "" }],
-            additional_data: { courier: "Sundarban Courier" },
+            additional_data: { courier: "S.A.Paribahan" },
           },
           opts(manager.headers),
         );
@@ -159,7 +159,7 @@ medusaIntegrationTestRunner({
           group: "on_the_way",
           by_hand: true,
           bookable: false,
-          courier: "Sundarban Courier",
+          courier: "S.A. Paribahan",
           tracking_number: "HAND-1",
           cod_amount: hand.total,
           customer: "Test Shopper",
@@ -178,7 +178,7 @@ medusaIntegrationTestRunner({
           count: 3,
           counts: { all: 3, waiting: 1, booked: 1, on_the_way: 1 },
           cod: { total: hand.total + booked.total, unsure: 0, tests: 0 },
-          couriers: ["Sundarban Courier", FAKE_COURIER],
+          couriers: ["S.A. Paribahan", FAKE_COURIER],
         });
 
         // The courier's next status moves the parcel to another counter.
@@ -194,7 +194,7 @@ medusaIntegrationTestRunner({
         };
         expect(await ids("?status=waiting")).toEqual([waiting.id]);
         expect(await ids("?courier=none")).toEqual([waiting.id]);
-        expect(await ids("?courier=sundarban")).toEqual([hand.id]);
+        expect(await ids("?courier=S.A.%20Paribahan")).toEqual([hand.id]);
         expect(await ids(`?courier=${FAKE_COURIER}&status=waiting`)).toEqual([]);
         const today = after.data.to!;
         expect(await ids(`?from=${today}&to=${today}`)).toHaveLength(3);

@@ -154,12 +154,13 @@ hour_later
 PATH="$T/bin:$T/noflock" run 9 "a server without flock: the script still works"
 [ "$(ids "$T/sent/mail.8")" = "$(rows 1 9 | ids)" ] || fail "the email does not list rows 1 to 9 once"
 
-# Jobs that log their own error: every such line in the jobs' source is taken from there, with
+# Jobs that log their own error, and the watch on database connections: every such line in their
+# source is taken from there, with
 # personal data where the code puts a value.
 own_lines() {
   perl -0777 -ne 'while (/\.(?:warn|error)\(\s*([`"])(.*?)\1/gs) {
     my $l = $2; $l =~ s/\$\{(?:[^{}]|\{[^{}]*\})*\}/someone\@example.test/g; print "$l\n" }' \
-    "$HERE"/../../apps/backend/src/jobs/*.ts
+    "$HERE"/../../apps/backend/src/jobs/*.ts "$HERE"/../../apps/backend/src/lib/connection-wait.ts
 }
 # Expected in normal life, no email: the next run does the work, or staff get their own email.
 EXPECTED='\[pickup hold\] order .* skipped: staff have a change open|\[demand\] .* claimed but never queued|\[unfinished orders\] .* not finished: staff are told'
@@ -188,6 +189,22 @@ sed -i 's/^[0-9]* search-reindex$/1 search-reindex/' "$T/env/log-alerts.own-sent
 ! FAKE_CURL_FAIL=1 bash "$HERE/log-alerts.sh" "$T/env" > /dev/null 2>&1 || fail "a failed send must fail the run"
 run $((before + 2)) "after an hour it is emailed again, also when the first try could not be sent"
 grep -qx 'search-reindex' "$T/sent/mail.$((before + 1))" || fail "the job's name is not in the email"
+
+# The emails about settings and Owner access: a send that fails is logged by queueEmail
+# (apps/backend/src/lib/email/order-emails.ts), not by the job.
+SRC="$HERE/../../apps/backend/src/lib/email"
+grep -qF 'not sent yet, will retry: ' "$SRC/order-emails.ts" || fail "queueEmail logs a failed send in other words now"
+for template in staff-settings-changed staff-order-alerts-stopped staff-owner-access-ended; do
+  grep -rqF "\"$template\"" "$SRC" || fail "the template $template has another name now"
+  before=$(mails)
+  : > "$T/env/log-alerts.own-sent"
+  echo "{\"level\":\"warn\",\"message\":\"[email] $template noti_01TEST not sent yet, will retry: someone@example.test\"}" > "$FAKE_LOG"
+  run $((before + 1)) "$template not sent: one email"
+  ! grep -q 'someone@example.test' "$T/sent/mail.$before" || fail "a value of the log line reached the email"
+done
+before=$(mails)
+echo '{"level":"warn","message":"[email] order-placed noti_01TEST not sent yet, will retry: x"}' > "$FAKE_LOG"
+run "$before" "another email that is tried again: quiet"
 
 # A product the search index refuses for about an hour (apps/backend/src/lib/search/gather.ts):
 # one "[jobs] ALERT" line with its id, emailed like a failed event.

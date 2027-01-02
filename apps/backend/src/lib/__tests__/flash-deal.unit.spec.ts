@@ -136,10 +136,27 @@ it("kept prices of sold-out products: rows that are not a variant's price are dr
     { ...good, amount: "1600" },
     { ...good, amount: null },
     { ...good, amount: NaN },
+    { ...good, amount: -5 },
+    { variant_id: good.variant_id, amount: 1600 },
+    { ...good, currency_code: " " },
+    { ...good, currency_code: 5 },
+    { ...good, min_quantity: "2" },
+    { ...good, max_quantity: {} },
   ];
   const kept = (flash_sold_out: unknown) => soldOutPrices({ flash_sold_out });
+  // Above what our own price box takes, but Medusa's form lets it in: it comes back.
+  const high = { ...good, amount: 150_000_000 };
+  expect(kept({ prod_a: [high] })).toEqual({ prod_a: [high] });
   expect(kept({ prod_a: [null, good, ...bad], prod_b: bad, prod_c: [], prod_d: null })).toEqual({
     prod_a: [good],
   });
   for (const none of [undefined, null, "text", [good]]) expect(kept(none)).toEqual({});
+  // Everything our own writers store stays as it is.
+  const real = [
+    { ...good, min_quantity: null, max_quantity: null },
+    { ...good, min_quantity: 5, max_quantity: 9, rules: { region_id: "reg_1" } },
+    { ...good, amount: 0 },
+    { ...good, amount: 100_000_000 },
+  ];
+  expect(kept({ prod_a: real })).toEqual({ prod_a: real });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, Checkbox, Input, Modal, Skeleton, Toggle, formatPrice } from "@technova/ui";
-import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
+import { lowestAllowedPrice } from "@technova/clients/pricing-guard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { activityKey } from "../../lib/activity.ts";
@@ -195,11 +195,7 @@ function VariantPrices({
   const cost = r.costView && typeof p.cost_amount === "number" ? p.cost_amount : null;
   const low =
     cost !== null && typeof p.min_margin_pct === "number"
-      ? {
-          pct: p.min_margin_pct,
-          lowest: lowestAllowedPrice(cost, p.min_margin_pct),
-          below: (value: number) => belowMinMargin(value, cost, p.min_margin_pct),
-        }
+      ? { lowest: lowestAllowedPrice(cost, p.min_margin_pct) }
       : undefined;
 
   const cash = p.call_for_price
@@ -447,8 +443,8 @@ function Tile({
 }
 
 type Commit = (write: () => Promise<PricingAnswer | null>) => Promise<void>;
-/** The minimum margin of this variant; only for `cost.view`, with a cost price. */
-type Low = { pct: number; lowest: number; below: (value: number) => boolean } | undefined;
+/** The lowest price of this variant without the Owner; only for `cost.view`, with a cost price. */
+type Low = { lowest: number } | undefined;
 
 /**
  * The cash price: "Price BDT" through the server's shop-price route (R1-5). When the new price no
@@ -659,7 +655,7 @@ function CallForPriceDialogs({
         footer={
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={close} disabled={saving}>
-              {T.tooLow.back}
+              {T.cfp.back}
             </Button>
             <Button loading={on.isPending} onClick={() => on.mutate()}>
               {T.cfp.onConfirm}
@@ -669,7 +665,7 @@ function CallForPriceDialogs({
       >
         <div className="flex flex-col gap-3">
           <p className="text-body text-fg-primary">
-            {T.cfp.onBody(p.amount === null ? null : formatPrice(p.amount))}
+            {T.cfp.onBody(p.amount === null ? null : formatPrice(p.amount), p.special_prices)}
           </p>
           {on.error ? (
             <SaveError
@@ -744,9 +740,8 @@ function CallForPriceDialogs({
 }
 
 /**
- * One amount field with Save and Cancel; Enter saves. Plain checks first, then (for a price and
- * `cost.view` roles, without a minimum margin) the warning below cost, then the save. With a
- * minimum margin the server decides, and the Owner goes on with a reason (issue 2435). A failed
+ * One amount field with Save and Cancel; Enter saves. Plain checks first, then the save. The server
+ * decides about a price that is too low, and the Owner goes on with a reason (issue 2435). A failed
  * save keeps the input.
  */
 function AmountForm({
@@ -792,7 +787,6 @@ function AmountForm({
   const [text, setText] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const { rights } = useProduct();
-  const [ask, setAsk] = useState(false);
   const [reason, setReason] = useState("");
   const ownField = useRef<HTMLInputElement>(null);
   const field = fieldRef ?? ownField;
@@ -819,7 +813,7 @@ function AmountForm({
   const typed = "error" in parsedNow ? null : parsedNow.value;
   const isReady = ready ? ready(typed) : true;
 
-  function go(confirmed: boolean) {
+  function go(retry: boolean) {
     if (sending.current) return;
     const parsed = parse(text);
     if ("error" in parsed) {
@@ -828,14 +822,9 @@ function AmountForm({
       return;
     }
     if (!isReady) return;
-    if (!confirmed && low?.pct === 0 && parsed.value !== null && low.below(parsed.value)) {
-      setAsk(true);
-      return;
-    }
-    setAsk(false);
     send({ value: parsed.value });
-    // "Save anyway" and Retry go away now: the focus goes to the field, which stays.
-    if (confirmed) field.current?.focus();
+    // Retry goes away now: the focus goes to the field, which stays.
+    if (retry) field.current?.focus();
   }
 
   return (
@@ -860,31 +849,12 @@ function AmountForm({
           setText(e.target.value);
           onText?.();
           setError(null);
-          setAsk(false);
-          // A new value goes through the checks again, the margin warning too.
           mutation.reset();
         }}
         helper={helper}
         error={error ?? undefined}
       />
       {typeof children === "function" ? children(typed) : children}
-      {ask && low ? (
-        <Alert
-          variant="warning"
-          live
-          title={T.tooLow.title}
-          action={
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={() => setAsk(false)}>
-                {T.tooLow.back}
-              </Button>
-              <Button onClick={() => go(true)}>{T.tooLow.confirm}</Button>
-            </div>
-          }
-        >
-          {T.tooLow.body(low.pct, formatPrice(low.lowest))}
-        </Alert>
-      ) : null}
       {mutation.error && !refused ? (
         <SaveError
           error={mutation.error}
@@ -912,7 +882,7 @@ function AmountForm({
           onSave={(why) => send({ value: mutation.variables!.value, reason: why })}
         />
       ) : null}
-      {ask || asked ? null : (
+      {asked ? null : (
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" loading={mutation.isPending} disabled={!isReady}>
             {mutation.isPending ? T.saving : submitLabel}

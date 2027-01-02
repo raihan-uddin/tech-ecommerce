@@ -1066,6 +1066,7 @@
     "termsAgree": "আমি <list></list> মেনে নিচ্ছি",
     "placeOrder": "অর্ডার করুন",
     "required": "এই ঘরটি পূরণ করুন।",
+    "tooLong": "সর্বোচ্চ {max} অক্ষর লিখতে পারবেন।",
     "phoneInvalid": "সঠিক 11 সংখ্যার মোবাইল নম্বর দিন",
     "phoneHelp": "11 সংখ্যার নম্বর, যেমন 017XXXXXXXX",
     "emailInvalid": "সঠিক ইমেইল ঠিকানা দিন।",

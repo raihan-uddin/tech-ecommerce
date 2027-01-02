@@ -13,6 +13,7 @@ import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { THEME_LOCK } from "../../src/workflows/settings/theme-history";
 import { loadAllClients } from "../helpers/clients";
+import { withConnectionsLeft } from "../helpers/connections";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -74,10 +75,10 @@ medusaIntegrationTestRunner({
         const before = await storeTheme();
         const draftValue = { ...defaults, palette: palettes[1]!.id, hero: "b" };
 
-        const saved = await api.post(
-          "/admin/theme/draft",
-          { value: draftValue },
-          opts(owner.headers),
+        const saved = await withConnectionsLeft<{ status: number; data: { draft: object } }>(
+          getContainer(),
+          2,
+          () => api.post("/admin/theme/draft", { value: draftValue }, opts(owner.headers)),
         );
         expect(saved.status).toBe(200);
         expect(saved.data.draft).toMatchObject({

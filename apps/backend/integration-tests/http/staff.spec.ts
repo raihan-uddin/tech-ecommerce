@@ -392,7 +392,8 @@ medusaIntegrationTestRunner({
           `/admin/invites/${id}/resend`,
           {},
           {
-            headers: manager.headers,
+            // The Owner: a Manager may resend only the invites a Manager may send (invite-write-guard).
+            headers: owner.headers,
             ...ok,
           },
         );

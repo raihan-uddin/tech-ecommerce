@@ -8,7 +8,8 @@
 #   - "Scheduled job <name> failed" (Medusa's own line; only the job names are reported, because
 #     the rest of that line is the error's message),
 #   - a job that catches its own error and logs it (own_failures below; the email has our own words
-#     only, never the log line, and each one at most once an hour), or
+#     only, never the log line, and each one at most once an hour); the same for a request that
+#     has waited more than 5 s for a database connection (src/lib/connection-wait.ts), or
 #   - RBAC deny errors in bulk (ALERT_RBAC_THRESHOLD or more in one run; default 20).
 #
 #   infra/scripts/log-alerts.sh <env-dir>        (cron, every 5 minutes; deploy.sh installs it)
@@ -48,6 +49,9 @@ own_failures() {
     s/.*\[email change\] prune failed.*/prune-email-change-tokens/p
     s/.*\[private files\] the run failed.*/delete-private-files/p
     s/.*\[404 log\] prune failed.*/prune-not-found-log/p
+    s/.*\[settings\] email before the change not sent.*/settings-notice: the email before a change to the email service/p
+    s/.*\[settings\] email about changed settings failed.*/settings-notice: the email about changed settings/p
+    s/.*\[email\] staff-(settings-changed|order-alerts-stopped|owner-access-ended) .*not sent yet.*/settings-notice: an email was not sent yet, it is tried again/p
     s/.*\[shared packages\] prune failed.*/prune-shared-packages/p
     s/.*\[staff login\] prune of [^ ]+ failed.*/prune-staff-login-locks/p
     s/.*\[stock\] reorder point cleanup failed:.*/reorder-report: points of deleted variants/p
@@ -61,6 +65,7 @@ own_failures() {
     s/.*\[seo\] issues report failed.*/seo-issues/p
     s/.*\[seo\] metrics refresh failed.*/seo-metrics/p
     s/.*\[unfinished orders\] run failed.*/unfinished-orders/p
+    s/.*\[database\] a request has waited more than .*/database: requests wait long for a connection/p
   '
 }
 
@@ -138,7 +143,7 @@ if [ "$audit" -gt 0 ] || [ "$jobs" -gt 0 ] || [ "$rbac" -ge "$THRESHOLD" ]; then
     echo "== Scheduled jobs that failed (times, job) =="
     head -50 "$WORK/scheduled"
     echo
-    echo "== Scheduled jobs that logged an error of their own (each at most once an hour) =="
+    echo "== Jobs and checks that logged an error of their own (each at most once an hour) =="
     cat "$WORK/own"
     echo
     echo "== RBAC deny lines ($rbac; alert threshold $THRESHOLD) =="

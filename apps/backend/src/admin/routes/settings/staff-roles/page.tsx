@@ -709,22 +709,28 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
                           {t({ en: "Copy link", bn: "লিংক কপি করুন" })}
                         </Button>
                       )}
-                      <Button
-                        size="small"
-                        variant="secondary"
-                        disabled={act.isPending}
-                        onClick={oneClick(() => act.mutate({ id: i.id, kind: "resend" }))}
-                      >
-                        {t({ en: "Resend", bn: "আবার পাঠান" })}
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="transparent"
-                        disabled={act.isPending}
-                        onClick={oneClick(() => void revoke(i))}
-                      >
-                        {t({ en: "Cancel invite", bn: "আমন্ত্রণ বাতিল করুন" })}
-                      </Button>
+                      {/* The server's rule (invite-write-guard): only invites this role may
+                          send; an expired one is sent again by staff.manage only. */}
+                      {mayCopy(i.id) && (!expired || canAny("staff.manage")) && (
+                        <Button
+                          size="small"
+                          variant="secondary"
+                          disabled={act.isPending}
+                          onClick={oneClick(() => act.mutate({ id: i.id, kind: "resend" }))}
+                        >
+                          {t({ en: "Resend", bn: "আবার পাঠান" })}
+                        </Button>
+                      )}
+                      {mayCopy(i.id) && (
+                        <Button
+                          size="small"
+                          variant="transparent"
+                          disabled={act.isPending}
+                          onClick={oneClick(() => void revoke(i))}
+                        >
+                          {t({ en: "Cancel invite", bn: "আমন্ত্রণ বাতিল করুন" })}
+                        </Button>
+                      )}
                     </div>
                   )}
                 </Table.Cell>

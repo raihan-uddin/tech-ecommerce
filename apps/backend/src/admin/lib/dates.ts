@@ -29,6 +29,7 @@ function dhakaParts(iso: string): Record<string, string> {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    second: "2-digit",
     hourCycle: "h23",
     timeZone: "Asia/Dhaka",
   }).formatToParts(new Date(iso));
@@ -46,3 +47,7 @@ export function shortDate(iso: string, lang: Lang = "en"): string {
   const p = dhakaParts(iso);
   return `${shortDay(iso, lang)}, ${p.hour}:${p.minute}`;
 }
+
+/** As `shortDate`, to the second: "3 Dec 2026, 14:05:09". */
+export const exactDate = (iso: string, lang: Lang = "en"): string =>
+  `${shortDate(iso, lang)}:${dhakaParts(iso).second}`;

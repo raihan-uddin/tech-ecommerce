@@ -13,19 +13,19 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 | Tab | What to set |
 |---|---|
 | Business details | Shop name, address (English **and Bangla**), phones, email, opening hours and map link if you have them, legal numbers when you have them |
-| Order alerts | The email addresses that get an email about new orders, cancellations and return requests, contact messages, product requests and builder requests (one per line, up to 10) |
+| Order alerts | The email addresses that get an email about new orders, cancellations and return requests, contact messages, product requests and builder requests (one per line, up to 10). Only the Owner can change the addresses |
 | Stock | When "Low stock" shows, the Notify me and Request switches, where sold out products show ([chapter 2](02-stock.md)) |
-| Pricing | The minimum margin, as a percentage of the selling price: with 10% and a cost price of ৳900, the lowest price is ৳1,000. Only the Owner can set a lower price, with a reason |
+| Pricing | The minimum margin, as a percentage of the selling price: with 10% and a cost price of ৳900, the lowest price is ৳1,000. With 0%, the lowest price is the cost price. Only the Owner can set a price below the lowest price, with a reason. Only the Owner can change the minimum margin |
 | Quotations | How many days after a quotation expires its share link still opens. Empty = links do not end by themselves |
 | VAT | The VAT rate, and whether prices already include it. Ask your accountant first. Orders already placed do not change. A saved rate counts for new carts; an order from a cart that was already open can still have the old VAT, or none, on its invoice. So save a rate at a quiet hour, and check the invoice of a test order from a new cart |
 | Delivery | Free delivery above an amount (empty = off) |
 | Payments | The order and the names of the payment methods, from and up to which amount each one shows, for which districts, and the customer fee for online payment (percent). You can also let unpaid pickup orders be cancelled after some hours (empty = never) |
-| Couriers | The tracking link of each courier |
+| Couriers | The tracking link of each courier. Only the Owner can change the links |
 | Integrations | Email sending (Brevo key, sender and **live** mode), Google Analytics, payment companies, couriers and Cloudflare Access |
 
 **Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu. There are two columns, **Price BDT** and **Price Bangladesh**. Type the same number in both and press **Save**. If they differ, the website and checkout both use **Price Bangladesh**, and **Settings → Business & legal**, tab **Delivery**, tells you so. **Never leave a box empty**: without a price customers cannot choose that delivery. Do not add a price that depends on the order amount here: the website cannot show it. For free delivery use the tab **Delivery** only.
 
-Bangla address fields start empty: until you fill them the Bangla shop shows the English address.
+Bangla address fields start empty: until you fill them the Bangla shop shows the English address. A web address in the showroom address here, or in the shop's name under **Settings → Store**, must be the shop's own.
 
 **Keys and passwords** go only into the Integrations cards. They are stored scrambled and never shown again. An empty key box keeps the saved key; **Remove key** deletes it (cancel it at the provider too). Never send them by chat or email.
 
@@ -45,7 +45,7 @@ Not happy? In the list of versions, choose an older one and press **Roll back**.
 
 ## Notifications
 
-**Settings → Notifications:** the words of the emails that the shop sends. An empty box keeps the built-in text. Keep the words in curly brackets, such as `{order_no}`: the shop puts the real number there. Look at the preview before you save. SMS and push are not connected yet: switching one on sends nothing.
+**Settings → Notifications:** the words of the emails that the shop sends. An empty box keeps the built-in text. Keep the words in curly brackets, such as `{order_no}`: the shop puts the real number there. A web address in a message must be on the shop's own website; for a parcel or a product use the link in curly brackets, such as `{tracking_url}` or `{product_url}`, if the “Variables” line of that message has it. Look at the preview before you save. SMS and push are not connected yet: switching one on sends nothing.
 
 ## Staff and roles
 
@@ -114,6 +114,8 @@ No codes either? The Owner does the same for you.
 **Settings → Activity log:** who changed what and when (prices, stock, orders, settings, roles). Owner, Manager and Accounts can open it. Check it when something changed and nobody knows why.
 
 - Choose what changed, or a date at **From** and **To**. **Details** shows the value before and after.
+- Every Owner gets an email, usually within 20 minutes, when one of these changes: the shop's phone numbers, WhatsApp, email addresses, map link or social links, a courier's tracking link, a message (its words, or whether it is sent), the order alert addresses, or a payment gateway or the email service under **Integrations** (on, off, test mode or its keys; a key is never shown). It says who changed what. Did nobody in the shop do this? First switch that account off under **Roles & staff**. Is it your own? Then press **Reset** on the sign-in page and choose a new password. Does no reset email arrive? Ask another Owner to switch your account off, or call our support. After that, put the settings right. While the shop's email is off or in test mode, no email goes out: it comes when email works again, with what changed in the last 30 days.
+- Somebody who is no longer an Owner, or whose Owner account is switched off or deleted, gets a short email about it.
 - **Export CSV** saves the list that you see as a file. Only the Owner and Accounts can do this.
 - Orders, products and stock pages have a **History** card with their own last 20 changes.
 - Nobody can change or delete an entry. Keys and passwords are never shown in it.

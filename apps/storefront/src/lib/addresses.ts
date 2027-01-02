@@ -1,5 +1,5 @@
 import { BD_DIVISIONS, normalizeBdMobile } from "@technova/ui";
-import { findPlace } from "./checkout.ts";
+import { findPlace, MAX_LENGTH, tidyName } from "./checkout.ts";
 
 // Address book rules (#222), shared by the browser (instant errors) and the server actions (the
 // check that counts). Pure: no Medusa calls here. Saved addresses use the same Medusa fields as
@@ -13,7 +13,7 @@ export type AddressLabel = (typeof ADDRESS_LABELS)[number];
 const MAX_TEXT = 200;
 
 export type AddressField = "name" | "phone" | "division" | "district" | "area" | "line";
-export type AddressErrors = Partial<Record<AddressField, "required" | "invalid">>;
+export type AddressErrors = Partial<Record<AddressField, "required" | "invalid" | "long">>;
 
 export interface AddressInput {
   name: string;
@@ -35,21 +35,25 @@ export function parseAddress(
     return typeof v === "string" ? v.trim().slice(0, max) : "";
   };
   const errors: AddressErrors = {};
-  const name = text("name");
+  const name = tidyName(text("name", Infinity));
   if (!name) errors.name = "required";
+  // The checkout's limit: a saved address fills it in.
+  else if (name.length > MAX_LENGTH.name) errors.name = "long";
   const rawPhone = text("phone", 40);
   const phone = normalizeBdMobile(rawPhone);
   if (!rawPhone) errors.phone = "required";
   else if (!phone) errors.phone = "invalid";
   const division = text("address.division");
   const district = text("address.district");
-  const area = text("address.area");
-  const line = text("address.line");
+  const area = text("address.area", Infinity);
+  const line = text("address.line", Infinity);
   if (!division) errors.division = "required";
   if (!district) errors.district = "required";
   else if (division && !findPlace(division, district)) errors.district = "invalid";
   if (!area) errors.area = "required";
+  else if (area.length > MAX_LENGTH.area) errors.area = "long";
   if (!line) errors.line = "required";
+  else if (line.length > MAX_LENGTH.line) errors.line = "long";
   if (Object.keys(errors).length) return { ok: false, errors };
   const label = text("label") as AddressLabel;
   return {

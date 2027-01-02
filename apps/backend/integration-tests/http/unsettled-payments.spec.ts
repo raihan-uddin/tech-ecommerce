@@ -23,6 +23,7 @@ import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { recordAdvance } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { withConnectionsLeft } from "../helpers/connections";
 import { eraseCustomer, readOpenPoints } from "../helpers/erase";
 import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
 import { pdfText } from "../helpers/pdf-text";
@@ -73,8 +74,13 @@ medusaIntegrationTestRunner({
         };
         return (await pg.raw(query, bindings)).rows;
       };
-      const post = (path: string, body: object = {}, headers: object = owner) =>
-        api.post(path, body, { headers, validateStatus: () => true });
+      /** The staff list's own saves work with the connection they keep and one more. */
+      const post = (path: string, body: object = {}, headers: object = owner): Promise<any> => {
+        const send = () => api.post(path, body, { headers, validateStatus: () => true });
+        return path.startsWith("/admin/unsettled-payments")
+          ? withConnectionsLeft(container, 2, send)
+          : send();
+      };
       const setQuantity = async (cartId: string, quantity: number) => {
         const [line] = await sql(
           `select id from cart_line_item where cart_id = ? and deleted_at is null`,
@@ -1295,19 +1301,23 @@ medusaIntegrationTestRunner({
               fn: (trx: { raw: (q: string, b: unknown[]) => Promise<unknown> }) => Promise<T>,
             ) => Promise<T>;
           };
-          const [answered, waited] = await pg.transaction(async (trx) => {
-            await trx.raw(
-              `select pg_advisory_xact_lock(hashtext('technova.refund_request'), hashtext(?))`,
-              [p.id],
-            );
-            const first = answer(p, { sent: false, note: "Not in the panel" }, headers);
-            await new Promise((r) => setTimeout(r, 1000));
-            const second = again();
-            await new Promise((r) => setTimeout(r, 1000));
-            return [first, second].map((request) => ({ request }));
+          // Each of the three keeps a connection, and one is free.
+          const both = withConnectionsLeft(container, 4, async () => {
+            const sent = await pg.transaction(async (trx) => {
+              await trx.raw(
+                `select pg_advisory_xact_lock(hashtext('technova.refund_request'), hashtext(?))`,
+                [p.id],
+              );
+              const first = answer(p, { sent: false, note: "Not in the panel" }, headers);
+              await new Promise((r) => setTimeout(r, 1000));
+              const second = again();
+              await new Promise((r) => setTimeout(r, 1000));
+              return [first, second].map((request) => ({ request }));
+            });
+            return Promise.all(sent.map(({ request }) => request));
           });
-          expect((await answered!.request).status).toBe(200);
-          const refused = await waited!.request;
+          const [answered, refused] = await both;
+          expect(answered.status).toBe(200);
           expect(refused.status).toBe(409);
           expect(refused.data.code).toBe("refund_answered");
           expect(refused.data.message).toContain("কিছু পাঠানো বা রেকর্ড করা হয়নি");

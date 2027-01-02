@@ -11,6 +11,8 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
@@ -187,6 +189,37 @@ medusaIntegrationTestRunner({
         const none = await post("price-campaigns/preview", { type: "percentage", value: 10 });
         expect(none.status).toBe(400);
       });
+
+      it.each(["0", "not set"])(
+        "a minimum margin of %s: below cost is left out, the Owner can include it",
+        async (minimum) => {
+          if (minimum === "0") {
+            const res = await post("settings/pricing", { value: { min_margin_pct: 0 } });
+            expect(res.status).toBe(200);
+          } else {
+            const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+            const [row] = await settings.listShopSettings({ key: "pricing" });
+            await settings.deleteShopSettings(row!.id);
+          }
+          // Dome: 1000, cost 800. Cable has no cost price.
+          const fill = async (value: number, more: object = {}, by = manager) => {
+            const id = await newList();
+            const campaign = {
+              product_ids: [product.Dome!, product.Cable!],
+              type: "percentage",
+              value,
+            };
+            const res = await post(`price-lists/${id}/campaign`, { campaign, ...more }, by);
+            return [res.status, await listPrices(id)];
+          };
+          expect(await fill(20)).toEqual([200, [400, 800]]);
+          expect(await fill(21)).toEqual([200, [395]]);
+          expect(await fill(21, { below_margin_reason: "Clear old stock" }, owner)).toEqual([
+            200,
+            [395, 790],
+          ]);
+        },
+      );
 
       it("fills the list, keeps the scope, audits; the Owner alone includes below the margin", async () => {
         const id = await newList();
@@ -518,6 +551,67 @@ medusaIntegrationTestRunner({
           expect(tried.slice(1)).toEqual(["failed", "failed", "prices", "prices"]);
         } finally {
           write.mockRestore();
+        }
+      });
+
+      it("a failed fill logged late, after a newer fill, says when it was checked", async () => {
+        const id = await newList();
+        const fill = (value: number) =>
+          post(`price-lists/${id}/campaign`, { campaign: { ...scope(), value } });
+        expect((await fill(20)).status).toBe(200);
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = (action: string) =>
+          audit.listAuditEntries(
+            { entity_id: id, action: `price_list.campaign.${action}` },
+            { order: { created_at: "ASC" } },
+          );
+        // Away once the next fill has started; then only for its late entry.
+        let log: "up" | "away" | "late" = "up";
+        const real = audit.createAuditEntries.bind(audit);
+        const write = jest.spyOn(audit, "createAuditEntries").mockImplementation(((
+          data: { action: string } | { action: string }[],
+        ) => {
+          const { action } = [data].flat()[0]!;
+          if (log === "away" || (log === "late" && action === "price_list.campaign.failed")) {
+            return Promise.reject(new Error("audit down"));
+          }
+          if (log === "up" && action === "price_list.campaign.started") log = "away";
+          return real(data as never);
+        }) as never);
+        // The undo fails too, so the prices are logged as well.
+        const restore = jest
+          .spyOn(container.resolve(Modules.PRICING), "restorePrices")
+          .mockRejectedValue(new Error("restore failed") as never);
+        try {
+          expect((await fill(10)).status).toBeGreaterThanOrEqual(400);
+          restore.mockRestore();
+          await new Promise((r) => setTimeout(r, 500));
+          log = "late";
+          expect((await fill(15)).status).toBe(200);
+          const newer = new Date((await entries("update")).at(-1)!.created_at);
+          expect(await entries("failed")).toEqual([]);
+          log = "up";
+
+          const late = async () => [
+            ...(await entries("failed")),
+            ...(await entries("prices")).filter(
+              (e) => (e.after as { state?: string }).state === "after_failed_fill",
+            ),
+          ];
+          const until = Date.now() + 10_000;
+          while ((await late()).length < 2 && Date.now() < until) {
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          const logged = await late();
+          expect(logged).toHaveLength(2);
+          for (const e of logged) {
+            expect(new Date(e.created_at).getTime()).toBeGreaterThan(newer.getTime());
+            const { checked_at } = e.after as { checked_at: string };
+            expect(new Date(checked_at).getTime()).toBeLessThan(newer.getTime());
+          }
+        } finally {
+          write.mockRestore();
+          restore.mockRestore();
         }
       });
 

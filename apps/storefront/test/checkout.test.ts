@@ -19,6 +19,7 @@ import {
   PAYMENT_GROUP,
   PICKUP_OFF,
   tidyName,
+  tooLong,
   toShippingAddress,
   type PaymentCode,
 } from "../src/lib/checkout.ts";
@@ -387,20 +388,55 @@ describe("failedCheckoutDefaults", () => {
   });
 });
 
+describe("a long address (issue 2503)", () => {
+  const line = "বাড়ি ".repeat(30).trimEnd();
+  const fits = line.padEnd(200, "১");
+  it("200 characters fit, in Bangla too, and go to the order whole", () => {
+    const r = parseCheckout(form({ ...delivery, "address.line": fits, "address.area": fits }));
+    expect(r).toMatchObject({ ok: true, value: { address: { line: fits, area: fits } } });
+  });
+  it("one more is refused at its field, never cut", () => {
+    for (const field of ["line", "area"]) {
+      expect(parseCheckout(form({ ...delivery, [`address.${field}`]: `${fits}া` }))).toEqual({
+        ok: false,
+        errors: { [field]: "long" },
+      });
+    }
+  });
+  it("names the limit in both languages", () => {
+    expect([tooLong("name"), tooLong("line"), tooLong("area")]).toEqual([
+      { max: "60" },
+      { max: "200" },
+      { max: "200" },
+    ]);
+    for (const m of [en, bn]) expect(m.checkout.tooLong).toContain("{max}");
+  });
+});
+
 describe("name checks (issue 1283)", () => {
   it.each(["রহিম উদ্দিন", "Md Ali", "Rahim", "Md. Ali", "Md.Ali", "O'Brien-Khan"])(
     "accepts %s",
     (n) => expect(nameError(tidyName(n))).toBeUndefined(),
   );
-  it.each([
-    "12345",
-    "a",
-    "visit http://x.com",
-    "www.shop",
-    "buy at deals.com",
-    "x".repeat(61),
-    "1 2",
-  ])("rejects %s", (n) => expect(nameError(tidyName(n))).toBe("invalid"));
+  it.each(["12345", "a", "visit http://x.com", "www.shop", "buy at deals.com", "1 2"])(
+    "rejects %s",
+    (n) => expect(nameError(tidyName(n))).toBe("invalid"),
+  );
+  // Counted as the backend counts: every vowel sign is a character. "রহিমা" is 5, not 3.
+  const bangla = "রহিমা ".repeat(10).trim();
+  it("says that a name over 60 characters is too long (issue 2503)", () => {
+    expect(bangla).toHaveLength(59);
+    expect(nameError(`${bangla}র`)).toBeUndefined();
+    expect(nameError(`${bangla}রা`)).toBe("long");
+    // Spaces that are tidied away do not count, and nothing after them is cut.
+    expect(parseCheckout(form({ ...delivery, name: `Md${" ".repeat(300)}Ali` }))).toMatchObject({
+      value: { name: "Md Ali" },
+    });
+    expect(parseCheckout(form({ ...delivery, name: `${bangla}রা` }))).toEqual({
+      ok: false,
+      errors: { name: "long" },
+    });
+  });
   it("asks for a name when it is blank", () => expect(nameError(tidyName("   "))).toBe("required"));
   it("collapses repeated spaces, and the server action uses the same rules", () => {
     expect(tidyName("  Md   Ali  ")).toBe("Md Ali");

@@ -186,22 +186,22 @@ describe("categoryPublicPaths and categoryRedirectMoves (issue 852)", () => {
 
 describe("planRedirectSync (issue 852)", () => {
   it("collapses A → B then B → C into one hop (A → C and B → C)", () => {
-    const existing = [{ id: "r1", from_path: "/a", to_path: "/b" }];
-    const plan = planRedirectSync(existing, [{ from_path: "/b", to_path: "/c" }]);
+    const existing = [{ id: "r1", from_path: "/a", to_path: "/b1" }];
+    const plan = planRedirectSync(existing, [{ from_path: "/b1", to_path: "/c" }]);
     expect(plan).toEqual({
       toDelete: [],
       toUpdate: [{ before: existing[0], to_path: "/c" }],
-      toCreate: [{ from_path: "/b", to_path: "/c" }],
+      toCreate: [{ from_path: "/b1", to_path: "/c" }],
     });
   });
 
   it("breaks a cycle when B reverts back to A: deletes A → B and creates B → A", () => {
-    const existing = [{ id: "r1", from_path: "/a", to_path: "/b" }];
-    const plan = planRedirectSync(existing, [{ from_path: "/b", to_path: "/a" }]);
+    const existing = [{ id: "r1", from_path: "/a", to_path: "/b1" }];
+    const plan = planRedirectSync(existing, [{ from_path: "/b1", to_path: "/a" }]);
     expect(plan).toEqual({
       toDelete: [existing[0]],
       toUpdate: [],
-      toCreate: [{ from_path: "/b", to_path: "/a" }],
+      toCreate: [{ from_path: "/b1", to_path: "/a" }],
     });
   });
 
@@ -243,5 +243,25 @@ describe("planRedirectSync (issue 852)", () => {
       ],
     );
     expect(plan).toEqual({ toDelete: [], toUpdate: [], toCreate: [] });
+  });
+});
+
+describe("the shop's own pages (issue 391)", () => {
+  const on = { is_active: true, is_internal: false, parent_category_id: null };
+  it("are never sent away when a category or product that had their address is renamed", () => {
+    const brand = { ...on, id: "1", handle: "brand" };
+    const child = { ...on, id: "2", handle: "acme", parent_category_id: "1" };
+    const { moves } = categoryRedirectMoves(
+      [brand, child],
+      [{ ...brand, handle: "makers" }, child],
+      [{ category: "makers", brand: "bolt" }],
+    );
+    expect(moves).toEqual([]);
+    const plan = planRedirectSync([], [{ from_path: "/cart", to_path: "/cart-2" }]);
+    expect(plan.toCreate).toEqual([]);
+    // A brand's own rename is below /brand, and staff can still make a rule by hand.
+    const renamed = [{ from_path: "/brand/acme", to_path: "/brand/acme-2" }];
+    expect(planRedirectSync([], renamed).toCreate).toEqual(renamed);
+    expect(canRedirectFrom("/offers")).toBe(true);
   });
 });

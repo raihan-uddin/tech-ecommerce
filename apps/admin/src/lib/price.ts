@@ -15,6 +15,8 @@ export type Pricing = {
   shop_amount: number | null;
   /** "Price Bangladesh", or null. */
   region_amount: number | null;
+  /** How many special prices there are besides (a customer group's, from a quantity). */
+  special_prices?: number;
   card_amount: number | null;
   call_for_price: boolean;
   price_updated_at: string | null;
@@ -29,7 +31,7 @@ export const pricingPath = (variant: string) => `/admin/variants/${variant}/pric
 export const shopPricePath = (variant: string) => `/admin/variants/${variant}/shop-price` as const;
 export const costPath = (variant: string) => `/admin/variants/${variant}/cost` as const;
 
-/** The highest shop price the server takes (MAX_SHOP_PRICE, set-variant-shop-price.ts). */
+/** The highest shop price the server takes (MAX_SHOP_PRICE, lib/shop-price.ts). */
 export const MAX_PRICE = 100_000_000;
 /** The card price lies between the cash price and this many times it (CARD_MAX_FACTOR). */
 export const CARD_MAX_FACTOR = 1.5;

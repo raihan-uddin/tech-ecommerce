@@ -79,6 +79,21 @@ export async function signIn(page: Page, phone: string, next: string) {
 }
 
 /**
+ * The page keeps the height of a bar fixed at the bottom free when it scrolls to something
+ * (issue 2507): not less than the bar and what is under it, and no more than a line of text over it.
+ */
+export async function expectRoomForBar(page: Page, bar: Locator): Promise<void> {
+  await expect(bar).toBeVisible();
+  const { y } = (await bar.boundingBox())!;
+  const height = page.viewportSize()!.height - y;
+  const room = await page.evaluate(() =>
+    parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
+  );
+  expect(room).toBeGreaterThanOrEqual(Math.floor(height));
+  expect(room).toBeLessThanOrEqual(height + 12);
+}
+
+/**
  * From now on every press that adds to the cart reaches the server twice, as when the browser sends
  * a lost request again (issue 2083), and the page gets the answer to the second one. Returns how
  * many presses there were.
