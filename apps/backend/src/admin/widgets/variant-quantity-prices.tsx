@@ -1,6 +1,6 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProductVariant, DetailWidgetProps } from "@medusajs/framework/types";
-import { Button, Container, Input, Label, Text, toast, usePrompt } from "@medusajs/ui";
+import { Button, Container, Input, Label, Text, toast } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { MarginReason } from "../components/margin-reason";
@@ -47,7 +47,6 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
   const { t } = useLang();
   const { can } = usePermissions();
   const qc = useQueryClient();
-  const prompt = usePrompt();
   const key = ["variant-quantity-prices", variant.id];
   // Same query (and cache) as the pricing widget: cost and the minimum margin arrive only for
   // roles with `cost.view`, so everyone else gets no guard (#753).
@@ -102,20 +101,6 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
       if (!isMarginRefusal(e)) toast.error(t(errorText(e)));
     },
   });
-  // With a minimum margin the server decides, and the Owner goes on with a reason (issue 2435).
-  // Without one a price below cost only asks.
-  const confirmSave = async () => {
-    if (g?.min_margin_pct === 0 && tiers.some((x) => tooLow(x.amount))) {
-      const ok = await prompt({
-        title: t({ en: "A bulk price is too low", bn: "একটি পাইকারি দাম খুব কম" }),
-        description: t(low()),
-        confirmText: t({ en: "Save anyway", bn: "তবুও সেভ করুন" }),
-        cancelText: t({ en: "Go back", bn: "ফিরে যান" }),
-      });
-      if (!ok) return;
-    }
-    save.mutate(undefined);
-  };
 
   if (!can("prices.view") || (saved && !saved.enabled)) return null;
   const canEdit = can("prices.edit") && !saved?.restricted;
@@ -229,7 +214,7 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
                 size="small"
                 disabled={!changed || !valid}
                 isLoading={save.isPending}
-                onClick={() => void confirmSave()}
+                onClick={() => save.mutate(undefined)}
               >
                 {t({ en: "Save", bn: "সেভ করুন" })}
               </Button>

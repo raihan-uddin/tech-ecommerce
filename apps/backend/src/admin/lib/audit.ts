@@ -1,4 +1,5 @@
-import type { Text } from "./i18n";
+import { exactDate, shortDate } from "./dates";
+import type { Lang, Text } from "./i18n";
 import { formatTaka } from "./money";
 
 // Activity log viewer (#295 launch part) over GET /admin/audit (#663). The server filters; this
@@ -131,19 +132,28 @@ function flatten(v: unknown, prefix = "", out: Record<string, unknown> = {}) {
 /** Money by its name; whole names, since other entries count things ("total" of a list). */
 const MONEY = /amount|price|cost|^(total|expected|in_hand|difference)$/;
 
-/** Shown value: money fields as ৳, objects/arrays as JSON, empty as "—". */
-export function show(key: string, v: unknown): string {
+/** A whole time as JSON writes it. `Date.parse` alone also reads texts such as "call 5". */
+const isTime = (v: string) => /^\d{4}-\d\d-\d\dT/.test(v) && !Number.isNaN(Date.parse(v));
+
+/**
+ * Shown value: money fields as ৳, times in Dhaka time (`checked_at` to the second), objects/arrays
+ * as JSON, empty as "—".
+ */
+export function show(key: string, v: unknown, lang: Lang = "en"): string {
   if (v === null || v === undefined || v === "") return "—";
   if (typeof v === "number" && MONEY.test(key)) return formatTaka(v);
+  if (typeof v === "string" && key.endsWith("_at") && isTime(v)) {
+    return key.endsWith("checked_at") ? exactDate(v, lang) : shortDate(v, lang);
+  }
   return typeof v === "object" ? JSON.stringify(v) : String(v);
 }
 
 /** Changed fields only, as dotted paths: [{key, before, after}]. */
-export function diffRows(before: unknown, after: unknown) {
+export function diffRows(before: unknown, after: unknown, lang: Lang = "en") {
   const b = flatten(before);
   const a = flatten(after);
   return [...new Set([...Object.keys(b), ...Object.keys(a)])]
-    .filter((k) => JSON.stringify(b[k]) !== JSON.stringify(a[k]))
+    .filter((k) => k !== "_changed" && JSON.stringify(b[k]) !== JSON.stringify(a[k]))
     .sort()
-    .map((key) => ({ key, before: show(key, b[key]), after: show(key, a[key]) }));
+    .map((key) => ({ key, before: show(key, b[key], lang), after: show(key, a[key], lang) }));
 }

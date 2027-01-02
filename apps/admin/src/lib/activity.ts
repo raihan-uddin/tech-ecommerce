@@ -119,8 +119,11 @@ const pricesText = (list: unknown[]): string | null => {
     .join(", ");
 };
 
+/** A whole time as JSON writes it. `Date.parse` alone also reads texts such as "call 5". */
+const isTime = (v: string) => /^\d{4}-\d\d-\d\dT/.test(v) && !Number.isNaN(Date.parse(v));
+
 /**
- * Shown value: money as ৳, times in Dhaka time, lists and objects as JSON, empty as "—", long
+ * Shown value: money as ৳, times in Dhaka time (`checked_at` to the second), lists and objects as JSON, empty as "—", long
  * text cut.
  */
 export function show(key: string, v: unknown): string {
@@ -131,8 +134,8 @@ export function show(key: string, v: unknown): string {
     const prices = pricesText(v);
     if (prices !== null) return prices || "—";
   }
-  if (typeof v === "string" && leaf.endsWith("_at") && !Number.isNaN(Date.parse(v))) {
-    return whenOf(v);
+  if (typeof v === "string" && leaf.endsWith("_at") && isTime(v)) {
+    return leaf.endsWith("checked_at") ? WHEN_EXACT.format(new Date(v)) : whenOf(v);
   }
   const text = typeof v === "object" ? JSON.stringify(v) : String(v);
   return text.length > LONG ? `${text.slice(0, LONG - 1)}…` : text;
@@ -150,7 +153,7 @@ export function diffRows(before: unknown, after: unknown): DiffRow[] {
     .map((key) => ({ key, before: show(key, b[key]), after: show(key, a[key]) }));
 }
 
-const WHEN = new Intl.DateTimeFormat("en-GB", {
+const WHEN_PARTS = {
   day: "numeric",
   month: "short",
   year: "numeric",
@@ -158,7 +161,9 @@ const WHEN = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
   hourCycle: "h23",
   timeZone: "Asia/Dhaka",
-});
+} as const;
+const WHEN = new Intl.DateTimeFormat("en-GB", WHEN_PARTS);
+const WHEN_EXACT = new Intl.DateTimeFormat("en-GB", { ...WHEN_PARTS, second: "2-digit" });
 
 /** "30 Dec 2026, 16:00", Dhaka time. */
 export const whenOf = (iso: string): string => WHEN.format(new Date(iso));

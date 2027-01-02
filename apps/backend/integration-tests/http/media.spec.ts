@@ -9,6 +9,10 @@ import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { priceLockKey } from "../../src/lib/variant-price-lock";
+import { PHOTOS_BUSY_MESSAGE } from "../../src/lib/price-margin-text";
+import { afterPhotoRead } from "../helpers/after-photo-read";
+import { beforePhotoWrite } from "../helpers/before-photo-write";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -503,6 +507,318 @@ medusaIntegrationTestRunner({
         );
         expect((await attach({ product_id: product.id, media_ids: [] })).status).toBe(400);
         expect((await attach({ product_id: product.id })).status).toBe(400);
+      });
+
+      describe("photos added at the same moment are all kept (issue 2480)", () => {
+        const A = "https://cdn.example.test/a.png";
+        const C = "https://cdn.example.test/c.png";
+        let id: string;
+        let b: { id: string; url: string };
+        let d: { id: string; url: string };
+        type Answer = { status: number; data: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+        const attach = (media_id: string): Promise<Answer> =>
+          api.post(
+            "/admin/media/attach",
+            { product_id: id, media_ids: [media_id] },
+            { headers: seo.headers, ...ok },
+          );
+        /** The product page's save: the whole list, made from the product as it is now. */
+        const makeSave = async () => {
+          const { data } = await api.get(
+            `/admin/products/${id}?fields=id,updated_at,images.id,images.url`,
+            { headers: seo.headers },
+          );
+          const { updated_at, images } = data.product;
+          return (): Promise<Answer> =>
+            api.post(
+              `/admin/products/${id}`,
+              {
+                images: [...images, { url: C }],
+                additional_data: { expected_updated_at: updated_at },
+              },
+              { headers: seo.headers, ...ok },
+            );
+        };
+
+        const versionOf = async (product: string): Promise<string> =>
+          (await api.get(`/admin/products/${product}?fields=updated_at`, { headers: seo.headers }))
+            .data.product.updated_at;
+        /** A save of the first photo and one more, by default `b`. */
+        const savePhotos = (additional_data: object, url = b.url): Promise<Answer> =>
+          api.post(
+            `/admin/products/${id}`,
+            { images: [{ url: A }, { url }], additional_data },
+            { headers: seo.headers, ...ok },
+          );
+
+        beforeEach(async () => {
+          id = (await makeProduct("Busy Camera", "busy-camera", [A])).id;
+          [b, d] = (await upload([file("b.png", PNG), file("d.jpg", JPEG)])).data.items;
+        });
+
+        it("two adds from the library", async () => {
+          const adds = await afterPhotoRead(
+            getContainer(),
+            () => attach(b.id),
+            () => attach(d.id),
+          );
+          expect(adds.map((r) => r.status)).toEqual([200, 200]);
+          expect((await productImages(id)).urls).toEqual([A, b.url, d.url]);
+        });
+
+        it("an add, and a save of the product's photos: the save is refused, not lost", async () => {
+          const save = await makeSave();
+          const [added, saved] = await afterPhotoRead(getContainer(), () => attach(b.id), save);
+          expect([added.status, saved.status, saved.data.code]).toEqual([
+            200,
+            409,
+            "product_changed",
+          ]);
+          expect((await productImages(id)).urls).toEqual([A, b.url]);
+          // Loaded again, it goes through.
+          expect((await (await makeSave())()).status).toBe(200);
+          expect((await productImages(id)).urls).toEqual([A, b.url, C]);
+        });
+
+        it("an add, and Medusa's batch of product saves: the batch comes after the add", async () => {
+          const owner = await staffUser(getContainer(), "owner");
+          const [added, saved] = await afterPhotoRead(
+            getContainer(),
+            () => attach(b.id),
+            (): Promise<Answer> =>
+              api.post(
+                "/admin/products/batch",
+                { update: [{ id, images: [{ url: C }] }] },
+                { headers: owner.headers, ...ok },
+              ),
+          );
+          expect([added.status, saved.status]).toEqual([200, 200]);
+          // It sends no version: its own list counts.
+          expect((await productImages(id)).urls).toEqual([C]);
+        });
+
+        it("a save made from the photos before an add, or before a save without a version, is refused", async () => {
+          const beforeAdd = await makeSave();
+          expect((await attach(b.id)).status).toBe(200);
+          expect((await beforeAdd()).status).toBe(409);
+          const beforeSave = await makeSave();
+          const plain = await api.post(
+            `/admin/products/${id}`,
+            { images: [{ url: A }, { url: d.url }] },
+            { headers: seo.headers, ...ok },
+          );
+          expect(plain.status).toBe(200);
+          expect((await beforeSave()).status).toBe(409);
+          expect((await productImages(id)).urls).toEqual([A, d.url]);
+        });
+
+        it.each([
+          ["an add from the library", () => attach(b.id)],
+          ["a save without a version", () => savePhotos({})],
+          [
+            "a save with a version",
+            async () => savePhotos({ expected_updated_at: await versionOf(id) }),
+          ],
+          [
+            "Medusa's batch",
+            async () =>
+              api.post(
+                "/admin/products/batch",
+                { update: [{ id, images: [{ url: A }, { url: b.url }] }] },
+                { headers: (await staffUser(getContainer(), "owner")).headers, ...ok },
+              ),
+          ],
+        ] as [string, () => Promise<Answer>][])(
+          "%s: who read the product just before the photos were written is refused",
+          async (_, change) => {
+            const [changed, old] = await beforePhotoWrite(getContainer(), change, makeSave);
+            expect(changed.status).toBe(200);
+            const refused = await old();
+            expect([refused.status, refused.data.code]).toEqual([409, "product_changed"]);
+            expect((await productImages(id)).urls).toEqual([A, b.url]);
+            // Loaded again, it goes through.
+            expect((await (await makeSave())()).status).toBe(200);
+          },
+        );
+
+        it("one person saves again and again with the version of the last answer", async () => {
+          let expected_updated_at = await versionOf(id);
+          for (const url of [b.url, C, d.url]) {
+            const saved = await savePhotos({ expected_updated_at }, url);
+            expect(saved.status).toBe(200);
+            expect(saved.data.product.updated_at > expected_updated_at).toBe(true);
+            expected_updated_at = saved.data.product.updated_at;
+            expect(await versionOf(id)).toBe(expected_updated_at);
+          }
+          // Without photos.
+          const named = await api.post(
+            `/admin/products/${id}`,
+            { title: "Busy Camera 2", additional_data: { expected_updated_at } },
+            { headers: seo.headers, ...ok },
+          );
+          expect(named.status).toBe(200);
+          expect(await versionOf(id)).toBe(named.data.product.updated_at);
+        });
+
+        it("a batch that fails after it wrote photos: they stay (Medusa), so a colleague is refused", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          const colleague = await makeSave();
+          const products = getContainer().resolve(Modules.PRODUCT);
+          // The new product of the batch fails once the other one has its photos.
+          const spy = jest.spyOn(products, "createProducts").mockImplementationOnce(async () => {
+            while (!(await productImages(id)).urls.includes(b.url)) {
+              await new Promise((r) => setTimeout(r, 50));
+            }
+            await new Promise((r) => setTimeout(r, 300));
+            throw new Error("No new product");
+          });
+          const failed = await api.post(
+            "/admin/products/batch",
+            {
+              create: [{ title: "New", options: [{ title: "Size", values: ["S"] }] }],
+              update: [{ id, images: [{ url: A }, { url: b.url }] }],
+            },
+            { headers, ...ok },
+          );
+          spy.mockRestore();
+          expect(failed.status).toBeGreaterThanOrEqual(400);
+          expect((await productImages(id)).urls).toEqual([A, b.url]);
+          expect((await colleague()).status).toBe(409);
+          expect((await productImages(id)).urls).toEqual([A, b.url]);
+        });
+
+        it("a save without a version that fails is no change for a colleague", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          const colleague = await makeSave();
+          const failing = { images: [{ url: d.url }], additional_data: { brand_id: "brand_none" } };
+          const one = await api.post(`/admin/products/${id}`, failing, { headers, ...ok });
+          const batch = await api.post(
+            "/admin/products/batch",
+            {
+              update: [
+                { id, images: failing.images },
+                { id: "prod_none", title: "None" },
+              ],
+            },
+            { headers, ...ok },
+          );
+          expect([one.status, batch.status]).toEqual([400, 404]);
+          // Put back before the lock is free.
+          await getContainer()
+            .resolve(Modules.LOCKING)
+            .execute(`product-photos:${id}`, async () => {});
+          expect((await colleague()).status).toBe(200);
+          expect((await productImages(id)).urls).toEqual([A, C]);
+        });
+
+        describe("a save of photos and prices takes both locks (issue 2480)", () => {
+          let variant: string;
+          let owner: Record<string, string>;
+          const locking = () => getContainer().resolve(Modules.LOCKING);
+          const photoKey = () => `product-photos:${id}`;
+          /** Nobody holds them: each can be taken at once. */
+          const free = async (...keys: string[]) => {
+            for (const key of keys) await locking().execute(key, async () => {}, { timeout: 1 });
+          };
+          const save = (body: object): Promise<Answer> =>
+            api.post(
+              `/admin/products/${id}`,
+              {
+                variants: [{ id: variant, prices: [{ currency_code: "bdt", amount: 900 }] }],
+                ...body,
+              },
+              { headers: owner, ...ok },
+            );
+
+          beforeEach(async () => {
+            owner = (await staffUser(getContainer(), "owner")).headers;
+            const { data } = await api.get(`/admin/products/${id}?fields=variants.id`, {
+              headers: owner,
+            });
+            variant = data.product.variants[0].id;
+          });
+
+          it("a save that fails, or is refused for its version, gives both back", async () => {
+            const images = [{ url: C }];
+            const failed = await save({ images, additional_data: { brand_id: "brand_missing" } });
+            expect(failed.status).toBe(400);
+            await free(priceLockKey(variant), photoKey());
+            const expected_updated_at = "2020-01-01T00:00:00.000Z";
+            const old = await save({ images, additional_data: { expected_updated_at } });
+            expect([old.status, old.data.code]).toEqual([409, "product_changed"]);
+            await free(priceLockKey(variant), photoKey());
+            expect((await productImages(id)).urls).toEqual([A]);
+          });
+
+          it("the photos busy: refused, nothing saved, and the prices are free again", async () => {
+            await locking().execute(photoKey(), async () => {
+              const busy = await save({ title: "Renamed", images: [{ url: C }] });
+              expect([busy.status, busy.data.message]).toEqual([409, PHOTOS_BUSY_MESSAGE]);
+              await free(priceLockKey(variant));
+              // A batch: not its other products either.
+              const batch = await api.post(
+                "/admin/products/batch",
+                {
+                  create: [{ title: "New", options: [{ title: "Size", values: ["S"] }] }],
+                  update: [{ id, title: "Renamed", images: [{ url: C }] }],
+                },
+                { headers: owner, ...ok },
+              );
+              expect([batch.status, batch.data.message]).toEqual([409, PHOTOS_BUSY_MESSAGE]);
+            });
+            const { data } = await api.get("/admin/products?fields=title&limit=100", {
+              headers: owner,
+            });
+            const titles = data.products.map((p: { title: string }) => p.title);
+            expect(titles).toContain("Busy Camera");
+            expect(titles).not.toContain("Renamed");
+            expect(titles).not.toContain("New");
+          });
+
+          it("saves of photos, of prices and of both at once all come to an end", async () => {
+            const both = { images: [{ url: A }, { url: C }] };
+            const answers = await Promise.all([
+              save(both),
+              attach(b.id),
+              save({}),
+              api.post(
+                "/admin/products/batch",
+                {
+                  update: [
+                    {
+                      id,
+                      ...both,
+                      variants: [{ id: variant, prices: [{ currency_code: "bdt", amount: 800 }] }],
+                    },
+                  ],
+                },
+                { headers: owner, ...ok },
+              ),
+              attach(d.id),
+            ]);
+            expect(answers.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+            await free(priceLockKey(variant), photoKey());
+          });
+        });
+
+        it("another photo write that takes too long: 409 with the reason, nothing added", async () => {
+          await getContainer()
+            .resolve(Modules.LOCKING)
+            .execute(`product-photos:${id}`, async () => {
+              const busy = await attach(b.id);
+              expect([busy.status, busy.data.message]).toEqual([409, PHOTOS_BUSY_MESSAGE]);
+              const save = await (await makeSave())();
+              expect([save.status, save.data.message]).toEqual([409, PHOTOS_BUSY_MESSAGE]);
+              // A save without photos does not wait.
+              const title = await api.post(
+                `/admin/products/${id}`,
+                { title: "Renamed" },
+                { headers: seo.headers, ...ok },
+              );
+              expect(title.status).toBe(200);
+            });
+          expect((await productImages(id)).urls).toEqual([A]);
+        });
       });
 
       it("delete is blocked while a file is in use, and works once it is free: file and row gone, audited", async () => {

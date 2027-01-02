@@ -1,6 +1,13 @@
 import { MATRIX } from "../../../lib/rbac/matrix";
 import { decryptSecret } from "../../../lib/secrets/encryption";
-import { CONNECTORS, connectorDef } from "../catalog";
+import { knownText } from "../../../admin/lib/sdk";
+import {
+  CONNECTORS,
+  connectorDef,
+  REPLY_TO_LONG,
+  SENDER_NAME_BAD,
+  SENDER_NAME_LONG,
+} from "../catalog";
 import {
   encryptField,
   isConfigured,
@@ -104,6 +111,42 @@ describe("integration connectors (#432)", () => {
       });
       expect(errors.map((e) => e.split(":")[0])).toEqual(["from_email", "mode", "password"]);
     });
+  });
+
+  it("email: a sender name and reply-to that the email service takes", () => {
+    const errors = (values: Record<string, string>, stored?: Record<string, string>) =>
+      prepareValues("email", email, values, stored).errors.map((e) => e.split(": ✖ ")[1]);
+    for (const from_name of ["ক্যামেরা ও নেটওয়ার্কের দোকান", "A & B's Shop, Ltd.", "x".repeat(70)])
+      expect(errors({ from_name })).toEqual([]);
+    const long = "x".repeat(71);
+    expect(errors({ from_name: long })).toEqual([SENDER_NAME_LONG]);
+    // Bangla is written with these two between letters.
+    expect(errors({ from_name: "র\u200D্যাম ও ক্\u200Cষ" })).toEqual([]);
+    const hidden = ["\n", "\u0000", "\u202E", "\u200B", "\u2060", "\uFEFF"];
+    for (const from_name of [...hidden.map((c) => `A${c}B`), "\u200B", "\u3164", "\u2800"])
+      expect(errors({ from_name })).toEqual([SENDER_NAME_BAD]);
+    // Too long and hidden: one error.
+    expect(errors({ from_name: `${long}\u200B` })).toHaveLength(1);
+    const at = (local: number, all: number) =>
+      `${"a".repeat(local)}@${"b".repeat(all - local - 6)}.test`.replace(/b{60}(?=b)/g, `$&.`);
+    expect(errors({ reply_to: at(64, 120) })).toEqual([]);
+    expect(errors({ reply_to: at(65, 120) })).toEqual([REPLY_TO_LONG]);
+    expect(errors({ reply_to: at(20, 260) })).toEqual([REPLY_TO_LONG]);
+    // Saved before the limit: accepted as it is, not another one.
+    expect(errors({ from_name: long }, { from_name: long })).toEqual([]);
+    expect(errors({ from_name: `${long}x` }, { from_name: long })).toEqual([SENDER_NAME_LONG]);
+    for (const text of [SENDER_NAME_LONG, SENDER_NAME_BAD])
+      expect(knownText(`from_name: ✖ ${text}`)).toEqual({
+        en: text,
+        bn: expect.stringMatching(/^প্রেরকের নাম/),
+      });
+    expect(knownText(`reply_to: ✖ ${REPLY_TO_LONG}`)).toEqual({
+      en: REPLY_TO_LONG,
+      bn: expect.stringMatching(/^উত্তর/),
+    });
+    // Without our own sentence the key stays: it says which box.
+    const other = "mode: ✖ Invalid option";
+    expect(knownText(other)).toEqual({ en: other, bn: other });
   });
 
   it("ga4: one plain (non-secret) measurement id, checked for the G-… shape (#549)", () => {

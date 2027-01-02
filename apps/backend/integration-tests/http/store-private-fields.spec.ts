@@ -252,6 +252,18 @@ medusaIntegrationTestRunner({
       expect(again.data).toMatchObject({ type: "order", order: { id: order.id } });
       expect(again.data.order_token).toBeTruthy();
 
+      // A name or an address line that nobody has is refused, for the account too.
+      for (const [path, change] of [
+        ["/store/customers/me", { first_name: "a".repeat(201) }],
+        ["/store/customers/me/addresses", { ...address, address_1: "a".repeat(301) }],
+      ] as const) {
+        const long = await api.post(path, change, { headers, ...ok });
+        expect([long.status, long.data.message]).toEqual([
+          400,
+          expect.stringMatching(/can have at most [23]00 characters/),
+        ]);
+      }
+
       // A credit line shows its amount.
       const credited = await api.get(`/store/orders/${order.id}?fields=*credit_lines`, { headers });
       expect(credited.data.order.credit_lines).toMatchObject([{ amount: 100 }]);

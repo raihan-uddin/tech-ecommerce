@@ -1,6 +1,13 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addFromProductPage, axeViolations, axeSource, freshen, sendAddsTwice } from "./helpers.ts";
+import {
+  addFromProductPage,
+  axeViolations,
+  axeSource,
+  expectRoomForBar,
+  freshen,
+  sendAddsTwice,
+} from "./helpers.ts";
 
 // CCTV Package Builder, customer flow (issues 575, 578, 582) against the mock's builder routes
 // (e2e/mock/builder.ts). The builder is off for both clients: every page is a 404 and nothing
@@ -2597,6 +2604,19 @@ test.describe("on", () => {
         expect(lowest, `${prefix} step ${step}, bar top ${barTop}`).toBeLessThanOrEqual(
           barTop + 0.5,
         );
+      }
+    }
+  });
+
+  test("phone package bar (#2507): the room kept for it is its height and the menu's", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const answers = { place: "home", cameras: { indoor: 2, outdoor: 2 } };
+    for (const prefix of ["", "/bn"]) {
+      for (const step of [1, 7]) {
+        await page.goto(`${prefix}/package-builder/cctv?p=${p({ answers, picks: {}, step })}`);
+        await expectRoomForBar(page, page.getByTestId("phone-package-bar"));
       }
     }
   });

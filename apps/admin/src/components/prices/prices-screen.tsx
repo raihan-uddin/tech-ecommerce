@@ -133,12 +133,6 @@ export function PricesScreen({
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState("");
-  const [confirm, setConfirm] = useState<{
-    batch: Pending;
-    flagged: Pending;
-    left: Left;
-    stock: StockChange[];
-  } | null>(null);
   // Rows the server refused for the minimum margin: the Owner saves them with a reason (#2435).
   const [below, setBelow] = useState<Pending>([]);
   const [reason, setReason] = useState("");
@@ -274,13 +268,8 @@ export function PricesScreen({
       skipped,
       later: valid.length - batch.length + stockCols.valid.length - stock.length,
     };
-    // With a minimum margin the server decides; without one a price below cost only asks.
-    const flagged = batch.filter(
-      (c) =>
-        c.row.pricing.min_margin_pct === 0 && marginFloor(c.row.pricing, c.change.amount) !== null,
-    );
-    if (flagged.length) setConfirm({ batch, flagged, left, stock });
-    else void run(batch, left, undefined, stock);
+    // The server decides about a price that is too low (issue 2435).
+    void run(batch, left, undefined, stock);
   }
 
   function setPricing(variantId: string, pricing: Pricing) {
@@ -439,41 +428,6 @@ export function PricesScreen({
           onDiscard={discard}
         />
       ) : null}
-      <Modal
-        open={confirm !== null}
-        onClose={() => setConfirm(null)}
-        title={PRICE_TABLE.confirm.title}
-        closeLabel={PRICE_TABLE.close}
-        footer={
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" onClick={() => setConfirm(null)}>
-              {PRICE_TABLE.confirm.back}
-            </Button>
-            <Button
-              onClick={() => {
-                const { batch, left, stock } = confirm!;
-                setConfirm(null);
-                void run(batch, left, undefined, stock);
-              }}
-            >
-              {PRICE_TABLE.confirm.save}
-            </Button>
-          </div>
-        }
-      >
-        <p className="text-body text-fg-primary">{PRICE_TABLE.confirm.body}</p>
-        <ul className="mt-2 list-disc pl-5 text-body text-fg-primary">
-          {confirm?.flagged.map(({ row, change }) => (
-            <li key={row.variantId}>
-              {PRICE_TABLE.confirm.line(
-                nameOf(row),
-                formatPrice(change.amount!),
-                formatPrice(marginFloor(row.pricing, change.amount)!),
-              )}
-            </li>
-          ))}
-        </ul>
-      </Modal>
       {below.length ? (
         <OwnerReason
           rows={below}
@@ -540,7 +494,7 @@ function OwnerReason({
             <li key={row.variantId}>
               {lowest === null
                 ? `${name}: ${price}`
-                : PRICE_TABLE.confirm.line(name, price, formatPrice(lowest))}
+                : PRICE_TABLE.owner.line(name, price, formatPrice(lowest))}
             </li>
           );
         })}

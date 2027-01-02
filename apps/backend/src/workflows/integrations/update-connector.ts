@@ -7,12 +7,13 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { connectorChanges } from "../../lib/connector-changes";
 import { gatewayConfig } from "../../lib/payments/gateway-config";
 import { GATEWAYS } from "../../lib/payments/gateways";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import { connectorDef } from "../../modules/integrations/catalog";
 import type IntegrationsModuleService from "../../modules/integrations/service";
-import type { Envelopes, Values } from "../../modules/integrations/service";
+import { withPatch, type Envelopes, type Values } from "../../modules/integrations/service";
 
 /**
  * Input is already validated and encrypted by `prepareValues` (route): `secrets` holds only
@@ -35,11 +36,7 @@ const saveConnectorStep = createStep(
     const row = await service.getRow(slug);
 
     const before: Values = row?.settings ?? {};
-    const nextSettings: Values = { ...before };
-    for (const [k, v] of Object.entries(settings)) {
-      if (v === null) delete nextSettings[k];
-      else nextSettings[k] = v;
-    }
+    const nextSettings = withPatch(before, settings);
     const changedSettings = [
       ...new Set([...Object.keys(before), ...Object.keys(nextSettings)]),
     ].filter((k) => before[k] !== nextSettings[k]);
@@ -116,14 +113,19 @@ export const updateConnectorWorkflow = createWorkflow(
     const result = saveConnectorStep(input);
     offerGatewayStep(result.slug);
     recordAuditStep(
-      transform({ input, result }, ({ input, result }) => ({
-        actor: input.actor,
-        action: "integration.update",
-        entity_type: "integration_connector",
-        entity_id: result.slug,
-        before: result.before,
-        after: { ...result.after, rotated_fields: result.rotated_fields },
-      })),
+      transform({ input, result }, ({ input, result }) => {
+        const { slug, before, after, rotated_fields } = result;
+        // For the email to the Owners (jobs/settings-notice.ts).
+        const changed = connectorChanges(slug, before, after, rotated_fields);
+        return {
+          actor: input.actor,
+          action: "integration.update",
+          entity_type: "integration_connector",
+          entity_id: slug,
+          before,
+          after: { ...after, rotated_fields, ...(changed.length && { _changed: changed }) },
+        };
+      }),
     );
     return new WorkflowResponse(result);
   },

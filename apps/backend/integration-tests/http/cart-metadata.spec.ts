@@ -53,6 +53,36 @@ medusaIntegrationTestRunner({
         variantId = result[0]!.variants[0]!.id;
       });
 
+      it("a name or an address line that nobody has is refused with a clear message", async () => {
+        const text = (n: number) => "a.".repeat(n / 2);
+        const create = (body: object) =>
+          api.post("/store/carts", { region_id: regionId, ...body }, { headers, ...ok });
+        const refused = (what: string, max: number, field: string) => ({
+          status: 400,
+          data: { message: `${what} can have at most ${max} characters (${field}).` },
+        });
+        const made = await create({
+          shipping_address: { first_name: text(200), address_1: text(300) },
+        });
+        expect(made.status).toBe(200);
+        expect(await create({ shipping_address: { first_name: text(202) } })).toMatchObject(
+          refused("A name", 200, "first_name"),
+        );
+        for (const [field, what, max] of [
+          ["last_name", "A name", 200],
+          ["address_1", "An address line", 300],
+          ["city", "An address line", 300],
+          ["phone", "A phone number", 40],
+        ] as const) {
+          const res = await api.post(
+            `/store/carts/${made.data.cart.id}`,
+            { billing_address: { [field]: text(40_000) } },
+            { headers, ...ok },
+          );
+          expect(res).toMatchObject(refused(what, max, field));
+        }
+      });
+
       const createCart = (metadata: unknown) =>
         api.post(
           "/store/carts",

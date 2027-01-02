@@ -51,6 +51,7 @@ import { CreateComparisonBody, UpdateComparisonBody } from "./admin/comparisons/
 import { ImportRedirectsBody } from "./admin/redirects/import/route";
 import { CreateRedirectBody } from "./admin/redirects/route";
 import { UpdateCategoryFacetBody } from "./admin/categories/[id]/attributes/route";
+import { MoveCategoryBody } from "./admin/categories/[id]/move/route";
 import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
 import { UpdateAttributeBody } from "./admin/attributes/[id]/route";
 import { SpecImportBody } from "./admin/spec-import/route";
@@ -83,7 +84,12 @@ import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment
 import { NotArrivedBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/not-arrived/route";
 import { ParcelEventBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/events/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
-import { categoryHandleGuard } from "../lib/category-handle";
+import { categoryHandleGuard, productHandleGuard } from "../lib/category-handle";
+import {
+  categoryVersionOnRead,
+  categoryWrite,
+  refreshShopAfterCategory,
+} from "../lib/category-write";
 import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { PlacedOrderBody, placedInput } from "./store/orders/placed/route";
@@ -111,6 +117,10 @@ import { chargeArrivedAfter } from "../lib/return-arrived";
 import { refuseBeforeDelivery, refuseOtherAmount } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
+import { limitAddressTexts } from "../lib/address-limits";
+import { unlinkedText } from "../lib/email/typed-text";
+import { parcelTextProblem, type ParcelLabel } from "../lib/parcel-links";
+import { storeNameGuard } from "../lib/shop-text-guard";
 import { refuseMoneyOnDraft } from "../lib/draft-payment";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { refuseQueuePackOfRefunded } from "../lib/order-queue";
@@ -139,6 +149,7 @@ import {
   requireSessionOfOrder,
   stepOfOpenChange,
 } from "../lib/order-route-guards";
+import { holdPhotoLock } from "../lib/product-photo-lock";
 import { checkProductBrand, checkProductStaleWrite } from "../lib/product-stale-write";
 import { countAgainWithOwnItems } from "../lib/count-again";
 import { checkStockEdit } from "../lib/stock-edit-check";
@@ -242,6 +253,7 @@ import { staffSessions } from "../lib/staff/sessions";
 import { authenticatorName } from "../lib/staff/authenticator-name";
 import { staffRegisterLimit } from "../lib/staff/invite-limit";
 import { hideInviteToken } from "../lib/staff/invite-link";
+import { inviteWriteGuard } from "../lib/staff/invite-write-guard";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
 import { noNewRecoveryCodes, oldRecoveryCodesOut } from "../lib/staff/two-factor";
 import {
@@ -284,6 +296,8 @@ import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
 import { addReservationOrders } from "../lib/reservation-orders";
+import { holdTaxLock, regionTaxGuard, storeTaxGuard } from "../lib/tax-setting-guard";
+import { revokeAtOnceOnly } from "../lib/api-key-revoke";
 import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import {
@@ -439,7 +453,7 @@ export function requireTrackingNumber(
     return;
   }
   if (!body?.labels?.length) return refuseTrackingNumber(res);
-  checkLabels(req, res, next);
+  return checkLabels(req, res, next);
 }
 
 const refuseTrackingNumber = (res: MedusaResponse) =>
@@ -449,9 +463,14 @@ const refuseTrackingNumber = (res: MedusaResponse) =>
   });
 
 /** The same rules for the labels of a new fulfilment, which may have none yet. */
-export function checkLabels(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
-  type Label = { tracking_number?: unknown; tracking_url?: unknown };
-  const labels = (req.body as { labels?: Label[] } | undefined)?.labels ?? [];
+export async function checkLabels(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const body = req.body as
+    { labels?: ParcelLabel[]; additional_data?: { courier?: unknown } } | undefined;
+  const labels = body?.labels ?? [];
   const ok =
     Array.isArray(labels) &&
     labels.every(
@@ -468,23 +487,22 @@ export function checkLabels(req: MedusaRequest, res: MedusaResponse, next: Medus
     });
     return;
   }
-  // Only http(s) tracking links are stored (they end up in emails and the account page).
-  const unsafe = labels.some(
-    (l) =>
-      typeof l.tracking_url === "string" &&
-      l.tracking_url.trim() !== "" &&
-      !/^https?:\/\//i.test(l.tracking_url.trim()),
-  );
-  if (unsafe) {
-    res.status(400).json({
-      type: "invalid_data",
-      message: "The tracking URL must start with http:// or https://.",
-    });
+  // They end up in emails and on the account page.
+  const problem = await parcelTextProblem(req.scope, labels, {
+    courier: body?.additional_data?.courier,
+    fulfillmentId: req.params.fulfillment_id,
+  });
+  if (problem) {
+    res.status(400).json({ type: "invalid_data", message: problem });
     return;
   }
   // Core has checked and copied the body by now: the copy is what its route saves.
-  for (const l of (req.validatedBody as { labels?: Label[] } | undefined)?.labels ?? []) {
+  const checked = req.validatedBody as typeof body;
+  const data = checked?.additional_data;
+  if (typeof data?.courier === "string") data.courier = unlinkedText(data.courier);
+  for (const l of checked?.labels ?? []) {
     l.tracking_number = (l.tracking_number as string).trim();
+    if (typeof l.tracking_url === "string") l.tracking_url = l.tracking_url.trim();
   }
   next();
 }
@@ -1338,11 +1356,26 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    { matcher: "/admin/api-keys/:id/revoke", methods: ["POST"], middlewares: [revokeAtOnceOnly] },
     // An online gateway stays in its region (issue 2174).
     {
       matcher: "/admin/regions/:id",
       methods: ["POST", "DELETE"],
       middlewares: [keepGatewaysInRegion],
+    },
+    // The VAT values Medusa keeps itself: only the Owner changes them, as in Settings → Tax.
+    { matcher: "/admin/regions/:id", methods: ["POST"], middlewares: [regionTaxGuard] },
+    {
+      matcher: "/admin/stores/:id",
+      methods: ["POST"],
+      middlewares: [storeNameGuard, storeTaxGuard],
+    },
+    { matcher: "/admin/settings/tax", methods: ["POST"], middlewares: [holdTaxLock] },
+    { matcher: "/admin/price-preferences", methods: ["POST"], middlewares: [holdTaxLock] },
+    {
+      matcher: "/admin/price-preferences/:id",
+      methods: ["POST", "DELETE"],
+      middlewares: [holdTaxLock],
     },
     // Settings Medusa saves but that never work in the shop (issue 2051), and no promotion below
     // cost plus the minimum margin without a reason (issue 352).
@@ -1484,6 +1517,13 @@ export default defineMiddlewares({
       methods: ["POST" as const],
       middlewares: [normalisePhoneSearch],
     })),
+    // A product at an address of the shop itself or of a main category (issue 391), before the
+    // checks further down that claim something.
+    ...["/admin/products", "/admin/products/batch", "/admin/products/:id"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [productHandleGuard],
+    })),
     {
       matcher: "/admin/customers",
       methods: ["POST"],
@@ -1517,7 +1557,12 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/batch",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadataBatch, guardProductText, productBatchMarginGuard],
+      middlewares: [
+        guardSuccessorMetadataBatch,
+        guardProductText,
+        productBatchMarginGuard,
+        holdPhotoLock,
+      ],
     },
     {
       matcher: "/admin/products/:id",
@@ -1530,6 +1575,7 @@ export default defineMiddlewares({
         guardProductText,
         productMarginGuard,
         checkProductBrand,
+        holdPhotoLock,
         checkProductStaleWrite,
       ],
     },
@@ -1564,12 +1610,29 @@ export default defineMiddlewares({
     {
       matcher: "/admin/product-categories",
       methods: ["POST"],
-      middlewares: [categoryHandleGuard],
+      middlewares: [categoryWrite, categoryHandleGuard, refreshShopAfterCategory],
     },
     {
       matcher: "/admin/product-categories/:id",
       methods: ["POST"],
-      middlewares: [categoryHandleGuard],
+      middlewares: [categoryWrite, categoryHandleGuard, refreshShopAfterCategory],
+    },
+    // Two people saving the same category (issue 391, lib/category-write.ts).
+    {
+      matcher: "/admin/product-categories/:id",
+      methods: ["GET"],
+      middlewares: [categoryVersionOnRead],
+    },
+    {
+      matcher: "/admin/product-categories/:id",
+      methods: ["DELETE"],
+      middlewares: [categoryWrite, refreshShopAfterCategory],
+    },
+    { matcher: "/admin/categories/:id/content", methods: ["POST"], middlewares: [categoryWrite] },
+    {
+      matcher: "/admin/categories/:id/move",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(MoveCategoryBody)],
     },
     {
       matcher: "/admin/roles/:key/duplicate",
@@ -1705,7 +1768,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/categories/:id/attributes",
       methods: ["POST"],
-      middlewares: [validateAndTransformBody(UpdateCategoryFacetBody)],
+      middlewares: [validateAndTransformBody(UpdateCategoryFacetBody), categoryWrite],
     },
     {
       matcher: "/admin/attributes/:id",
@@ -1735,7 +1798,13 @@ export default defineMiddlewares({
     },
     { matcher: "/admin/invites", methods: ["GET"], middlewares: [hideInviteToken] },
     { matcher: "/admin/invites/:id", methods: ["GET"], middlewares: [hideInviteToken] },
-    { matcher: "/admin/invites/:id/resend", methods: ["POST"], middlewares: [hideInviteToken] },
+    {
+      matcher: "/admin/invites/:id/resend",
+      methods: ["POST"],
+      middlewares: [inviteWriteGuard, hideInviteToken],
+    },
+    // Without staff.manage: only the invites the role may send (lib/staff/invite-write-guard.ts).
+    { matcher: "/admin/invites/:id", methods: ["DELETE"], middlewares: [inviteWriteGuard] },
     // The new staff account always gets the invited email (the role is recorded per invite).
     { matcher: "/admin/invites/accept", methods: ["POST"], middlewares: [inviteEmailOnly] },
     {
@@ -3006,13 +3075,23 @@ export default defineMiddlewares({
           ],
         }),
         refuseGoogleSelfCreate,
+        limitAddressTexts,
         customerPhoneGuard,
       ],
     },
     {
+      matcher: "/store/customers/me/addresses*",
+      methods: ["POST"],
+      middlewares: [limitAddressTexts],
+    },
+    {
       matcher: "/store/customers/me",
       methods: ["POST"],
-      middlewares: [authenticate("customer", ["session", "bearer"]), customerPhoneGuard],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        limitAddressTexts,
+        customerPhoneGuard,
+      ],
     },
     {
       matcher: "/admin/orders/:id/cod-call",
@@ -3186,6 +3265,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         PUBLIC_LIMITS.cartCreate,
+        limitAddressTexts,
         cartMetadataAllowlist,
         dropPromoCodes,
         stripPackageMetadata,
@@ -3218,7 +3298,7 @@ export default defineMiddlewares({
     {
       matcher: "/store/carts/:id",
       methods: ["POST"],
-      middlewares: [cartMetadataAllowlist, dropPromoCodes],
+      middlewares: [limitAddressTexts, cartMetadataAllowlist, dropPromoCodes],
     },
     { matcher: "/store/carts/:id/promotions", middlewares: [coreCartPromotionsClosed] },
     // Builder packages in the cart (#594): added priced by the server, removed as a whole; a
