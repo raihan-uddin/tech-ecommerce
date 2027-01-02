@@ -2,7 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { syncAccessGroup } from "../../../../lib/staff/cf-access";
-import { riskyEmailChanges } from "../../../../lib/connector-changes";
+import { connectorChanges } from "../../../../lib/connector-changes";
 import { auditActor } from "../../../../lib/audit/actor";
 import { withConnectorLock } from "../../../../lib/connector-lock";
 import { connectorView, refreshStorefront } from "../../../../lib/integrations/admin";
@@ -48,7 +48,15 @@ export async function POST(
   const slug = req.params.slug!;
   const def = connectorDef(slug);
   if (!def) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Unknown integration");
-  const { settings, secrets, errors } = prepareValues(slug, def, req.validatedBody.values);
+  const stored = await req.scope
+    .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+    .getRow(slug);
+  const { settings, secrets, errors } = prepareValues(
+    slug,
+    def,
+    req.validatedBody.values,
+    stored?.settings ?? {},
+  );
   if (errors.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, errors.join("; "));
 
   // One change to a connector at a time; 409 "try again" when another one keeps it busy.
@@ -57,12 +65,13 @@ export async function POST(
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getRow(slug);
     if (slug === "email") {
-      // Still over the connection as it is: afterwards it may send nothing any more.
+      // Still over the connection and with the sender as they are: afterwards it may send nothing
+      // any more. Also for another sender name or reply-to, which the email service may refuse.
       const before = row?.settings ?? {};
       const after = withPatch(before, settings);
       await tellOwnersBefore(
         req.scope,
-        riskyEmailChanges(before, after, Object.keys(secrets)),
+        connectorChanges("email", before, after, Object.keys(secrets)),
         auditActor(req).user_id,
       );
     }

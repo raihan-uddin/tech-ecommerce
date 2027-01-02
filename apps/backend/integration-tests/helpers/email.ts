@@ -41,6 +41,8 @@ export type SentEmail = {
   subject: string;
   text: string;
   html: string;
+  /** The sender's name. */
+  from: string;
   /** Brevo's `attachment` (issue 603): name + base64 content. */
   attachment?: { name: string; content: string }[];
   /** The email's own headers (issue 1738): the one-click unsubscribe. */
@@ -64,6 +66,7 @@ export function mockBrevo() {
       subject: body.subject,
       text: body.textContent,
       html: body.htmlContent,
+      from: body.sender.name,
       ...(body.headers && { headers: body.headers }),
       ...(body.attachment && { attachment: body.attachment }),
     });

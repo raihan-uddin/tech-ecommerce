@@ -5,6 +5,11 @@ import { sendSettingsNotices } from "../../src/jobs/settings-notice";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
+import staffUserDeleted from "../../src/subscribers/staff-user-deleted";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { loadAllClients } from "../helpers/clients";
@@ -288,10 +293,10 @@ medusaIntegrationTestRunner({
         expect(text).toContain("→ 01711111111");
         expect(text).toContain("→ 01733333333");
         expect(text).toContain(
-          "After this change, the shop's emails may no longer arrive. Look for later changes in the activity log.",
+          "After the change to the email service, the shop's emails may no longer arrive. Look for later changes in the activity log.",
         );
         expect(text).toContain(
-          "এই বদলের পরে শপের ইমেইল আর নাও আসতে পারে। পরে আর কিছু বদলেছে কি না, অ্যাক্টিভিটি লগে দেখুন।",
+          "ইমেইল সার্ভিসের এই বদলের পরে শপের ইমেইল আর নাও আসতে পারে। পরে আর কিছু বদলেছে কি না, অ্যাক্টিভিটি লগে দেখুন।",
         );
         expect(text).toContain(`Changed by: ${OWNERS[0]}`);
         expect(await run(60)).toBe(0);
@@ -303,9 +308,9 @@ medusaIntegrationTestRunner({
 
       it("a new key is told over the old connection, whoever changed something else before it", async () => {
         const key = (n: number) => ({ api_key: `test-key-${n}-000000000000` });
-        await connector("email", { from_name: "Other" }); // harmless: told later
-        expect(brevo.sent).toEqual([]);
-        await connector("email", { from_email: "a@example.test" });
+        await connector("email", { from_name: "Other" }); // also told before, with the old name
+        expect(brevo.sent.map((m) => m.from)).toEqual(["Test Shop", "Test Shop"]);
+        await connector("email", { from_email: "a@example.test" }); // the same kind, the same person
         await connector("email", key(1));
         expect(brevo.sent).toHaveLength(4);
         await connector("email", { ...key(2), from_name: "Again" }); // the same kind, the same person
@@ -390,10 +395,64 @@ medusaIntegrationTestRunner({
         expect(brevo.sent[0]!.text).toContain(again);
         expect(brevo.sent[0]!.text).toContain("→ 01711111111");
         brevo.sent.length = 0;
-        await connector("email", { from_name: "Other" }); // not told before the save
         await connector("bkash", { mode: "sandbox" });
         expect(await run(31)).toBe(2);
         expect(brevo.sent[0]!.text).not.toContain(again);
+      });
+
+      it("another sender name or reply-to that the email service would refuse is not saved", async () => {
+        const post = async (values: object) => {
+          const res = await api.post(
+            "/admin/integrations/email",
+            { values },
+            { headers, validateStatus: () => true },
+          );
+          return [res.status, res.status === 200 ? "" : res.data.message];
+        };
+        expect(await post({ from_name: "x".repeat(71) })).toEqual([
+          400,
+          "from_name: ✖ The sender name can have at most 70 characters.",
+        ]);
+        expect(brevo.sent).toEqual([]);
+        // Saved before the limit: it comes back as it is, and the other boxes are saved.
+        const old = "x".repeat(100);
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        await pg.raw(
+          `update integration_connector set settings = jsonb_set(settings, '{from_name}', to_jsonb(?::text))
+            where slug = 'email'`,
+          [old],
+        );
+        expect(await post({ from_name: old, reply_to: "help@example.test" })).toEqual([200, ""]);
+        expect(brevo.sent[0]!.from).toBe(old);
+      });
+
+      it("a deleted Owner whose address is an Owner's again hears it, once, also when the event comes twice", async () => {
+        const container = getContainer();
+        const users = container.resolve(Modules.USER);
+        const other = (await users.listUsers({ email: OWNERS[1]! }))[0]!;
+        await users.softDeleteUsers([other.id]);
+        const event = { name: "user.deleted", data: { id: other.id }, metadata: {} } as never;
+        const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        // The first time it stops after the entry, before the role is gone.
+        const stop = jest
+          .spyOn(rbac, "setUserDisabled")
+          .mockRejectedValueOnce(new Error("stopped"));
+        const told = () => staffUserDeleted({ event, container, pluginOptions: {} } as never);
+        await expect(told()).rejects.toThrow("stopped");
+        await told();
+        await told();
+        stop.mockRestore();
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = { action: "user.owner_deleted", entity_id: other.id };
+        expect(await audit.listAuditEntries(entries)).toHaveLength(1);
+        expect(await rbac.listUserRoles({ user_id: other.id })).toEqual([]);
+
+        const again = await users.createUsers({ email: OWNERS[1]! });
+        await rbac.setUserRole(again.id, "owner");
+        expect(await run(6)).toBe(1);
+        expect(to()).toEqual([OWNERS[1]]);
+        expect(brevo.sent[0]!.text).toContain("You can no longer sign in");
+        expect(await run(25 * 60)).toBe(0);
       });
 
       it("an email that was sent in test mode does not count as told", async () => {

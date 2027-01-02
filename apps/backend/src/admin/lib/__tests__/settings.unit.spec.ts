@@ -435,7 +435,7 @@ describe("courier tracking links", () => {
     expect(courierErrors(old, old)).toEqual({});
     const next = couriersValue({ ...old.tracking_url_templates, redx: "http://redx.com.bd/" });
     expect(Object.keys(courierErrors(next, old))).toEqual(["redx"]);
-    const { business } = seeded("arvex");
+    const { business } = seeded(CLIENTS[0]!);
     const saved = setPath(business, "social.facebook", "ftp://example.com/shop");
     expect(businessErrors(saved, saved)).toEqual({});
     expect(businessErrors(setPath(saved, "hotline", "x"), saved)).toHaveProperty("hotline");

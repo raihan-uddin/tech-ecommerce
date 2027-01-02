@@ -12,6 +12,24 @@ import { PAYMENT_CONNECTORS } from "./payment-connectors";
 /** GA4 measurement id, e.g. G-ABC123XYZ9. The storefront checks the same pattern. */
 export const GA4_ID = /^G-[A-Z0-9]{4,20}$/;
 
+/**
+ * Brevo refuses a longer sender name, and then every email:
+ * https://developers.brevo.com/reference/sendtransacemail ("sender": "Maximum length is 70
+ * characters"). It also goes into a mail header: no line break or other control character.
+ */
+const SENDER_NAME_MAX = 70;
+const HIDDEN = /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
+const VISIBLE = /(?![\p{Default_Ignorable_Code_Point}\u2800])[\p{L}\p{N}\p{P}\p{S}]/u;
+/** RFC 5321 (4.5.3.1): at most 64 characters before the "@" and 254 in all. */
+const fitsMail = (email: string) => email.length <= 254 && email.lastIndexOf("@") <= 64;
+
+// Their বাংলা is in `KNOWN_BN` (admin/lib/sdk.ts), with the box's key before them.
+export const SENDER_NAME_LONG = `The sender name can have at most ${SENDER_NAME_MAX} characters.`;
+export const SENDER_NAME_BAD =
+  "Write the sender name in normal letters, without line breaks or hidden characters.";
+export const REPLY_TO_LONG =
+  "This reply-to address is too long: at most 64 characters before the @, and 254 in all.";
+
 export type FieldDef = {
   key: string;
   label: string;
@@ -71,13 +89,16 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
         label: "Sender name",
         label_bn: "প্রেরকের নাম",
         required: true,
-        schema: z.string().min(1).max(100),
+        schema: z
+          .string()
+          .max(SENDER_NAME_MAX, SENDER_NAME_LONG)
+          .refine((name) => !HIDDEN.test(name) && VISIBLE.test(name), SENDER_NAME_BAD),
       },
       {
         key: "reply_to",
         label: "Reply-to email",
         label_bn: "উত্তর পাঠানোর ইমেইল",
-        schema: z.email(),
+        schema: z.email().refine(fitsMail, REPLY_TO_LONG),
       },
     ],
   },

@@ -79,7 +79,7 @@ async function ownersOf(container: MedusaContainer) {
   return ids.length
     ? await container
         .resolve(Modules.USER)
-        .listUsers({ id: ids }, { select: ["id", "email"], take: ids.length })
+        .listUsers({ id: ids }, { select: ["id", "email", "created_at"], take: ids.length })
     : [];
 }
 
@@ -90,7 +90,7 @@ const untilOf = (now: Date) =>
 const BEFORE_MS = 5000;
 
 /**
- * Right before a change to the email connector (`riskyEmailChanges` in lib/connector-changes.ts) is
+ * Right before a change to the email connector (`connectorChanges` in lib/connector-changes.ts) is
  * saved, the Owners hear of it over the connection as it is now, with all they were not told yet.
  * The same kind of change by the same person makes one email in half an hour. Never throws, and the
  * save goes on after BEFORE_MS whatever happens. The job tells them again after the save: the
@@ -225,8 +225,14 @@ export async function sendSettingsNotices(container: MedusaContainer, now = new 
       );
     for (const { id, user_id, action, created_at } of ended) {
       const to = users.find((u) => u.id === user_id)?.email;
-      // Somebody who was deleted and invited again as an Owner has another account.
-      if (!to || owners.some((o) => o.email.toLowerCase() === to.toLowerCase())) continue;
+      // Not when the address is that of an Owner whose account is older than this. An account made
+      // afterwards with the same address does not count: the person still hears of it.
+      const isOwner = owners.some(
+        (o) =>
+          o.email.toLowerCase() === to?.toLowerCase() &&
+          new Date(o.created_at) < new Date(created_at),
+      );
+      if (!to || isOwner) continue;
       const last = before.get(to.toLowerCase());
       if (last && +now - +new Date(last.tried) < DAY_MS) continue;
       if (last?.sent && new Date(last.sent) > new Date(created_at)) continue;

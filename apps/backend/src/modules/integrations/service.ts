@@ -73,9 +73,15 @@ export function isConfigured(def: ConnectorDef, values: Values): boolean {
 /**
  * Validates `{values}` from the admin screen and encrypts secrets, so plain secrets never leave
  * the request handler (not in workflow input, not in Redis). A blank secret means "keep"; a
- * blank non-secret field means "clear" (null).
+ * blank non-secret field means "clear" (null). A value that is as it was `stored` is accepted, also
+ * when the limits are stricter today: it must not keep the other boxes from being saved.
  */
-export function prepareValues(slug: string, def: ConnectorDef, values: Values) {
+export function prepareValues(
+  slug: string,
+  def: ConnectorDef,
+  values: Values,
+  stored: Values = {},
+) {
   const settings: Record<string, string | null> = {};
   const secrets: Envelopes = {};
   const errors: string[] = [];
@@ -88,6 +94,10 @@ export function prepareValues(slug: string, def: ConnectorDef, values: Values) {
     const value = raw.trim();
     if (!value) {
       if (!field.secret) settings[key] = null;
+      continue;
+    }
+    if (!field.secret && value === stored[key]) {
+      settings[key] = value;
       continue;
     }
     const parsed = field.schema.safeParse(value);

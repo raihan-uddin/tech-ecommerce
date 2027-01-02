@@ -44,23 +44,6 @@ export function connectorChanges(
   return kinds.map((kind) => `${slug}:${kind}`);
 }
 
-/**
- * The changes to the email connector after which an email may not arrive any more. Only another
- * sender name or reply-to address is none: the emails go out as before.
- */
-export function riskyEmailChanges(
-  before: Values,
-  after: Values,
-  keys: readonly string[],
-): string[] {
-  const changes = connectorChanges("email", before, after, keys);
-  const harmless =
-    changes.join() === "email:details" &&
-    before.from_email === after.from_email &&
-    before.provider === after.provider;
-  return harmless ? [] : changes;
-}
-
 /** One row of the email for each connector; the changes in the order they come in. */
 export function connectorParts(changes: readonly string[], sentBefore = false) {
   const slugs = [...new Set(changes.map((c) => c.split(":")[0]!))];

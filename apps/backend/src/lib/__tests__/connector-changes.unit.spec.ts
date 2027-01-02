@@ -1,4 +1,4 @@
-import { connectorChanges, connectorParts, riskyEmailChanges } from "../connector-changes";
+import { connectorChanges, connectorParts } from "../connector-changes";
 
 describe("what the Owners hear about a payment gateway or the email service", () => {
   it("names the kind of change, and nothing when nothing changed", () => {
@@ -23,17 +23,14 @@ describe("what the Owners hear about a payment gateway or the email service", ()
     expect(connectorChanges("email", email, { ...email, mode: "sandbox" }, [])).toEqual([
       "email:sandbox",
     ]);
-  });
-
-  it("tells before the save what may stop the emails, not another sender name", () => {
-    const email = { provider: "brevo", mode: "live", from_email: "a@shop.test", from_name: "S" };
-    const risky = (change: object, keys: string[] = []) =>
-      riskyEmailChanges(email, { ...email, ...change }, keys);
-    expect(risky({ from_name: "T", reply_to: "b@shop.test" })).toEqual([]);
-    expect(risky({ from_name: "T" }, ["api_key"])).toEqual(["email:keys", "email:details"]);
-    expect(risky({ from_email: "b@shop.test" })).toEqual(["email:details"]);
-    expect(risky({ from_name: "" })).toEqual(["email:off", "email:details"]);
-    expect(risky({ mode: "sandbox" })).toEqual(["email:sandbox"]);
+    for (const change of [
+      { from_name: "T" },
+      { from_email: "b@shop.test" },
+      { reply_to: "c@d.test" },
+    ])
+      expect(connectorChanges("email", email, Object.assign({}, email, change), [])).toEqual([
+        "email:details",
+      ]);
   });
 
   it("leaves the other integrations out", () => {

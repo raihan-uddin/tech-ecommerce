@@ -319,6 +319,13 @@ const KNOWN_BN: Record<string, string> = {
   "This request is not open any more.": "এই অনুরোধটি আর চলমান নেই।",
   // src/lib/payments/open-sessions.ts
   "Switch this connection off and save first.": "আগে এই সংযোগটি বন্ধ করে সেভ করুন।",
+  // src/modules/integrations/catalog.ts; the server puts the box's key before them
+  "from_name: ✖ The sender name can have at most 70 characters.":
+    "প্রেরকের নাম সর্বোচ্চ 70 অক্ষরের হতে পারে।",
+  "from_name: ✖ Write the sender name in normal letters, without line breaks or hidden characters.":
+    "প্রেরকের নাম সাধারণ অক্ষরে লিখুন; নতুন লাইন বা লুকানো অক্ষর দেওয়া যাবে না।",
+  "reply_to: ✖ This reply-to address is too long: at most 64 characters before the @, and 254 in all.":
+    "উত্তর পাঠানোর ইমেইল ঠিকানাটি বেশি বড়: @-এর আগে সর্বোচ্চ 64 অক্ষর, সব মিলিয়ে সর্বোচ্চ 254 অক্ষর।",
   // src/api/admin/integrations/[slug]/secrets/[field]/route.ts
   "This connection is in use. Save a new key instead, or empty one of its required text boxes and save first.":
     "এই সংযোগটি চালু আছে। বদলে নতুন কী সেভ করুন, অথবা আগে একটি আবশ্যক লেখার ঘর ফাঁকা করে সেভ করুন।",
