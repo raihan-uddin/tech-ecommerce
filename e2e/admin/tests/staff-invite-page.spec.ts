@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { ok, staffApi } from "../api.ts";
 import { staffState } from "../staff.ts";
 
 // The invite and reset pages before sign-in (issue 2137): the shop instead of Medusa, the password
@@ -81,15 +82,34 @@ test.describe("without email", () => {
       "/app/invite?token=",
     );
 
-    // A Manager may not invite a Writer: they see the invite, without its link.
+    // A Manager may not invite a Writer: they see the invite, without its link, Resend or Cancel.
     const manager = await browser.newContext({ storageState: staffState("manager") });
     const theirs = await manager.newPage();
     await theirs.goto("/app/settings/staff-roles");
     const row = theirs.getByRole("row", { name: email });
-    await expect(row.getByRole("button", { name: "Resend" })).toBeVisible();
-    await expect(row.getByRole("button", { name: "Copy link" })).toHaveCount(0);
-    await row.getByRole("button", { name: "Resend" }).click();
-    await expect(theirs.getByText(/Only the Owner can copy the link/)).toBeVisible();
+    await expect(row).toBeVisible();
+    for (const name of ["Copy link", "Resend", "Cancel invite"]) {
+      await expect(row.getByRole("button", { name })).toHaveCount(0);
+    }
+
+    // A Warehouse / Stock invite is one a Manager may send: they resend it and may copy its link.
+    const stockEmail = `stock-${Date.now()}@staff.e2e.invalid`;
+    const owner = await staffApi("owner");
+    const { stock_locations } = await ok<{ stock_locations: { id: string }[] }>(
+      await owner.get("/admin/stock-locations?limit=1&fields=id"),
+    );
+    await ok(
+      await owner.post("/admin/staff/invites", {
+        data: { email: stockEmail, role: "warehouse_stock", location_id: stock_locations[0]!.id },
+      }),
+    );
+    await owner.dispose();
+    await theirs.reload();
+    const stock = theirs.getByRole("row", { name: stockEmail });
+    await expect(stock.getByRole("button", { name: "Cancel invite" })).toBeVisible();
+    await stock.getByRole("button", { name: "Resend" }).click();
+    await expect(theirs.getByText(/^No email was sent\./)).toBeVisible();
+    await expect(stock.getByRole("button", { name: "Copy link" })).toBeVisible();
     await manager.close();
   });
 });

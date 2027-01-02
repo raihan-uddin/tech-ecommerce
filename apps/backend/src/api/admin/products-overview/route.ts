@@ -62,7 +62,8 @@ const OverviewQuery = z.object({
  * With `variants=true` (issue 2329, `prices.view`, 403 otherwise) each product also carries
  * `variants`: [{id, title, sku, paid, call_for_price, shop_amount, region_amount, card_amount,
  * price_updated_at}], `paid` being what customers pay (null when the variant has no price or is
- * call for price), the rest as GET /admin/variants/:id/pricing answers them (issue 2385), so the
+ * call for price), the rest as GET /admin/variants/:id/pricing answers them (issue 2385), without
+ * its `special_prices` (issue 2450: only the product screen asks for it), so the
  * new admin's Prices table loads a page in one request. With `cost.view` also `cost_amount`,
  * `margin_pct` and `min_margin_pct` (the response filter strips cost and margin for every other
  * role). Paging stays by product.

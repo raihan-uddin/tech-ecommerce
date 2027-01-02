@@ -10,6 +10,7 @@ import type {
 } from "@medusajs/framework/http";
 import { gatewayConfig } from "./gateway-config";
 import { sessionIdOf } from "./gateway-provider";
+import { atMost, onePerKey } from "../at-most";
 import { ConnectorBusyError } from "../connector-lock";
 import {
   GATEWAYS,
@@ -56,14 +57,31 @@ export type RefundRow = {
   gateway: GatewayRefund | null;
 };
 
+/** Refund pressed again can send the money a second time while `refund_api` is on. */
+const PAID_BACK_EN =
+  "Did the customer pay online, and did you already give this money back another way? Then do not press Refund yet: it can send the money a second time. First make sure that “Send approved refunds through …” is Off for this gateway (Settings → Business & legal → Integrations) and saved. Refund then only records it. In every other case:";
+const PAID_BACK_BN =
+  "গ্রাহক কি অনলাইনে পেমেন্ট করেছিলেন, আর আপনি আগেই অন্যভাবে টাকা ফেরত দিয়েছেন? তাহলে এখনই Refund চাপবেন না: টাকা দ্বিতীয়বার চলে যেতে পারে। আগে Settings → Business & legal → ইন্টিগ্রেশন ট্যাবে এই গেটওয়ের “অনুমোদিত রিফান্ড … পাঠান” বন্ধ করে সেভ করুন (আগে থেকে বন্ধ থাকলে কিছু করতে হবে না)। এরপর Refund চাপলে শুধু রেকর্ড হবে। অন্য সব ক্ষেত্রে:";
+
+/** Refunds of other payments were first; this one was never started. */
+const OTHERS_FIRST =
+  `Refunds of other payments are still being sent. Nothing was refunded now: nothing was sent from here or recorded. ${PAID_BACK_EN} try again shortly. / ` +
+  `অন্য পেমেন্টের রিফান্ড এখনো পাঠানো হচ্ছে। আপনার অনুরোধে এখন কোনো রিফান্ড হয়নি: এখান থেকে কোনো টাকা পাঠানো হয়নি, কিছু রেকর্ডও হয়নি। ${PAID_BACK_BN} একটু পরে আবার চেষ্টা করুন।`;
+
+/** The gateway's keys were being changed (`whileNoRefundIsOpen`); this one was never sent. */
+const KEYS_FIRST =
+  `The keys of this payment gateway are being changed right now. Nothing was refunded now: nothing was sent from here or recorded. ${PAID_BACK_EN} try again shortly. / ` +
+  `এই পেমেন্ট গেটওয়ের API কীগুলো এখন বদলানো হচ্ছে। আপনার অনুরোধে এখন কোনো রিফান্ড হয়নি: এখান থেকে কোনো টাকা পাঠানো হয়নি, কিছু রেকর্ডও হয়নি। ${PAID_BACK_BN} একটু পরে আবার চেষ্টা করুন।`;
+
 /** Another refund of the same payment held the lock for too long; nothing was sent. */
 export class RefundBusy extends MedusaError {
-  constructor() {
+  constructor(message?: string) {
     super(
       // Not CONFLICT: Medusa replaces the text of a conflict with its own.
       MedusaError.Types.NOT_ALLOWED,
-      "Another refund of this payment is still being sent. Nothing was sent; try again shortly. / " +
-        "এই পেমেন্টের আরেকটি রিফান্ড এখনো পাঠানো হচ্ছে। কিছু পাঠানো হয়নি; একটু পরে আবার চেষ্টা করুন।",
+      message ??
+        `Another refund of this payment is still being sent. Nothing was sent or recorded for yours. ${PAID_BACK_EN} it may be the same refund: wait a minute, reload the order and check what is already refunded. Try again only if a refund is still missing. / ` +
+          `এই পেমেন্টের আরেকটি রিফান্ড এখনো পাঠানো হচ্ছে। আপনার রিফান্ডের জন্য কিছু পাঠানো বা রেকর্ড করা হয়নি। ${PAID_BACK_BN} দুটি একই রিফান্ড হতে পারে: এক মিনিট অপেক্ষা করে অর্ডারটি রিলোড করুন, আর দেখুন কত টাকা আগেই রিফান্ড হয়েছে। এরপরও রিফান্ড বাকি থাকলে তবেই আবার চেষ্টা করুন।`,
     );
   }
 }
@@ -126,33 +144,52 @@ const pg = () => appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) a
 export const refundRequestId = (key: string) =>
   "R" + createHash("sha256").update(key).digest("hex").slice(0, 24).toUpperCase();
 
-/** How long a refund waits for another refund of the same payment to finish. */
-const LOCK_WAIT = "20s";
+/** How long a refund waits for its turn and then for another refund of the same payment, in all. */
+const LOCK_WAIT_MS = 20_000;
+export const lockTimeout = (until: number) =>
+  `set local lock_timeout = '${Math.max(until - Date.now(), 1)}ms'`;
+
+// What keeps a database connection (the pool has 10) while it uses others has a line of its own, so
+// none waits for another kind: 3 refund requests, 1 change of keys, 3 settlements (`withPayment`),
+// 1 payment saved for an order (finish-paid-order.ts) and 1 theme (its own lock): 9 at most.
+const requests = atMost(3);
+/**
+ * Before that, the refunds and settlements of one payment wait for each other: together they take
+ * one place.
+ */
+export const turnOfPayment = onePerKey();
+const keyChanges = atMost(1);
+
+/** The transaction of the refund request that is running (`oneRefundAtATime`). */
+const requestTrx = new AsyncLocalStorage<Knex>();
 
 /**
- * Runs `fn` while holding this payment's refund lock (a Postgres advisory lock, held by one
- * connection for the length of `fn`, gateway call included). A second refund of the same
- * payment waits; if the first takes too long the second is refused, nothing sent. The gateway's
- * keys stay as they are meanwhile (`whileNoRefundIsOpen`); refunds of other payments do not wait.
+ * Runs `fn` while holding this payment's refund lock (a Postgres advisory lock, on the refund
+ * request's own connection and until that request ends, gateway call included). A second refund of
+ * the same payment waits; if the first takes too long the second is refused, nothing sent. The
+ * gateway's keys stay as they are meanwhile (`whileNoRefundIsOpen`).
  */
 export async function withRefundLock<T>(
   slug: GatewaySlug,
   reference: string,
   fn: () => Promise<T>,
 ): Promise<T> {
-  return pg().transaction(async (trx) => {
+  const until = Date.now() + LOCK_WAIT_MS;
+  return (requestTrx.getStore() ?? pg()).transaction(async (trx) => {
+    let waitsFor: string | undefined = KEYS_FIRST;
     try {
-      await trx.raw(`set local lock_timeout = '${LOCK_WAIT}'`);
+      await trx.raw(lockTimeout(until));
       await trx.raw(
         `select pg_advisory_xact_lock_shared(hashtext('technova.gateway_keys'), hashtext(?))`,
         [slug],
       );
+      waitsFor = undefined; // another refund of this payment
       await trx.raw(
         `select pg_advisory_xact_lock(hashtext('technova.gateway_refund'), hashtext(?))`,
         [reference],
       );
     } catch {
-      throw new RefundBusy();
+      throw new RefundBusy(waitsFor);
     }
     return fn();
   });
@@ -174,28 +211,31 @@ export const refundOutcomeUnknown = (amount: string, order: number | null) =>
 export async function whileNoRefundIsOpen<T>(slug: string, change: () => Promise<T>): Promise<T> {
   const gateway = GATEWAYS.find((g) => g.slug === slug);
   if (!gateway) return change();
-  return pg().transaction(async (trx) => {
-    try {
-      await trx.raw(`set local lock_timeout = '${LOCK_WAIT}'`);
-      await trx.raw(
-        `select pg_advisory_xact_lock(hashtext('technova.gateway_keys'), hashtext(?))`,
-        [slug],
+  const until = Date.now() + LOCK_WAIT_MS;
+  const locked = () =>
+    pg().transaction(async (trx) => {
+      try {
+        await trx.raw(lockTimeout(until));
+        await trx.raw(
+          `select pg_advisory_xact_lock(hashtext('technova.gateway_keys'), hashtext(?))`,
+          [slug],
+        );
+      } catch {
+        throw new ConnectorBusyError();
+      }
+      // Nothing is being sent now, so one that still says so was cut off: it counts at any age.
+      const open = (await openRefundsOf(undefined, { anyAge: true })).find(
+        (r) => r.provider_id === gateway.provider_id && r.gateway.state !== "sent",
       );
-    } catch {
-      throw new ConnectorBusyError();
-    }
-    // Nothing is being sent now, so one that still says so was cut off: it counts at any age.
-    const open = (await openRefundsOf(undefined, { anyAge: true })).find(
-      (r) => r.provider_id === gateway.provider_id && r.gateway.state !== "sent",
-    );
-    if (open) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_ALLOWED,
-        refundOutcomeUnknown(open.amount, open.display_id),
-      );
-    }
-    return change();
-  });
+      if (open) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          refundOutcomeUnknown(open.amount, open.display_id),
+        );
+      }
+      return change();
+    });
+  return keyChanges(until, () => new ConnectorBusyError(), locked);
 }
 
 /** Every refund attempt of the payment with this reference, failed ones included, oldest first. */
@@ -462,7 +502,8 @@ const answered = (res: MedusaResponse) =>
  * provider has sent the money; two requests at the same moment made the second fail there, with
  * its refund already sent. The lock is held until the handler has answered: a browser that hangs
  * up earlier does not end the refund. What an earlier refund left behind is looked at first
- * (`refundInTheWay`).
+ * (`refundInTheWay`). Three payments at once; a request that waits its turn for 20 seconds, for
+ * its payment and for a place together, is refused, and has done nothing yet.
  */
 export function oneRefundAtATime(
   req: MedusaRequest,
@@ -478,9 +519,10 @@ export function oneRefundAtATime(
   const arrived = new Date();
   let locked = false;
   let handedOn = false;
-  pg()
-    .transaction(async (trx) => {
-      await trx.raw(`set local lock_timeout = '${LOCK_WAIT}'`);
+  const until = arrived.getTime() + LOCK_WAIT_MS;
+  const run = () =>
+    pg().transaction(async (trx) => {
+      await trx.raw(lockTimeout(until));
       await trx.raw(
         `select pg_advisory_xact_lock(hashtext('technova.refund_request'), hashtext(?))`,
         [paymentId],
@@ -494,13 +536,14 @@ export function oneRefundAtATime(
       }
       const done = answered(res);
       handedOn = true;
-      next();
+      requestTrx.run(trx, () => next());
       await done;
-    })
-    .catch((err) => {
-      if (handedOn || res.headersSent) return; // the handler answers, or has
-      next(locked ? err : new RefundBusy());
     });
+  const inTurn = () => requests(until, () => new RefundBusy(OTHERS_FIRST), run);
+  turnOfPayment(paymentId, until, () => new RefundBusy(), inTurn).catch((err) => {
+    if (handedOn || res.headersSent) return; // the handler answers, or has
+    next(locked || err instanceof RefundBusy ? err : new RefundBusy());
+  });
 }
 
 /** True while the refunds staff approve for this provider are sent through the gateway's API. */
@@ -534,8 +577,8 @@ export async function refundsByHand(orderId: string) {
 
 /** What staff read when they cancel an order that still holds money, and what to do next. */
 export const MONEY_NOT_REFUNDED =
-  "This order is paid and the money is not refunded yet. First refund the payment on the order (for cash: give it back and record the refund), then cancel the order. / " +
-  "এই অর্ডারের টাকা নেওয়া হয়েছে এবং এখনো রিফান্ড করা হয়নি। আগে অর্ডারের পেমেন্টটি রিফান্ড করুন (ক্যাশ হলে টাকা ফেরত দিয়ে রিফান্ডটি রেকর্ড করুন), তারপর অর্ডার বাতিল করুন।";
+  "This order is paid and the money is not refunded yet. First refund the payment on the order (if the customer paid in cash: give it back and record the refund), then cancel the order. / " +
+  "এই অর্ডারের টাকা নেওয়া হয়েছে এবং এখনো রিফান্ড করা হয়নি। আগে অর্ডারের পেমেন্টটি রিফান্ড করুন (গ্রাহক ক্যাশে টাকা দিয়ে থাকলে: টাকা ফেরত দিয়ে রিফান্ডটি রেকর্ড করুন), তারপর অর্ডার বাতিল করুন।";
 
 /**
  * True while the order holds money: captured, by any payment method, and not refunded in full.

@@ -53,7 +53,10 @@ describe("show", () => {
     expect(show("prices", [])).toBe("—");
     // Times in Dhaka time.
     expect(show("ends_at", "2026-12-30T10:00:00.000Z")).toBe("30 Dec 2026, 16:00");
-    expect(show("ends_at", "soon")).toBe("soon");
+    expect(show("checked_at", "2026-12-30T10:00:09.000Z")).toBe("30 Dec 2026, 16:00:09");
+    for (const text of ["soon", "5", "2026-12-30", "Shelf 2", "2026-99-99T00:00:00Z"]) {
+      expect(show("ends_at", text)).toBe(text);
+    }
     const long = show("description", "x".repeat(300));
     expect(long).toHaveLength(120);
     expect(long.endsWith("…")).toBe(true);

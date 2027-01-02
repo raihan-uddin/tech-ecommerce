@@ -1,14 +1,24 @@
 import { toast } from "@medusajs/ui";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { DEFAULT_LANG, readLang } from "./i18n";
-import { errorText, isBelowMargin, isMarginRefusal } from "./sdk";
+import { DEFAULT_LANG, readLang, type Text } from "./i18n";
+import { errorText, isBelowMargin, isMarginRefusal, photosNotSaved } from "./sdk";
 
 const watched = new WeakSet<QueryClient>();
 
 /**
- * Says why a promotion (issue 352) or a price (issue 2435) was not saved: Medusa's own forms show it
- * only for a few seconds, and in English. Opening the page of a product, variant, price list or
+ * The refusal in the chosen language, for longer. An id for each subject: a second try replaces
+ * its notice, and never one about something else.
+ */
+export function noticeOf(client: QueryClient, text: Text, id: string) {
+  const me = client.getQueryData<{ user: { id: string } }>(["users-me"]);
+  const lang = me ? readLang(me.user.id) : DEFAULT_LANG;
+  toast.warning(text[lang], { id, duration: 30_000 });
+}
+
+/**
+ * Says why a promotion (issue 352), a price (issue 2435) or photos (issue 2482) were not saved:
+ * Medusa's own forms show it only for a few seconds, and in English, or not at all. Opening the page of a product, variant, price list or
  * promotion, or the list of the last two, starts it once; it then also covers the forms, where no
  * widget of ours is mounted.
  */
@@ -19,14 +29,11 @@ export function useMarginRefusal() {
     watched.add(client);
     client.getMutationCache().subscribe((event) => {
       if (event.type !== "updated" || event.action.type !== "error") return;
-      if (!isMarginRefusal(event.action.error)) return;
-      const me = client.getQueryData<{ user: { id: string } }>(["users-me"]);
-      const lang = me ? readLang(me.user.id) : DEFAULT_LANG;
-      // One id: a second try replaces the notice.
-      toast.warning(errorText(event.action.error)[lang], {
-        id: "margin-refusal",
-        duration: 30_000,
-      });
+      const { error } = event.action;
+      const photos = photosNotSaved(error);
+      // The patched photo screens use the id of photos too: this takes the place of their English text.
+      if (photos) noticeOf(client, photos, "photos-refusal");
+      else if (isMarginRefusal(error)) noticeOf(client, errorText(error), "margin-refusal");
     });
   }, [client]);
 }

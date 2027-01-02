@@ -107,10 +107,12 @@ const refundUnknown = (amount: string, reason: string) =>
   `আর বিষয়টি পরিষ্কার না হওয়া পর্যন্ত এই পেমেন্টের অন্য কোনো রিফান্ড পাঠানো হবে না। আগে মার্চেন্ট প্যানেল দেখুন। ` +
   `তারপর অর্ডার কিউ পেজে উত্তর দিন: পাঠানো হয়েছে, নাকি পাঠানো হয়নি। তার আগে আর কোনো রিফান্ড পাঠাবেন না বা লিখবেন না।`;
 const refundNotSent = (reason: string) =>
-  `The refund was not sent and is not recorded: ${reason}. Check the merchant panel. Then try ` +
-  `again, or send it from the merchant panel and switch "Send approved refunds through the gateway" off. / ` +
-  `রিফান্ড পাঠানো হয়নি, রেকর্ডও করা হয়নি (${reason})। মার্চেন্ট প্যানেল দেখুন। এরপর আবার চেষ্টা করুন, ` +
-  `অথবা মার্চেন্ট প্যানেল থেকে পাঠিয়ে "অনুমোদিত রিফান্ড গেটওয়ে দিয়ে পাঠান" বন্ধ করুন।`;
+  `The refund was not sent and is not recorded: ${reason}. Check the merchant panel. Then either try again, or send it by hand: ` +
+  `first set “Send approved refunds through …” to Off for this gateway (Settings → Business & legal → Integrations) and save, ` +
+  `then send the money from the merchant panel, then press Refund, which then only records it. / ` +
+  `রিফান্ড পাঠানো হয়নি, রেকর্ডও করা হয়নি (${reason})। মার্চেন্ট প্যানেল দেখুন। এরপর আবার চেষ্টা করুন, অথবা নিজে পাঠান: ` +
+  `আগে Settings → Business & legal → ইন্টিগ্রেশন ট্যাবে এই গেটওয়ের “অনুমোদিত রিফান্ড … পাঠান” বন্ধ করে সেভ করুন, ` +
+  `তারপর মার্চেন্ট প্যানেল থেকে টাকা পাঠান, তারপর Refund চাপুন: তখন শুধু রেকর্ড হবে।`;
 const NOT_APPROVED =
   "Refunds need a staff member's approval: nothing was sent or recorded. / " +
   "রিফান্ডের জন্য স্টাফের অনুমোদন লাগে: কিছু পাঠানো বা রেকর্ড করা হয়নি।";

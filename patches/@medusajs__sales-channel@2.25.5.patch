@@ -1,0 +1,12 @@
+diff --git a/dist/services/sales-channel-module.js b/dist/services/sales-channel-module.js
+index a7a620ef538d32518b020357d2e53a2640c702b5..ecfe0e952d1aabc7c423a0bf21c8b0d0fc616a7f 100644
+--- a/dist/services/sales-channel-module.js
++++ b/dist/services/sales-channel-module.js
+@@ -105,6 +105,7 @@ __decorate([
+ ], SalesChannelModuleService.prototype, "updateSalesChannels", null);
+ __decorate([
+     (0, utils_1.InjectTransactionManager)(),
++    __param(1, (0, utils_1.MedusaContext)()),
+     __metadata("design:type", Function),
+     __metadata("design:paramtypes", [Array, Object]),
+     __metadata("design:returntype", Promise)

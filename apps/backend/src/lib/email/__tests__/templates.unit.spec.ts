@@ -14,6 +14,7 @@ import {
 const base: OrderEmailData = {
   locale: "en",
   // Test values standing in for shop_settings `business`.
+  track_url: "https://shop.example.com/track-order",
   store: {
     name: "Test Shop",
     url: "https://shop.example.test",

@@ -124,6 +124,32 @@ export function siteEditorHref(storeHost: string): string | null {
   return `https://admin.${storeHost}/cms`;
 }
 
+/**
+ * Whether the CMS runs on this install: the server's COMPOSE_PROFILES names `cms` (issue 590). Read
+ * only, at request time; switching it is the owner's (docs/runbooks/new-admin.md). Missing or
+ * empty is off.
+ */
+export function cmsOn(profiles: string | undefined): boolean {
+  return (profiles ?? "").split(",").some((name) => name.trim() === "cms");
+}
+
+/**
+ * The rail's "Content (CMS)": Payload's admin on admin.<domain>/cms, in a new tab (issue 590).
+ * Only while the CMS runs, and for a role that may see content; Payload asks for its own sign-in.
+ */
+export function withContent(
+  items: readonly RailItem[],
+  storeHost: string,
+  cms: boolean,
+  permissions: readonly string[],
+): RailItem[] {
+  const href = siteEditorHref(storeHost);
+  if (!cms || !href || !permissions.includes("content.view")) return [...items];
+  const item: RailItem = { id: "content", label: "Content (CMS)", href, external: true };
+  const at = items.findIndex((i) => i.id === "site-editor");
+  return at < 0 ? [...items, item] : [...items.slice(0, at + 1), item, ...items.slice(at + 1)];
+}
+
 /** A ⌘K entry that opens a page: a rail item, a sub-page or an action (issue 2360). */
 export type PaletteEntry = {
   id: string;
@@ -152,6 +178,16 @@ const EXTRAS: readonly Extra[] = [
     id: "products",
     label: A.products,
     href: "/catalogue",
+    section: A.catalogue,
+    kind: "page",
+    icon: "catalogue",
+    parent: "catalogue",
+    requires: ["catalogue.view"],
+  },
+  {
+    id: "brands",
+    label: A.brands,
+    href: "/catalogue/brands",
     section: A.catalogue,
     kind: "page",
     icon: "catalogue",

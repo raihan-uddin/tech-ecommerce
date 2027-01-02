@@ -31,6 +31,9 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
 - `tests/last-page.spec.ts`: when the last page of the order queue, the shipments or the redirects
   gets empty, the screen goes back to the page before (issues 2066, 2085); the server's answers are
   played in the browser.
+- `tests/double-click.spec.ts`: the second click of a double-click does not act on the row that
+  moved under the pointer, "Cancel invite" asks first, and a double tap on a phone does not answer
+  a confirm box, ours or Medusa's own (issue 2499); the answers are played in the browser.
 - `tests/changes/product-seo.spec.ts`: the product SEO widget's counters, colours and search
   result preview (issue 304). `tests/changes/category-filters.spec.ts`: the category filters
   widget, the Store API facets, the audit entry and a role that may not save (issue 310).
@@ -42,6 +45,8 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   `tests/changes/product-price.spec.ts`: the Price box on the product page: a new price saved
   there with a conflicting "Price Bangladesh" removed and audited, read-only for Accounts, and the
   warning on a published product without a price (issue 2303).
+  `tests/changes/product-photos.spec.ts`: two people who change one product's photos on Medusa's own
+  screens, and one person who makes several changes (issue 2482).
   `tests/changes/promotion-problem.spec.ts`: the notice on a promotion saved in another currency; the
   server's answer is played in the browser (issue 2051).
   `tests/changes/promotion-subcategories.spec.ts`: a promotion's page names the subcategories its
