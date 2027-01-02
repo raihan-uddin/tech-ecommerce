@@ -5,7 +5,8 @@ import { CUSTOMER_FILE } from "../modules/file-r2/service";
 // Private files whose record is gone or blanked (issue 1927): attachments of contact tickets and
 // PDFs of quotations. Their keys go on a list (`private_file_deletion`, demand module) in the same
 // transaction that takes them off the record; the file is deleted after the commit, and the job
-// `delete-private-files` tries again until it is gone.
+// `delete-private-files` tries again until it is gone. An order export goes on it when it is made,
+// with the time when it is to be deleted (issue 2524).
 
 type Pg = {
   raw: (sql: string, bindings?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
@@ -18,14 +19,21 @@ const BATCH = 100;
 /** So many failures in a row end a run of the job: the storage is down. */
 const FAILURES_IN_A_ROW = 5;
 
-/** Puts files on the list, inside the caller's transaction. Returns their keys. */
-export async function listPrivateFiles(trx: unknown, keys: unknown[]): Promise<string[]> {
+/**
+ * Puts files on the list, inside the caller's transaction. Returns their keys. `deleteAfter`: the
+ * job leaves them alone until then.
+ */
+export async function listPrivateFiles(
+  trx: unknown,
+  keys: unknown[],
+  deleteAfter: Date | null = null,
+): Promise<string[]> {
   const files = [...new Set(keys.filter((k): k is string => typeof k === "string" && !!k))];
   for (const key of files) {
     await (trx as Pg).raw(
-      `insert into private_file_deletion (id, file_key) values (?, ?)
+      `insert into private_file_deletion (id, file_key, delete_after) values (?, ?, ?)
        on conflict (file_key) where deleted_at is null do nothing`,
-      [generateEntityId(undefined, "pfdel"), key],
+      [generateEntityId(undefined, "pfdel"), key, deleteAfter],
     );
   }
   return files;
@@ -50,7 +58,8 @@ export async function deletePrivateFiles(
   for (const key of keys) {
     if (inARow >= failuresInARow) break;
     try {
-      if (!CUSTOMER_FILE.test(key)) throw new Error("not a private file of a ticket or quotation");
+      if (!CUSTOMER_FILE.test(key))
+        throw new Error("not a private file of a ticket, quotation or order export");
       await files.deleteFiles(key);
       await pg.raw(`delete from private_file_deletion where file_key = ?`, [key]);
       deleted++;
@@ -91,10 +100,20 @@ export async function dropPrivateFile(container: MedusaContainer, key: string): 
   await deletePrivateFiles(container, [key]);
 }
 
+/** For a listed file that is to go before its `delete_after`. Never throws. */
+export async function deleteListedFileNow(container: MedusaContainer, key: string): Promise<void> {
+  // First, so that the job tries again soon when it cannot be deleted now.
+  await pgOf(container)
+    .raw(`update private_file_deletion set delete_after = null where file_key = ?`, [key])
+    .catch(() => undefined);
+  await deletePrivateFiles(container, [key]);
+}
+
 /** One run of the job. */
 export async function retryPrivateFiles(container: MedusaContainer) {
   const { rows } = await pgOf(container).raw(
-    `select file_key from private_file_deletion where deleted_at is null
+    `select file_key from private_file_deletion 
+      where deleted_at is null and (delete_after is null or delete_after <= now())
       order by updated_at, id limit ?`,
     [BATCH],
   );
@@ -109,7 +128,7 @@ export async function retryPrivateFiles(container: MedusaContainer) {
 export async function privateFilesWaiting(container: MedusaContainer): Promise<number> {
   const { rows } = await pgOf(container).raw(
     `select count(*)::int as n from private_file_deletion
-      where deleted_at is null and created_at < now() - interval '1 day'`,
+      where deleted_at is null and coalesce(delete_after, created_at) < now() - interval '1 day'`,
   );
   return Number(rows[0]!.n);
 }

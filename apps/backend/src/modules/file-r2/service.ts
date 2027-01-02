@@ -12,7 +12,7 @@ import S3Provider from "@medusajs/medusa/file-s3";
  * Routing: uploads with `access: "private"` go to the private bucket under the key prefix
  * `private/`; every other call on a `private/…` key goes to the private bucket too.
  *
- * Deleting a file of a contact ticket or a quotation throws when it did not work, because the shop
+ * Deleting a file of a contact ticket, a quotation or an order export throws when it did not work, because the shop
  * then tries again (lib/private-files.ts); a file that is gone counts as deleted. For every other
  * file Medusa's S3 provider only logs it: a product import deletes its CSV after the products are
  * saved, and must not be reported as failed for that.
@@ -39,8 +39,12 @@ export type R2FileOptions = {
 
 export const PRIVATE_PREFIX = "private/";
 
-/** A file of a contact ticket or a quotation (`private/` on R2, `private-` on a local disk). */
-export const CUSTOMER_FILE = /^private[/-][^/]*(contact-ticket|builder-quotation)-/;
+/**
+ * A file of a contact ticket or a quotation, or the file of the order list's Export button
+ * (`private/` on R2, `private-` on a local disk).
+ */
+export const CUSTOMER_FILE =
+  /^private[/-][^/]*((contact-ticket|builder-quotation)-|\d{13}-order-exports)/;
 
 /** The longest one customer file may take to delete, the client's own retries included. */
 const DELETE_MS = 10_000;

@@ -1,4 +1,5 @@
 import {
+  ACTION_GROUPS,
   activityLogUrl,
   auditExportUrl,
   auditQuery,
@@ -103,6 +104,10 @@ describe("diffRows", () => {
 });
 
 describe("auditExportUrl & activityLogUrl (#732)", () => {
+  it("the Exports filter covers every export, not only this log's (issue 2524)", () => {
+    expect(ACTION_GROUPS.find((g) => g.label.en === "Exports")!.value).toBe(".export");
+  });
+
   it("builds /admin/audit/export with the exact active filters", () => {
     expect(auditExportUrl(NO_FILTERS)).toBe("/admin/audit/export");
     const url = auditExportUrl({

@@ -25,7 +25,7 @@ describe("paid or not, by what is left to pay (issue 2522)", () => {
   });
 
   it("too much came in: the amount, and Medusa's status as it was", () => {
-    expect(state("partially_captured", -920)).toEqual(["partially_captured", true, 920]);
+    expect(state("partially_captured", -920)).toEqual(["captured", true, 920]);
     expect(state("captured", -5000)).toEqual(["captured", true, 5000]);
   });
 

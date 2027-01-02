@@ -89,6 +89,10 @@ describe("audit CSV export helpers (#732)", () => {
     expect(buildAuditFilters(AuditFilterSchema.parse({ action: "100%." })).action).toEqual({
       $like: "100\\%.%",
     });
+    // An ending, as the "Exports" filter of the page sends it (issue 2524).
+    expect(buildAuditFilters(AuditFilterSchema.parse({ action: ".export" })).action).toEqual({
+      $like: "%.export",
+    });
   });
 
   it("a snapshot bounds the rows to those that existed then, keeping an earlier upper date", () => {

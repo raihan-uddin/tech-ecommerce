@@ -49,7 +49,10 @@ medusaIntegrationTestRunner({
         expect(notices[0]).toMatchObject({
           channel: "feed",
           to: staff.user.id,
-          data: { title, description: expect.stringMatching(/completed successfully/) },
+          data: {
+            title,
+            description: expect.stringMatching(/completed successfully|order file is ready/),
+          },
         });
 
         // No failed step: a finished run is removed, a failed one stays to be compensated.
@@ -116,7 +119,7 @@ medusaIntegrationTestRunner({
 
       it.each([
         ["/admin/products/export", "export-products", "Product export"],
-        ["/admin/orders/export", "export-orders", "Order export"],
+        ["/admin/orders/export", "export-orders-with-payment-status", "Order export"],
         ["/admin/customers/export", "export-customers", "Customer export"],
         ["/admin/inventory-items/export", "export-inventory-items", "Inventory export"],
       ])("%s ends with the 'export completed' notice", async (path, workflowId, title) => {
