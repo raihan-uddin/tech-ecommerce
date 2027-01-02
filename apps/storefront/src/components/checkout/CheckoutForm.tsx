@@ -730,7 +730,7 @@ function Form(
             data-testid="deliver-to-card"
             className="flex items-start justify-between gap-3 rounded-card border border-line-default bg-surface-card p-4 md:hidden"
           >
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere">
               <span className="text-caption font-semibold text-fg-secondary">{t("deliverTo")}</span>
               <span className="text-body font-semibold text-fg-primary">
                 {saved.name} · {saved.phone}
@@ -995,7 +995,7 @@ function Form(
             <p className="text-caption text-status-danger-text">{message("terms")}</p>
           ) : null}
           {failure ? (
-            <div ref={failureRef} className="scroll-mb-24 md:scroll-mb-4">
+            <div ref={failureRef} className="scroll-mb-4">
               <Alert variant="error" live>
                 {failure}
                 {(state.status === "unsure" || state.status === "unfinished") && p.help?.phone ? (

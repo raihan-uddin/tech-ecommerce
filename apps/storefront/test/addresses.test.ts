@@ -44,6 +44,13 @@ describe("parseAddress", () => {
     });
   });
 
+  it("runs of spaces in the name become one, as at checkout (issue 2507)", () => {
+    expect(parseAddress(form({ ...valid, name: " রহিমা \u00a0  বেগম " }))).toMatchObject({
+      ok: true,
+      value: { name: "রহিমা বেগম" },
+    });
+  });
+
   it("reports every missing field, a bad number and a district of another division", () => {
     expect(parseAddress(form({}))).toEqual({
       ok: false,

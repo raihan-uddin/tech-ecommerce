@@ -1,5 +1,5 @@
 import { BD_DIVISIONS, normalizeBdMobile } from "@technova/ui";
-import { findPlace, MAX_LENGTH } from "./checkout.ts";
+import { findPlace, MAX_LENGTH, tidyName } from "./checkout.ts";
 
 // Address book rules (#222), shared by the browser (instant errors) and the server actions (the
 // check that counts). Pure: no Medusa calls here. Saved addresses use the same Medusa fields as
@@ -35,7 +35,7 @@ export function parseAddress(
     return typeof v === "string" ? v.trim().slice(0, max) : "";
   };
   const errors: AddressErrors = {};
-  const name = text("name", Infinity);
+  const name = tidyName(text("name", Infinity));
   if (!name) errors.name = "required";
   // The checkout's limit: a saved address fills it in.
   else if (name.length > MAX_LENGTH.name) errors.name = "long";

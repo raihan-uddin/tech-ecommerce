@@ -1,5 +1,12 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { accountGreeting, axeViolations, lowContrast, holdScripts, typeArea } from "./helpers.ts";
+import {
+  accountGreeting,
+  axeViolations,
+  expectRoomForBar,
+  lowContrast,
+  holdScripts,
+  typeArea,
+} from "./helpers.ts";
 
 // The account area (#220-#224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my orders
 // (tabs, search, pages), order detail with the shipment timeline, address book, profile and
@@ -585,6 +592,21 @@ test("order detail on phones: status banner and the sticky invoice and help bar 
 
   await page.goto(`/account/orders/${cancelled.id}`);
   await expect(main.getByTestId("status-banner")).toHaveCount(0);
+});
+
+test("order detail on phones: the room kept for the bar is its height and the menu's (#2507)", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "phone layout (M20)");
+  const phone = newPhone();
+  const order = await placeOrder(request, await customer(request, phone));
+  await signIn(page, phone, `/account/orders/${order.id}`);
+  for (const prefix of ["", "/bn"]) {
+    await page.goto(`${prefix}/account/orders/${order.id}`);
+    await expectRoomForBar(page, page.getByTestId("order-actions"));
+  }
 });
 
 test("someone else's order is not found; signed out goes to login and back", async ({
