@@ -1,3 +1,4 @@
+import { nameOf, unlinkedText, withoutAddress } from "./typed-text";
 import { formatPrice } from "./format";
 import type { EmailMessage } from "./brevo";
 import type { OrderInstallation } from "../order-installation";
@@ -79,6 +80,8 @@ export type OrderEmailData = {
     installations?: OrderInstallation[];
   };
   shipment?: { courier: string | null; tracking_number: string; tracking_url: string | null };
+  /** The shop's own page that shows where an order is, in the email's language. */
+  track_url: string;
   /** The shop's own people bring the parcel: it has no `shipment`. */
   own_delivery?: boolean;
   /**
@@ -488,6 +491,16 @@ type Block =
   | { rows: [string, string][] }
   | { link: { label: string; href: string } };
 
+/** In an email to staff, above what a visitor or customer typed. */
+export const WRITTEN_BY_VISITOR = [
+  "Written by a visitor. Do not open links or enter a password.",
+  "এটি ওয়েবসাইটের একজন ভিজিটরের লেখা। কোনো লিংক খুলবেন না, পাসওয়ার্ডও দেবেন না।",
+];
+
+/** A long link must wrap on a phone. Only then: a price beside a long name must not. */
+const LONG_WORD = /\S{25}/;
+const WRAP = ' style="overflow-wrap:anywhere;word-break:break-word"';
+
 function render(locale: Locale, subject: string, blocks: Block[], store: OrderEmailData["store"]) {
   const footer: Block = { p: `${store.name} · ${store.url}` };
   const all = [...blocks, footer];
@@ -501,7 +514,7 @@ function render(locale: Locale, subject: string, blocks: Block[], store: OrderEm
       const rows = b.rows
         .map(
           ([k, v]) =>
-            `<tr><td style="padding:4px 12px 4px 0">${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`,
+            `<tr><td style="padding:4px 12px 4px 0">${escapeHtml(k)}</td><td${LONG_WORD.test(v) ? WRAP : ""}>${escapeHtml(v)}</td></tr>`,
         )
         .join("");
       return `<table role="presentation" cellpadding="0" cellspacing="0">${rows}</table>`;
@@ -547,7 +560,7 @@ const NO_NUMBER = "No number yet";
 
 function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   const items: [string, string][] = o.items.map((i) => [
-    `${i.title} × ${i.quantity}` +
+    `${unlinkedText(i.title)} × ${i.quantity}` +
       (i.returned ? ` (${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining})` : ""),
     formatPrice(i.total),
   ]);
@@ -634,14 +647,15 @@ function contact(t: Strings, store: OrderEmailData["store"], showroom: boolean):
 /** Order number, then courier, tracking number and link when the parcel has them. */
 function parcel(t: Strings, data: OrderEmailData): Block[] {
   const s = data.shipment;
+  const [courier, number] = [nameOf(s?.courier), withoutAddress(s?.tracking_number)];
   const href = safeUrl(s?.tracking_url);
   return [
     {
       rows: [
         [t.orderNumber, `#${data.order.display_id}`],
         ...(data.own_delivery ? ([[t.deliveredBy, t.ownDelivery]] as [string, string][]) : []),
-        ...(s?.courier ? ([[t.courier, s.courier]] as [string, string][]) : []),
-        ...(s ? ([[t.trackingNumber, s.tracking_number]] as [string, string][]) : []),
+        ...(courier ? ([[t.courier, courier]] as [string, string][]) : []),
+        ...(number ? ([[t.trackingNumber, number]] as [string, string][]) : []),
       ],
     },
     ...(href ? [{ link: { label: t.trackOrder, href } }] : []),
@@ -651,10 +665,10 @@ function parcel(t: Strings, data: OrderEmailData): Block[] {
 /** One changed line: the product, and what is different now. */
 function changeRow(t: Strings, c: LineChange): [string, string] {
   const { before, after } = c.quantity;
-  if (after === null) return [c.title, t.editRemoved];
-  if (before === null) return [c.title, t.editAdded(after)];
+  if (after === null) return [unlinkedText(c.title), t.editRemoved];
+  if (before === null) return [unlinkedText(c.title), t.editAdded(after)];
   return [
-    c.title,
+    unlinkedText(c.title),
     [
       before !== after && t.editQuantity(before, after),
       c.price && t.editPrice(formatPrice(c.price.before), formatPrice(c.price.after)),
@@ -843,7 +857,7 @@ export function renderEmail(
               ...customerRow(o),
               ...(o.missing_locks ?? []).map(({ quantity, title }): [string, string] => [
                 "Lock missing (not enough in stock), call the customer",
-                `${quantity} × ${title}`,
+                `${quantity} × ${unlinkedText(title)}`,
               ]),
             ],
           },
@@ -870,8 +884,12 @@ export function renderEmail(
               ? "It was paid online, so it was not cancelled. Call the customer, then refund it in admin and cancel it."
               : "Cancelled from the order page before it was packed. Its stock is back on sale; do not pack or send it.",
           },
+          ...(o.customer_cancel?.reason ? WRITTEN_BY_VISITOR.map((p) => ({ p })) : []),
           {
-            rows: [["Reason", o.customer_cancel?.reason ?? "None given"], ...customerRow(o)],
+            rows: [
+              ["Reason", unlinkedText(o.customer_cancel?.reason ?? "None given")],
+              ...customerRow(o),
+            ],
           },
           ...summary(t, o),
         ],
@@ -890,7 +908,10 @@ export function renderEmail(
           ...(o.stock_short?.length
             ? [
                 {
-                  rows: o.stock_short.map((m): [string, string] => [m.title, `${m.short} missing`]),
+                  rows: o.stock_short.map((m): [string, string] => [
+                    unlinkedText(m.title),
+                    `${m.short} missing`,
+                  ]),
                 },
               ]
             : []),
@@ -1197,7 +1218,10 @@ export function renderProductRequests(data: {
       },
       {
         rows: [
-          ...products.map((p): [string, string] => [p.title, `Quantity: ${p.quantity}`]),
+          ...products.map((p): [string, string] => [
+            unlinkedText(p.title),
+            `Quantity: ${p.quantity}`,
+          ]),
           ...(more > 0 ? [[`and ${more} more`, ""] as [string, string]] : []),
         ],
       },
@@ -1270,6 +1294,126 @@ export function renderPaymentChecks(data: {
   );
 }
 
+/** To every active Owner: a setting that leads customers or the shop's order emails was changed. */
+export const STAFF_SETTINGS_CHANGED = "staff-settings-changed";
+/** To an address that was taken off the order alert list. */
+export const STAFF_ALERTS_STOPPED = "staff-order-alerts-stopped";
+/** To somebody who was an Owner: their role was changed, or their account was switched off. */
+export const STAFF_OWNER_ENDED = "staff-owner-access-ended";
+
+type Pair = Record<Locale, string>;
+
+/** In both languages: nobody's language is saved for a staff account. */
+export function renderSettingsChanged(data: {
+  store: OrderEmailData["store"];
+  /** Sign-in emails; none = the shop's own software. */
+  who: string[];
+  when: Pair;
+  parts: { label: Pair; value: Pair }[];
+  /** Sent before a change to the email service: it may be the last one that arrives. */
+  last?: boolean;
+  /** The change to the email service in it was told before it was saved. */
+  again?: boolean;
+  url: string | null;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const words = {
+    en: {
+      heading: "Shop settings were changed",
+      body: "Did nobody in the shop do this? First switch off the account under “Changed by”, in Settings → Roles & staff. Is it your own account? Then press “Reset” on the sign-in page and choose a new password. After that, put the settings right.",
+      who: "Changed by",
+      when: "Time",
+      last: "After the change to the email service, the shop's emails may no longer arrive. Look for later changes in the activity log.",
+      again: "You may already have an email about the change to the email service.",
+      link: "Open the activity log",
+      nobody: "The system (no staff account)",
+    },
+    bn: {
+      heading: "শপের সেটিংস বদলানো হয়েছে",
+      body: "শপের কেউ এটা করেননি? তাহলে আগে Settings → Roles & staff-এ গিয়ে “কে বদলেছেন”-এর পাশে লেখা অ্যাকাউন্টটি বন্ধ করুন। সেটি আপনার নিজের অ্যাকাউন্ট হলে লগইন পেজে “Reset” চেপে নতুন পাসওয়ার্ড দিন। তারপর সেটিংস ঠিক করুন।",
+      who: "কে বদলেছেন",
+      when: "সময়",
+      last: "ইমেইল সার্ভিসের এই বদলের পরে শপের ইমেইল আর নাও আসতে পারে। পরে আর কিছু বদলেছে কি না, অ্যাক্টিভিটি লগে দেখুন।",
+      again: "ইমেইল সার্ভিসের বদলের কথা জানিয়ে একটি ইমেইল আপনি হয়তো আগেই পেয়েছেন।",
+      link: "অ্যাক্টিভিটি লগ খুলুন",
+      nobody: "সিস্টেম (কোনো স্টাফ অ্যাকাউন্ট নয়)",
+    },
+  };
+  return render(
+    "en",
+    `${words.en.heading} · ${words.bn.heading}`,
+    (["en", "bn"] as const).flatMap((l): Block[] => [
+      { h: words[l].heading },
+      { p: words[l].body },
+      {
+        rows: [
+          [words[l].who, data.who.join(", ") || words[l].nobody],
+          [words[l].when, data.when[l]],
+          ...data.parts.map((p): [string, string] => [p.label[l], p.value[l]]),
+        ],
+      },
+      ...(data.again ? [{ p: words[l].again }] : []),
+      ...(data.last ? [{ p: words[l].last }] : []),
+      ...(data.url ? [{ link: { label: words[l].link, href: data.url } }] : []),
+    ]),
+    data.store,
+  );
+}
+
+/** Says only that the emails stop: not who gets them now, and nothing about an order. */
+export function renderAlertsStopped(data: {
+  store: OrderEmailData["store"];
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { name } = data.store;
+  return render(
+    "en",
+    `${name}: no more order emails to this address · এই ঠিকানায় আর অর্ডারের ইমেইল যাবে না`,
+    [
+      { h: "You no longer get the shop's order emails" },
+      {
+        p: `This email address was taken off the list of ${name} that gets an email about new orders and customer requests. If this is not right, ask the shop's Owner.`,
+      },
+      { h: "আপনি আর শপের অর্ডারের ইমেইল পাবেন না" },
+      {
+        p: `${name}-এর নতুন অর্ডার ও গ্রাহকের অনুরোধের ইমেইল যে তালিকার ঠিকানাগুলোতে যায়, সেখান থেকে এই ইমেইল ঠিকানাটি বাদ দেওয়া হয়েছে। এটি ঠিক না হলে শপের মালিককে জানান।`,
+      },
+    ],
+    data.store,
+  );
+}
+
+/** Only what happened to the account: not who did it, and nothing about the shop. */
+export function renderOwnerEnded(data: {
+  store: OrderEmailData["store"];
+  /** `role` = it has another role now; `off` = switched off or deleted. */
+  how: "role" | "off";
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { name } = data.store;
+  const role = data.how === "role";
+  const words = {
+    en: "If you did not expect this, call another Owner whom you know. Is there none? Then call our support, the people who look after this admin.",
+    bn: "এটি আপনার জানা না থাকলে আপনার পরিচিত অন্য কোনো মালিককে ফোন করুন। এমন কেউ না থাকলে আমাদের সাপোর্টকে ফোন করুন, যারা এই অ্যাডমিনের দেখাশোনা করে।",
+  };
+  return render(
+    "en",
+    `${name}: you are no longer an Owner · আপনি আর মালিক নন`,
+    [
+      { h: role ? "You are no longer an Owner" : "Your Owner account no longer works" },
+      {
+        p: role
+          ? `Your account in the admin of ${name} no longer has the Owner role. ${words.en}`
+          : `You can no longer sign in to the admin of ${name}. ${words.en}`,
+      },
+      { h: role ? "আপনি আর মালিক নন" : "আপনার মালিক অ্যাকাউন্টটি আর চালু নেই" },
+      {
+        p: role
+          ? `${name}-এর অ্যাডমিনে আপনার অ্যাকাউন্টে আর মালিকের রোল নেই। ${words.bn}`
+          : `আপনি আর ${name}-এর অ্যাডমিনে লগইন করতে পারবেন না। ${words.bn}`,
+      },
+    ],
+    data.store,
+  );
+}
+
 /** The queued back-in-stock email of a "notify me" sign-up (#496). Not an order template. */
 export const BACK_IN_STOCK = "back-in-stock";
 
@@ -1285,7 +1429,8 @@ export function renderBackInStock(
 ): Pick<EmailMessage, "subject" | "html" | "text"> {
   const locale: Locale = data.locale === "bn" ? "bn" : "en";
   const t = T[locale];
-  const { title, price, url } = data.product;
+  const { price, url } = data.product;
+  const title = unlinkedText(data.product.title);
   return render(
     locale,
     t.backSubject(title),
@@ -1316,7 +1461,8 @@ export function renderPriceDrop(
 ): Pick<EmailMessage, "subject" | "html" | "text"> {
   const locale: Locale = data.locale === "bn" ? "bn" : "en";
   const t = T[locale];
-  const { title, price, target, url } = data.product;
+  const { price, target, url } = data.product;
+  const title = unlinkedText(data.product.title);
   return render(
     locale,
     t.dropSubject(title),
@@ -1376,6 +1522,9 @@ export const RETRIED: readonly (readonly string[])[] = [
     STAFF_PRODUCT_REQUESTS,
     STAFF_UNFINISHED_ORDERS,
     STAFF_PAYMENT_CHECKS,
+    STAFF_SETTINGS_CHANGED,
+    STAFF_ALERTS_STOPPED,
+    STAFF_OWNER_ENDED,
   ],
   [BACK_IN_STOCK, PRICE_DROP],
   [REVIEW_REQUEST],
@@ -1403,7 +1552,7 @@ export function renderReviewRequest(
       { rows: [[t.orderNumber, `#${data.order.display_id}`]] },
       ...data.products.flatMap((p) => {
         const href = safeUrl(p.url);
-        return href ? [{ link: { label: t.reviewLink(p.title), href } }] : [];
+        return href ? [{ link: { label: t.reviewLink(unlinkedText(p.title)), href } }] : [];
       }),
       { p: t.reviewNote },
       ...contact(t, data.store, false),

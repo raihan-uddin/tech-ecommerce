@@ -291,7 +291,7 @@ function BusinessForm(props: {
   const [value, setValue] = useState<BusinessSettings>(() => withWeek(initial));
   useEffect(() => setValue(withWeek(initial)), [initial]);
   useUnsaved("business", !same(value, withWeek(initial)));
-  const errors = businessErrors(value);
+  const errors = businessErrors(value, initial);
   const ctx: FormCtx = {
     value,
     set: (p, v) => setValue((cur) => setPath(cur, p, v)),
@@ -1575,7 +1575,7 @@ function CouriersSection({ canEdit }: { canEdit: boolean }) {
     "couriers",
     !!saved.data && !same(value, couriersValue(saved.data.value.tracking_url_templates)),
   );
-  const errors = courierErrors(value);
+  const errors = courierErrors(value, saved.data?.value);
   const save = useMutation({
     mutationFn: () => apiPost("/admin/settings/couriers", { value }),
     onSuccess: () => {
@@ -1627,14 +1627,19 @@ function CouriersSection({ canEdit }: { canEdit: boolean }) {
                 )}
                 {errors[c.code] && (
                   <Text size="xsmall" className="text-ui-fg-error">
-                    {t({
-                      en: "Use an https link that contains {tracking_number}.",
-                      bn: "https লিংক দিন, যার মধ্যে {tracking_number} আছে।",
-                    })}
+                    {t(errors[c.code]!)}
                   </Text>
                 )}
               </div>
             ))}
+            {!canEdit && (
+              <Text size="small" className="text-ui-fg-subtle">
+                {t({
+                  en: "Only the Owner can change this.",
+                  bn: "শুধু মালিক এটি বদলাতে পারেন।",
+                })}
+              </Text>
+            )}
             {canEdit && (
               <div className="flex justify-end">
                 <Button
@@ -2052,7 +2057,7 @@ const BusinessSettingsPage = () => {
     {
       key: "couriers",
       label: { en: "Couriers", bn: "কুরিয়ার" },
-      content: settingsView && <CouriersSection canEdit={access.edit} />,
+      content: settingsView && <CouriersSection canEdit={access.couriers} />,
     },
     {
       key: "integrations",

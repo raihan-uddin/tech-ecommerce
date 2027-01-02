@@ -2,7 +2,9 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { BAD_HANDLE, categoryHandleGuard } from "../category-handle";
 
 /** The category in the database has the handle `old/one`. */
-const graph = async () => ({ data: [{ handle: "old/one" }] });
+const graph = async ({ entity }: { entity: string }) => ({
+  data: entity === "product_category" ? [{ handle: "old/one", parent_category_id: null }] : [],
+});
 const run = async (body: object, id?: string) => {
   const scope = { resolve: () => ({ graph }) };
   const req = { params: id ? { id } : {}, body, validatedBody: { ...body }, scope };

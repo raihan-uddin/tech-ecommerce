@@ -305,12 +305,14 @@ describe("settingsAccess", () => {
       tax: false,
       pricing: false,
       orderAlerts: false,
+      couriers: false,
       integrationsEdit: true,
     });
     expect(settingsAccess({ role: "owner", permissions: [] })).toMatchObject({
       tax: true,
       pricing: true,
       orderAlerts: true,
+      couriers: true,
     });
   });
   it("Accounts can view settings and key status only", () => {
@@ -325,6 +327,7 @@ describe("settingsAccess", () => {
       tax: false,
       pricing: false,
       orderAlerts: false,
+      couriers: false,
       integrations: true,
       integrationsEdit: false,
     });
@@ -422,7 +425,31 @@ describe("courier tracking links", () => {
       redx: "http://redx.com.bd/track/{tracking_number}",
       steadfast: "https://steadfast.com.bd/t/",
     });
-    expect(courierErrors(v)).toEqual({ redx: true, steadfast: true });
+    const link = expect.objectContaining({
+      en: "Use an https link that contains {tracking_number}.",
+    });
+    expect(courierErrors(v)).toEqual({ redx: link, steadfast: link });
+  });
+  it("a saved link that the rules refuse today is no error until it changes", () => {
+    const old = couriersValue({ pathao: "https://pathao.com@example.com/{tracking_number}" });
+    expect(courierErrors(old, old)).toEqual({});
+    const next = couriersValue({ ...old.tracking_url_templates, redx: "http://redx.com.bd/" });
+    expect(Object.keys(courierErrors(next, old))).toEqual(["redx"]);
+    const { business } = seeded(CLIENTS[0]!);
+    const saved = setPath(business, "social.facebook", "ftp://example.com/shop");
+    expect(businessErrors(saved, saved)).toEqual({});
+    expect(businessErrors(setPath(saved, "hotline", "x"), saved)).toHaveProperty("hotline");
+    const moved = setPath(saved, "social.facebook", "ftp://example.com/other");
+    expect(Object.keys(businessErrors(moved, saved))).toEqual(["social.facebook"]);
+  });
+  it("says what is wrong with a name in a link, and with one that is too long", () => {
+    const v = couriersValue({
+      pathao: "https://pathao.com@example.com/{tracking_number}",
+      redx: `${PATHAO}${"a".repeat(500)}`,
+    });
+    const { pathao, redx } = courierErrors(v);
+    expect(pathao!.en).toMatch(/^There is an @ before the website/);
+    expect(redx!.en).toBe("Too long: use up to 500 characters");
   });
   it("offers only couriers that can have a tracking link", () => {
     const list = [{ code: "pathao" }, { code: "redx" }, { code: "other" }];

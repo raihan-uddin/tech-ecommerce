@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Settings → Staff on the fake API (e2e/fake-medusa.mjs, "Settings → Staff"). Made-up people only.
 const fake = "http://127.0.0.1:4011";
@@ -122,6 +122,52 @@ test("invite with a showroom role: the place is required, and without email the 
     /^https:\/\/admin\.[a-z0-9.-]+\/app\/invite\?token=fake-invite-sales$/,
   );
   expect((await writes()).at(-1)).toBe(`staff.invite_link ${IID(1)}`);
+});
+
+test("Cancel invite asks first, and a double-click cancels one invite only (issue 2499)", async ({
+  page,
+}) => {
+  /** Two clicks at one spot; the browser says that the second is the second. */
+  const doubleClick = async (button: Locator, gap: number) => {
+    const box = (await button.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (const clickCount of [1, 2]) {
+      await page.mouse.down({ clickCount });
+      await page.mouse.up({ clickCount });
+      if (clickCount === 1) await page.waitForTimeout(gap);
+    }
+    await page.waitForTimeout(400);
+  };
+  await as(page, OWNER, SID(1));
+  await page.goto("/settings/staff");
+  const cancel = invitesCard(page).getByRole("button", { name: /^Cancel invite: / });
+  await expect(cancel).toHaveCount(2);
+  const ask = page.getByRole("dialog", { name: /^Cancel the invite for new\.sales@example\.com/ });
+  for (const gap of [60, 120, 250]) {
+    await doubleClick(cancel.first(), gap);
+    // Still asking: the second click neither answered nor closed the question.
+    await expect(ask).toBeVisible();
+    if (shots) await page.screenshot({ path: `${shots}/staff-cancel-invite.png` });
+    await ask.getByRole("button", { name: "Keep it" }).click();
+    await expect(ask).toHaveCount(0);
+  }
+  expect(await writes()).toEqual([]);
+
+  // With the keyboard, and a double-click on the answer.
+  await cancel.first().press("Enter");
+  await doubleClick(ask.getByRole("button", { name: "Cancel invite" }), 120);
+  await expect(page.getByText("Invite cancelled.")).toBeVisible();
+  await expect(cancel).toHaveCount(1);
+  expect(await writes()).toEqual([`invite.delete ${IID(1)}`]);
+});
+
+test("a double-click on Resend sends one email", async ({ page }) => {
+  await as(page, OWNER, SID(1));
+  await page.goto("/settings/staff");
+  const resend = page.getByRole("button", { name: "Resend: new.sales@example.com" });
+  await resend.dblclick({ delay: 20 });
+  await expect(page.getByText("Invite sent again.")).toBeVisible();
+  expect(await writes()).toEqual([`invite.resend ${IID(1)}`]);
 });
 
 test("the Owner changes a role, switches an account off after asking, and on again", async ({

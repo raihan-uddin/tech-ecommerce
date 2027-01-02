@@ -516,7 +516,7 @@ const settingsRead: Need = {
 const OWNER_ONLY_TEMPLATES = ["password_reset", "staff_password_reset", "staff_invite"];
 
 /**
- * Setting writes: `tax` (#627), `pricing` and `order_alerts` are Owner only; a change to the password-reset or staff-invite
+ * Setting writes: `tax` (#627), `pricing`, `order_alerts` and `couriers` are Owner only; a change to the password-reset or staff-invite
  * notification templates is Owner only (#368); a `business` save that changes nothing but
  * `highlights` is also open to `content.publish` (Content & SEO); everything else settings.edit.
  */
@@ -528,6 +528,8 @@ const settingsWrite: Need = {
     if (k === "pricing") return OWNER;
     // The addresses that get the order emails, with the customer's details.
     if (k === "order_alerts") return OWNER;
+    // The tracking links in the emails to customers.
+    if (k === "couriers") return OWNER;
     // Staff sign-in rules (lockout, session limits, password length; issue 288): Owner only.
     if (k === "staff_login") return OWNER;
     // The Package Builder rules have their own key (issue 566).
@@ -993,6 +995,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/categories/:id/attributes",
     need: key("catalogue.edit"),
   },
+  // A category's place in the tree (issue 391), as Medusa's own category update.
+  { methods: ["POST"], path: "/admin/categories/:id/move", need: key("catalogue.edit") },
   // Product count per category (issue 1160): catalogue data, read only.
   { methods: ["GET"], path: "/admin/categories/product-counts", need: key("catalogue.view") },
   // Page content in metadata (issues 303, 304, 309), checked with the storefront's read rules.
@@ -1182,6 +1186,7 @@ export const ROUTE_TABLE: Rule[] = [
   // of their own for staff limited to one.
   { methods: ["GET"], path: "/admin/reorder-points", need: key("stock.view") },
   { methods: ["GET"], path: "/admin/reorder-points/report", need: key("stock.view") },
+  { methods: ["GET"], path: "/admin/insights/sales", need: key("reports.view") },
   { methods: ["GET"], path: "/admin/products/:id/reorder-points", need: key("stock.view") },
   {
     methods: ["POST"],

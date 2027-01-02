@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
+import { brandsRoute, resetBrands, touchBrand } from "./fake-brands.mjs";
 import {
   promotionsRoute,
   promotionsState,
@@ -902,6 +903,62 @@ function brandFilterRoute(req, url) {
   return [200, { brands: found.slice(0, limit), count: found.length }];
 }
 
+// --- Insights (issue 452): GET /admin/insights/sales, `reports.view`. The figures are fixed; the
+// dates follow the request (default: the last 30 Dhaka days), and the period before is as long.
+function salesRoute(req, url) {
+  if (req.method !== "GET" || url.pathname !== "/admin/insights/sales") return undefined;
+  if (!me.permissions.includes("reports.view")) {
+    return [403, { message: "Your role does not allow this." }];
+  }
+  const DAY = 86400000;
+  const shift = (d, n) =>
+    new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+  const today = new Date(Date.now() + 6 * 3600000).toISOString().slice(0, 10);
+  const to = url.searchParams.get("to") ?? today;
+  const from = url.searchParams.get("from") ?? shift(to, -29);
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1;
+  if (days > 366) return [400, { message: "A report covers at most 366 days." }];
+  const prevTo = shift(from, -1);
+  return [
+    200,
+    {
+      from,
+      to,
+      previous: { from: shift(prevTo, -(days - 1)), to: prevTo },
+      current: { orders: 48, revenue: 624000, average: 13000 },
+      before: { orders: 40, revenue: 650000, average: 16250 },
+      by_status: {
+        new: 6,
+        paid: 4,
+        packed: 3,
+        shipped: 5,
+        delivered: 28,
+        returns: 2,
+        cancelled: 3,
+      },
+      top_products: [
+        {
+          id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A2P",
+          name: "Dome Camera 4MP",
+          units: 30,
+          revenue: 285000,
+        },
+        {
+          id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A3Q",
+          name: "=cmd|' /C calc'!A0",
+          units: 4,
+          revenue: 96000,
+        },
+        { id: "prod_01JG3Z8Q4W5E6R7T8Y9W0V1A4R", name: null, units: 2, revenue: 3000 },
+      ],
+      top_brands: [
+        { id: "brand_01JG3Z8Q4W5E6R7T8Y9W0V1B01", name: "Acme Vision", units: 30, revenue: 285000 },
+        { id: null, name: null, units: 6, revenue: 99000 },
+      ],
+    },
+  ];
+}
+
 function overview(params) {
   const stock = me.permissions.includes("stock.view");
   const prices = me.permissions.includes("prices.view");
@@ -1189,6 +1246,7 @@ const server = createServer(async (req, res) => {
     BRANDS.length = SEEDED.brands;
     CATEGORIES.length = SEEDED.categories;
     resetPromotions(); // Promotions (issue 2391)
+    resetBrands(); // Brands (issue 394)
     fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
     staffState = freshStaff(); // Settings → Staff
@@ -1234,6 +1292,10 @@ const server = createServer(async (req, res) => {
   // Until the next reset: who is signed in, and what the overview says is missing.
   if (req.method === "POST" && url.pathname === "/fake/me") {
     me = JSON.parse(raw);
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/brand-touch") {
+    touchBrand(JSON.parse(raw));
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/promotions") {
@@ -1435,6 +1497,8 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 200, { created: [], updated, deleted: { ids: [] } });
   }
+  const branded = brandsRoute(req, url, body ?? {}, me); // Brands (issue 394)
+  if (branded) return send(res, ...branded);
   const promoted = promotionsRoute(req, url, body, { me, catalogue: products });
   if (promoted) return send(res, promoted[0], promoted[1]);
   const stocked = pricesOn && priceStockRoute(req, url, body); // Prices & stock (issue 2319)
@@ -1556,6 +1620,8 @@ const server = createServer(async (req, res) => {
       count: 1,
     });
   }
+  const salesAnswer = salesRoute(req, url);
+  if (salesAnswer) return send(res, salesAnswer[0], salesAnswer[1]);
   const brandAnswer = brandFilterRoute(req, url);
   if (brandAnswer) return send(res, brandAnswer[0], brandAnswer[1]);
   if (req.method === "GET" && url.pathname === "/admin/brands") {

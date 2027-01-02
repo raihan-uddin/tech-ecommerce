@@ -7,6 +7,7 @@ import { Help, PageHeader } from "../components/notices";
 import { ReplacementReturnCard } from "../components/replacement-return";
 import { shortDay } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
+import { oneClick } from "../lib/one-click";
 import {
   CUSTOMER_TEXTS,
   RETURN_MESSAGE_MAX,
@@ -228,7 +229,7 @@ function FinishForm({ r, onDone }: { r: OrderReturnView; onDone: () => Promise<u
           size="small"
           variant={finished ? "secondary" : "primary"}
           isLoading={save.isPending}
-          onClick={() => save.mutate()}
+          onClick={oneClick(() => save.mutate())}
         >
           {t(
             finished

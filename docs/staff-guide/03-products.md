@@ -243,6 +243,7 @@ The shop refuses a file that:
 - would remove all photos, categories, tags or sales channels of a product
 - would take a product off the website
 - has a SKU, barcode or **Handle** twice, or one that another product already has
+- has a **Handle** that is the address of a category or of a page of the shop itself, such as `cart` or `offers`
 - names a sales channel, category, collection, type, tag or product that is not in the shop
 - gives a product a shipping profile that our checkout cannot use
 - lowers a price of a product to below the minimum margin: the Owner sets such a price in the box **Price** on the product's page

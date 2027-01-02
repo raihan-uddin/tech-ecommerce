@@ -182,8 +182,14 @@ test("Find a product opens the ⌘K search", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: /Search products or pages/ }).locator("kbd"),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Find a product" }).click();
-  await expect(page.getByRole("dialog", { name: "Jump to a page or product" })).toBeVisible();
+  // A click before the page has hydrated does nothing: again until the dialog is there.
+  const dialog = page.getByRole("dialog", { name: "Jump to a page or product" });
+  await expect(async () => {
+    if (!(await dialog.isVisible())) {
+      await page.getByRole("button", { name: "Find a product" }).click({ timeout: 1000 });
+    }
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await expect(page.getByRole("combobox", { name: "Search pages and products" })).toBeFocused();
 });
 
