@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
+import { brandsRoute, resetBrands, touchBrand } from "./fake-brands.mjs";
 import {
   promotionsRoute,
   promotionsState,
@@ -1189,6 +1190,7 @@ const server = createServer(async (req, res) => {
     BRANDS.length = SEEDED.brands;
     CATEGORIES.length = SEEDED.categories;
     resetPromotions(); // Promotions (issue 2391)
+    resetBrands(); // Brands (issue 394)
     fillerBrands = 0; // Brand filter (issue 2339)
     orderWrites.clear(); // COD calls and staff notes (issue 2405)
     staffState = freshStaff(); // Settings → Staff
@@ -1234,6 +1236,10 @@ const server = createServer(async (req, res) => {
   // Until the next reset: who is signed in, and what the overview says is missing.
   if (req.method === "POST" && url.pathname === "/fake/me") {
     me = JSON.parse(raw);
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/fake/brand-touch") {
+    touchBrand(JSON.parse(raw));
     return send(res, 204);
   }
   if (req.method === "POST" && url.pathname === "/fake/promotions") {
@@ -1435,6 +1441,8 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 200, { created: [], updated, deleted: { ids: [] } });
   }
+  const branded = brandsRoute(req, url, body ?? {}, me); // Brands (issue 394)
+  if (branded) return send(res, ...branded);
   const promoted = promotionsRoute(req, url, body, { me, catalogue: products });
   if (promoted) return send(res, promoted[0], promoted[1]);
   const stocked = pricesOn && priceStockRoute(req, url, body); // Prices & stock (issue 2319)
